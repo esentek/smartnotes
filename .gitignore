@@ -1,0 +1,16 @@
+# Sırlar — ADR-0017, ADR-0027 kural 23
+.env
+smartnots/.env
+
+# Derlenmiş çıktı — ADR-0028: depo yalnız kaynak taşır
+*.exe
+smartnots/backend/server
+
+# Bağımlılıklar ve derleme çıktısı
+smartnots/frontend/node_modules
+smartnots/frontend/dist
+
+# Eski arka uçtan taşınacak parçaların geçici kopyası.
+# Faz 05'te domain'e taşınınca bu klasör silinir; depoya girmesine gerek yok.
+# Ayrıntı: referans/eski-backend/README.md
+referans/

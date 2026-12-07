@@ -1,0 +1,9 @@
+[ceviri]
+Toplu, tutarlı bir sınır içindeki varlıklar bütünüdür.
+
+[anlatim]
+Sipariş ve kalemleri tek sınırda tut; stok başka sınırda kalsın. Böylece kilitler küçülür.
+
+[kelimeler]
+aggregate = bütün / küme
+boundary = sınır

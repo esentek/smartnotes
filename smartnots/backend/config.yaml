@@ -1,0 +1,43 @@
+# SmartNots — davranış ayarları (ADR-0017, ADR-0029)
+#
+# Bu dosya sürüm kontrolünde yaşar. HİÇBİR SIR BURAYA YAZILMAZ —
+# bağlantı dizgisi .env dosyasından okunur, bkz. ../.env.example
+#
+# Buradaki her değer ortam değişkeniyle ezilebilir. Ad, yolun büyük harfli ve
+# alt çizgili hâlidir:
+#
+#   server.request_timeout  ->  SERVER_REQUEST_TIMEOUT
+#   database.name           ->  DATABASE_NAME
+#   log.level               ->  LOG_LEVEL
+
+app:
+  # Log'a ve /health/live yanıtına giren sürüm.
+  version: "0.3.0"
+
+server:
+  addr: ":8080"
+
+  # Tek bir isteğin toplam süre sınırı. Tek kronometre: handler'ın harcadığı
+  # süre veritabanına kalan süreden düşer.
+  request_timeout: 10s
+
+  # Kapanma sinyali geldikten sonra çalışan isteklere verilen süre. Dolunca
+  # süreç yine sonlanır ve bu log'a yazılır (ADR-0016).
+  #
+  # docker-compose.yml içindeki stop_grace_period bundan BÜYÜK olmalı; yoksa
+  # Docker uygulamayı kapanışını bitirmeden öldürür.
+  shutdown_timeout: 10s
+
+database:
+  # Kullanılacak veritabanı adı. Bağlantı dizgisi burada DEĞİL: şifre içerdiği
+  # için sır sayılıyor ve yalnız MONGO_URI ortam değişkeninden okunuyor
+  # (ADR-0027 kural 22).
+  name: smartnots
+
+log:
+  # debug · info · warn · error
+  level: info
+
+  # true ise log insan okunur renkli biçimde yazılır. Üretimde false olmalı:
+  # satırların makine tarafından filtrelenebilmesi gerekiyor (ADR-0018).
+  development: false

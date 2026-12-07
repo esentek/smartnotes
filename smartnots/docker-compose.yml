@@ -1,0 +1,60 @@
+# SmartNots 0.3.0 — yeni ağacın çalıştırma dosyası.
+#
+# Kökteki docker-compose.yml ESKİ yığını (PostgreSQL + eski backend + web)
+# ayağa kaldırmaya devam ediyor ve bu değişiklikte ona dokunulmadı. Eski ağaç
+# son fazda silinince bu dosya köke taşınır.
+#
+# Çalıştırma:  cd smartnots && docker compose up
+
+services:
+  mongo:
+    image: mongo:8
+    environment:
+      # Yerel geliştirme kimliği. Üretimde .env'den gelir ve bu blok kalkar.
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?MONGO_ROOT_USERNAME gerekli}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?MONGO_ROOT_PASSWORD gerekli}
+    ports:
+      # Yalnız yerel arayüze bağlanıyor: 27017 dışa açık kalırsa veritabanı
+      # internetten erişilebilir olur.
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - smartnots_mongo:/data/db
+    healthcheck:
+      # api servisi bu kontrol geçene kadar başlamıyor; yoksa uygulama
+      # "veritabanına bağlanılamadı" diyerek kapanır (ADR-0016).
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  api:
+    build:
+      context: ./backend
+    environment:
+      # SIR — yalnız ortam değişkeninden, .env dosyasından geliyor
+      # (ADR-0017, ADR-0027 kural 22).
+      MONGO_URI: ${MONGO_URI:?MONGO_URI gerekli}
+
+      # Davranış ayarları imajdaki config.yaml'dan geliyor (ADR-0029).
+      # Aşağıdakiler yalnız ezmek istenenler; adlar yolun büyük harfli hâli:
+      #   database.name  ->  DATABASE_NAME
+      #   log.level      ->  LOG_LEVEL
+      DATABASE_NAME: ${DATABASE_NAME:-smartnots}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_DEVELOPMENT: ${LOG_DEVELOPMENT:-false}
+    ports:
+      # Yayınlanan port parametreli: bu makinede başka projelerin konteynerleri
+      # de 8080'i kullanıyor. Çakışma olursa .env içinde API_PORT değiştirilir;
+      # konteyner içindeki port her zaman 8080 kalır.
+      - "${API_PORT:-8080}:8080"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    # Kapanışta çalışan isteklerin bitmesi için uygulamanın kendi bekleme
+    # süresinden (SHUTDOWN_TIMEOUT) fazlası verilir; yoksa Docker uygulamayı
+    # graceful shutdown'ı bitirmeden SIGKILL ile öldürür (ADR-0016).
+    stop_grace_period: 15s
+
+volumes:
+  smartnots_mongo:
