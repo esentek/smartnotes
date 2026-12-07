@@ -2,8 +2,8 @@
 
 ## 1. Sürüm kontrolü ve ağaç
 
-- [ ] 1.1 (BEKLEMEDE — kullanıcı onayı) `git init` yap, `.gitignore`'u `.env` / `*.exe` / `frontend/node_modules` / `frontend/dist` kapsayacak biçimde güncelle ve `git status`'ün çalıştığını doğrula
-- [ ] 1.2 (BEKLEMEDE — kullanıcı onayı) Mevcut hâli tek commit olarak kaydet ve `git log`'da göründüğünü doğrula
+- [x] 1.1 `git init` yap, `.gitignore`'u `.env` / `*.exe` / `frontend/node_modules` / `frontend/dist` kapsayacak biçimde güncelle ve `git status`'ün çalıştığını doğrula
+- [x] 1.2 Mevcut hâli tek commit olarak kaydet ve `git log`'da göründüğünü doğrula
 - [x] 1.3 `smartnots/backend/{cmd/server,modules,pkg}`, `smartnots/frontend`, `smartnots/desktop`, `smartnots/mobile` klasörlerini aç; eski `backend/` ve `web/` klasörlerinin yerinde durduğunu doğrula
 - [x] 1.4 `smartnots/desktop/README.md` ve `smartnots/mobile/README.md` yaz (yüzey henüz yok, teknoloji seçilmedi, seçilince ADR yazılacak) ve dosyaların durduğunu doğrula
 
@@ -135,7 +135,7 @@ servis eklemek yanıltıcı olurdu.
 
 - [x] 15.1 `web/` içindeki kaynak dosyaları `smartnots/frontend/` altına taşı; `node_modules` ve `dist` taşınmaz (yeniden üretilebilir, `.gitignore`'da)
 - [x] 15.2 `web/` klasörünü sil
-- [x] 15.3 `.gitignore`'u yeni yollara çevir (`smartnots/frontend/node_modules`, `smartnots/frontend/dist`); ölü `web/` ve `backend/api` satırlarını kaldır
+- [x] 15.3 `.gitignore`'u yeni yollara çevir (`smartnots/frontend/node_modules`, `smartnots/frontend/dist`); ölü `web/` ve `backend/api` satırlarını kaldır; `referans/` klasörünü depo dışında tut
 - [x] 15.4 `npm install` ve `npm run build` komutlarının yeni yerde geçtiğini doğrula
 - [x] 15.5 `scripts/kontrol.ps1`'in dördüncü adımının artık atlanmayıp gerçekten koştuğunu doğrula
 
