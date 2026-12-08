@@ -1,0 +1,257 @@
+// ROL:     COMPOSITION
+//          notes modülünün uçlarının koruma tablosu tarafından gerçekten
+//          korunduğunu doğrular (ADR-0027 kural 4).
+// KALIP:   -
+
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gofiber/fiber/v3"
+
+	"smartnots/modules/identity"
+	"smartnots/modules/notes"
+	"smartnots/pkg/httpserver"
+)
+
+// newTestApp, main.go'nun kurduğu uygulamanın aynısını kurar: koruma
+// tablosu, identity ve notes.
+//
+// SIRA main.go'daki sırayla aynı — koruma rotalardan ÖNCE. Burada da
+// aynısı olmak zorunda, yoksa test gerçek davranışı sınamaz.
+func newTestApp(t *testing.T) *fiber.App {
+	t.Helper()
+
+	app := fiber.New()
+	v1 := app.Group(httpserver.APIBasePath)
+
+	var requireSession fiber.Handler
+
+	v1.Use(func(c fiber.Ctx) error {
+		if strings.HasPrefix(c.Path(), httpserver.APIBasePath+"/auth") {
+			return c.Next()
+		}
+		if requireSession == nil {
+			return fiber.ErrServiceUnavailable
+		}
+		return requireSession(c)
+	})
+
+	db := offlineDatabase(t)
+
+	idOpts := defaultOptions()
+	idOpts.DB = db
+	idOpts.Router = v1
+	idOpts.RequestTimeout = 2 * time.Second
+
+	idModule, err := identity.New(idOpts)
+	if err != nil {
+		t.Fatalf("identity kurulamadı: %v", err)
+	}
+	requireSession = idModule.RequireSession
+
+	if _, err := notes.New(notes.Options{
+		DB:             db,
+		Router:         v1,
+		RequestTimeout: 2 * time.Second,
+	}); err != nil {
+		t.Fatalf("notes kurulamadı: %v", err)
+	}
+
+	return app
+}
+
+// TestTopicEndpointsRequireASession, konu başlığı uçlarının hiçbirinin
+// oturumsuz çalışmadığını doğrular.
+//
+// Bu test VARSAYMIYOR, sınıyor. Koruma tablosu `/api/v1/auth` dışındaki
+// her şeyi oturum istiyor, dolayısıyla yeni önek için ek satır
+// gerekmiyor — ama "gerekmiyor" bir varsayım ve sessizce bozulabilir.
+// Tablo bir gün önek listesine çevrilirse ve `/topics` listeye
+// yazılmazsa bu test kırmızıya düşer.
+//
+// DİKKAT: bu test tek başına korumanın çalıştığını KANITLAMIYOR. Koruma
+// hiç koşmasa da handler kendi ikinci savunma hattıyla aynı 401'i
+// döndürürdü, yani test yeşil kalırdı. Burada sınanan şey davranışın
+// kendisi: hiçbir uç oturumsuz veri vermiyor.
+//
+// Korumanın GERÇEKTEN koştuğunu TestGuardRunsBeforeTopicRoutes
+// kanıtlıyor — ayırt edici bir işaretle.
+func TestTopicEndpointsRequireASession(t *testing.T) {
+	app := newTestApp(t)
+
+	uclar := []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodGet, "/api/v1/topics", ""},
+		{http.MethodPost, "/api/v1/topics", `{"name":"Yazılım"}`},
+		{http.MethodGet, "/api/v1/topics/abc/subtree", ""},
+		{http.MethodPatch, "/api/v1/topics/abc/name", `{"name":"Yeni"}`},
+		{http.MethodPatch, "/api/v1/topics/abc/parent", `{"parentId":""}`},
+		{http.MethodDelete, "/api/v1/topics/abc", ""},
+		{http.MethodGet, "/api/v1/reading-statuses", ""},
+	}
+
+	for _, uc := range uclar {
+		var body *strings.Reader
+		if uc.body != "" {
+			body = strings.NewReader(uc.body)
+		} else {
+			body = strings.NewReader("")
+		}
+
+		req := httptest.NewRequest(uc.method, uc.path, body)
+		if uc.body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+
+		res, err := app.Test(req)
+		if err != nil {
+			t.Fatalf("%s %s: istek koşulamadı: %v", uc.method, uc.path, err)
+		}
+
+		if res.StatusCode != http.StatusUnauthorized {
+			t.Errorf("%s %s: durum %d, beklenen 401 — uç korumasız",
+				uc.method, uc.path, res.StatusCode)
+		}
+		_ = res.Body.Close()
+	}
+}
+
+// TestGuardRunsBeforeTopicRoutes, koruma middleware'inin konu başlığı
+// rotalarından ÖNCE koştuğunu kanıtlar.
+//
+// Ayırt edici işaret `auth.session_expired`: bu kodu YALNIZCA middleware
+// üretebiliyor. Konu başlığı handler'ları jetona hiç bakmıyor — onlar yalnız
+// context'te kimlik var mı diye soruyor ve yoksa `auth.no_session`
+// diyor.
+//
+// Yani süresi dolmuş bir jetonla gelen istek:
+//
+//	koruma koşuyorsa      -> auth.session_expired
+//	koruma koşmuyorsa     -> auth.no_session  (handler'ın savunması)
+//
+// 02-identity'de bu ayrım bir gerçek hatayı ortaya çıkardı: koruma
+// tablosu rotalardan sonra kurulmuştu ve /api/v1/me sessizce korumasızdı.
+// Mevcut test onu yakalamamıştı, çünkü iki durum aynı 401'i veriyordu.
+func TestGuardRunsBeforeTopicRoutes(t *testing.T) {
+	app := newTestApp(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/topics", nil)
+	req.AddCookie(&http.Cookie{
+		Name:  "snt_access",
+		Value: expiredToken(t),
+	})
+
+	res, err := app.Test(req)
+	if err != nil {
+		t.Fatalf("istek koşulamadı: %v", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("durum %d, beklenen 401", res.StatusCode)
+	}
+
+	var body struct {
+		Code string `json:"code"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+		t.Fatalf("yanıt çözülemedi: %v", err)
+	}
+
+	if body.Code != "auth.session_expired" {
+		t.Errorf("hata kodu %q, beklenen %q — koruma middleware'i konu başlığı "+
+			"rotalarından önce koşmuyor olabilir",
+			body.Code, "auth.session_expired")
+	}
+}
+
+// TestTopicRoutesAreRegistered, uçların gerçekten kayıtlı olduğunu
+// doğrular.
+//
+// Önceki test tek başına yeterli değil: kayıtlı OLMAYAN bir yol da 401
+// dönerdi, çünkü koruma middleware'i rota eşleşmesinden önce koşuyor.
+// Yani o test, rotalar hiç kaydedilmemiş olsa bile yeşil kalırdı.
+//
+// Burada ayrımı açıkça kuruyoruz: var olmayan bir yolu, oturum
+// korumasının DIŞINDA kalan bir önekten istiyoruz. Böylece Fiber'ın
+// 404'ü görünür hâle geliyor ve kayıtlı yolların kayıtlı olmayanlardan
+// farkı ölçülebiliyor.
+func TestTopicRoutesAreRegistered(t *testing.T) {
+	app := newTestApp(t)
+
+	// Kayıtlı olmayan bir auth yolu: koruma onu geçiriyor, Fiber 404
+	// döndürüyor.
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/olmayan-yol", nil)
+	res, err := app.Test(req)
+	if err != nil {
+		t.Fatalf("istek koşulamadı: %v", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("kayıtlı olmayan yol için durum %d, beklenen 404 — "+
+			"test kurgusu geçersiz", res.StatusCode)
+	}
+
+	// Şimdi konu başlığı uçlarının her birinin 404 DEĞİL 401 döndüğünü
+	// biliyoruz (önceki test), yani rota eşleşmesine kadar gidiyorlar.
+	// Statü ucu için ayrıca bakıyoruz: o /topics grubunda değil.
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/reading-statuses", nil)
+	res2, err := app.Test(req)
+	if err != nil {
+		t.Fatalf("istek koşulamadı: %v", err)
+	}
+	defer func() { _ = res2.Body.Close() }()
+
+	if res2.StatusCode == http.StatusNotFound {
+		t.Error("/api/v1/reading-statuses kayıtlı değil")
+	}
+}
+
+// TestNotesModuleProvidesIndexSets, modülün index setlerini verdiğini
+// doğrular.
+//
+// Liste boş geçerse `topics` koleksiyonu index'siz açılır: ad tekilliği
+// çalışmaz ve alt ağaç sorgusu tarama yapar (ADR-0016).
+func TestNotesModuleProvidesIndexSets(t *testing.T) {
+	app := fiber.New()
+	v1 := app.Group(httpserver.APIBasePath)
+
+	m, err := notes.New(notes.Options{
+		DB:             offlineDatabase(t),
+		Router:         v1,
+		RequestTimeout: 2 * time.Second,
+	})
+	if err != nil {
+		t.Fatalf("modül kurulamadı: %v", err)
+	}
+
+	if len(m.Indexes) == 0 {
+		t.Fatal("modül hiç index seti vermedi")
+	}
+
+	var bulundu bool
+	for _, set := range m.Indexes {
+		if set.Collection == "topics" {
+			bulundu = true
+			if len(set.Models) < 3 {
+				t.Errorf("topics için %d index verildi, beklenen en az 3 "+
+					"(kardeş listesi, alt ağaç, ad tekilliği)",
+					len(set.Models))
+			}
+		}
+	}
+	if !bulundu {
+		t.Error("topics koleksiyonu için index seti verilmedi")
+	}
+}

@@ -1,7 +1,7 @@
 // ROL:     COMPOSITION
 //          Yapılandırmayı config.yaml'dan ve ortam değişkenlerinden okuyan TEK
 //          yer. Başka hiçbir paket ortam değişkeni okumaz
-//          (ADR-0017, ADR-0029).
+//          (ADR-0017).
 // KALIP:   -
 
 // Bu dosya iki kaynağı tek bir struct'ta birleştiriyor:
@@ -22,7 +22,7 @@ import (
 	"time"
 
 	// viper: ayar dosyasını okuyan, ortam değişkenlerini dinleyen ve ikisini
-	// bir struct'a dolduran kütüphane (ADR-0029).
+	// bir struct'a dolduran kütüphane (ADR-0017).
 	"github.com/spf13/viper"
 )
 
@@ -30,17 +30,43 @@ import (
 // errors.Is(err, config.ErrInvalid) ile ayırt edebilir.
 var ErrInvalid = errors.New("yapılandırma geçersiz")
 
+// EnvironmentProduction, app.environment ayarının üretim değeri.
+//
+// Bu değer seçilince bazı geliştirme kolaylıkları açılışta reddediliyor:
+// doğrulama kodunu ekrana basan mod ve HTTPS istemeyen çerez
+// (ADR-0030, ADR-0029).
+const EnvironmentProduction = "production"
+
+// EnvironmentDevelopment, app.environment ayarının geliştirme değeri.
+const EnvironmentDevelopment = "development"
+
+// VerificationModeDev, doğrulama kodunu e-posta YERİNE yanıtta dönen mod.
+// Üretimde yasak (ADR-0030).
+const VerificationModeDev = "dev"
+
+// VerificationModeSMTP, gerçek e-posta gönderen mod. Gövdesi henüz yazılmadı;
+// seçilirse uygulama açılmıyor (ADR-0030).
+const VerificationModeSMTP = "smtp"
+
+// minJWTSecretLength, imza anahtarının en az uzunluğu (bayt).
+//
+// HS256 anahtarı özüt çıktısından kısa olmamalı: kısa anahtar kaba kuvvetle
+// bulunabilir ve bulunan anahtarla herkesin adına jeton üretilebilir
+// (ADR-0027 kural 33).
+const minJWTSecretLength = 32
+
 // Config, programın bütün ayarları.
 //
 // mapstructure etiketi viper'a hangi YAML bölümünün hangi alana dolacağını
 // söylüyor. Secrets alanı `mapstructure:"-"` taşıyor: o bölüm dosyadan HİÇ
 // okunmuyor. Bu bir anlaşma değil engel — yanlışlıkla config.yaml'a yazılan
-// bir sır struct'a dolmaz (ADR-0029).
+// bir sır struct'a dolmaz (ADR-0017).
 type Config struct {
 	App      App      `mapstructure:"app"`
 	Server   Server   `mapstructure:"server"`
 	Database Database `mapstructure:"database"`
 	Log      Log      `mapstructure:"log"`
+	Auth     Auth     `mapstructure:"auth"`
 	Secrets  Secrets  `mapstructure:"-"`
 }
 
@@ -48,6 +74,12 @@ type Config struct {
 type App struct {
 	// Version, log'a ve /health/live yanıtına giren sürüm.
 	Version string `mapstructure:"version"`
+
+	// Environment: development · production
+	//
+	// Bu alan bir etiket değil, bir kilit: üretim değerini taşıdığında
+	// geliştirme kolaylıkları açılışta reddediliyor (ADR-0030).
+	Environment string `mapstructure:"environment"`
 }
 
 // Server, HTTP sunucusunun ayarları.
@@ -84,6 +116,41 @@ type Log struct {
 	Development bool `mapstructure:"development"`
 }
 
+// Auth, oturum ve kayıt ayarları (ADR-0029, ADR-0030).
+type Auth struct {
+	// AccessTokenTTL, erişim jetonunun ömrü. Kısa olması bilinçli: jeton
+	// iptal edilemiyor, dolayısıyla çalındığında geçerli kalacağı pencere
+	// bu süre kadar (ADR-0029).
+	AccessTokenTTL time.Duration `mapstructure:"access_token_ttl"`
+
+	// RefreshTokenTTL, yenileme jetonunun ömrü.
+	RefreshTokenTTL time.Duration `mapstructure:"refresh_token_ttl"`
+
+	// VerificationCodeTTL, doğrulama kodunun ömrü.
+	VerificationCodeTTL time.Duration `mapstructure:"verification_code_ttl"`
+
+	// VerificationMaxAttempts, bir kod için kabul edilen yanlış deneme sayısı.
+	// Aşılınca kod ölüyor; devam etmek için yeni kod isteniyor (ADR-0030).
+	VerificationMaxAttempts int `mapstructure:"verification_max_attempts"`
+
+	// VerificationMode: dev · smtp
+	VerificationMode string `mapstructure:"verification_mode"`
+
+	// DevCode, dev modda kullanıcıya bildirilen kod. Koda gömülü DEĞİL,
+	// buradan okunuyor: gömülü olsaydı üretime kaçtığında herkes herhangi
+	// bir adresle hesap açabilirdi (ADR-0030).
+	DevCode string `mapstructure:"dev_code"`
+
+	// CookieSecure, oturum çerezinin Secure bayrağı. Secure çerez yalnız
+	// HTTPS üzerinden gidiyor; geliştirme http://localhost'ta koştuğu için
+	// orada false olmak zorunda. Üretimde true (ADR-0029).
+	CookieSecure bool `mapstructure:"cookie_secure"`
+
+	// BcryptCost, şifre özütünün maliyeti. Testlerde düşük tutuluyor; yoksa
+	// test paketi dakikalarca sürer.
+	BcryptCost int `mapstructure:"bcrypt_cost"`
+}
+
 // Secrets, sızdığında zarar veren ayarlar.
 //
 // config.yaml'dan OKUNMUYOR çünkü o dosya sürüm kontrolüne giriyor. Yalnız
@@ -91,15 +158,20 @@ type Log struct {
 type Secrets struct {
 	// MongoURI, veritabanı bağlantı dizgisi. Şifre içeriyor; log'a yazılmaz.
 	MongoURI string
+
+	// JWTSecret, erişim jetonunun imza anahtarı. Sızarsa herkesin adına
+	// jeton üretilebilir (ADR-0027 kural 33).
+	JWTSecret string
 }
 
 // Ayar anahtarları. Tek yerde durmaları, config.yaml ve .env.example ile
 // karşılaştırmayı mümkün kılıyor.
 //
 // Ortam değişkeni adı yolun büyük harfli hâlidir; nokta alt çizgiye çevrilir:
-// server.request_timeout -> SERVER_REQUEST_TIMEOUT (ADR-0029).
+// server.request_timeout -> SERVER_REQUEST_TIMEOUT (ADR-0017).
 const (
 	keyAppVersion            = "app.version"
+	keyAppEnvironment        = "app.environment"
 	keyServerAddr            = "server.addr"
 	keyServerRequestTimeout  = "server.request_timeout"
 	keyServerShutdownTimeout = "server.shutdown_timeout"
@@ -107,10 +179,21 @@ const (
 	keyLogLevel              = "log.level"
 	keyLogDevelopment        = "log.development"
 
+	keyAuthAccessTokenTTL          = "auth.access_token_ttl"
+	keyAuthRefreshTokenTTL         = "auth.refresh_token_ttl"
+	keyAuthVerificationCodeTTL     = "auth.verification_code_ttl"
+	keyAuthVerificationMaxAttempts = "auth.verification_max_attempts"
+	keyAuthVerificationMode        = "auth.verification_mode"
+	keyAuthDevCode                 = "auth.dev_code"
+	keyAuthCookieSecure            = "auth.cookie_secure"
+	keyAuthBcryptCost              = "auth.bcrypt_cost"
+
 	// Sırların config.yaml'da karşılığı yok, dolayısıyla varsayılanı da yok.
 	// Bu yüzden AutomaticEnv onları görmüyor ve adlarıyla açıkça bağlanıyorlar.
-	keySecretsMongoURI = "secrets.mongo_uri"
-	envMongoURI        = "MONGO_URI"
+	keySecretsMongoURI  = "secrets.mongo_uri"
+	envMongoURI         = "MONGO_URI"
+	keySecretsJWTSecret = "secrets.auth_jwt_secret"
+	envJWTSecret        = "AUTH_JWT_SECRET"
 
 	// envConfigDir, config.yaml'ın arandığı klasör.
 	envConfigDir = "CONFIG_DIR"
@@ -130,11 +213,21 @@ const (
 // çalışmaz hâle gelir.
 func setDefaults(v *viper.Viper) {
 	v.SetDefault(keyAppVersion, "0.3.0")
+	v.SetDefault(keyAppEnvironment, EnvironmentDevelopment)
 	v.SetDefault(keyServerAddr, ":8080")
 	v.SetDefault(keyServerRequestTimeout, 10*time.Second)
 	v.SetDefault(keyServerShutdownTimeout, 10*time.Second)
 	v.SetDefault(keyLogLevel, "info")
 	v.SetDefault(keyLogDevelopment, false)
+
+	v.SetDefault(keyAuthAccessTokenTTL, 15*time.Minute)
+	v.SetDefault(keyAuthRefreshTokenTTL, 360*time.Hour)
+	v.SetDefault(keyAuthVerificationCodeTTL, 10*time.Minute)
+	v.SetDefault(keyAuthVerificationMaxAttempts, 5)
+	v.SetDefault(keyAuthVerificationMode, VerificationModeDev)
+	v.SetDefault(keyAuthDevCode, "")
+	v.SetDefault(keyAuthCookieSecure, false)
+	v.SetDefault(keyAuthBcryptCost, 10)
 
 	// Değer değil, yalnız anahtar kaydı — yukarıdaki nota bakın.
 	v.SetDefault(keyDatabaseName, "")
@@ -170,9 +263,14 @@ func Load(dir string) (Config, error) {
 
 	// Sırlar açıkça bağlanıyor: config.yaml'da karşılıkları olmadığı için
 	// AutomaticEnv onları görmüyor.
-	if err := v.BindEnv(keySecretsMongoURI, envMongoURI); err != nil {
-		return Config{}, fmt.Errorf("%w: %s bağlanamadı: %w",
-			ErrInvalid, envMongoURI, err)
+	for key, env := range map[string]string{
+		keySecretsMongoURI:  envMongoURI,
+		keySecretsJWTSecret: envJWTSecret,
+	} {
+		if err := v.BindEnv(key, env); err != nil {
+			return Config{}, fmt.Errorf("%w: %s bağlanamadı: %w",
+				ErrInvalid, env, err)
+		}
 	}
 
 	if dir != "" {
@@ -198,11 +296,12 @@ func Load(dir string) (Config, error) {
 	// Sırlar struct'a elle yazılıyor: Secrets alanı mapstructure:"-" taşıdığı
 	// için Unmarshal ona dokunmuyor — tam olarak istediğimiz şey.
 	cfg.Secrets = Secrets{
-		MongoURI: strings.TrimSpace(v.GetString(keySecretsMongoURI)),
+		MongoURI:  strings.TrimSpace(v.GetString(keySecretsMongoURI)),
+		JWTSecret: strings.TrimSpace(v.GetString(keySecretsJWTSecret)),
 	}
 
 	// Viper değerleri okuyor; "zorunlu mu", "aralıkta mı" sorularını biz
-	// cevaplıyoruz (ADR-0029).
+	// cevaplıyoruz (ADR-0017).
 	if err := cfg.validate(); err != nil {
 		return Config{}, err
 	}
@@ -213,7 +312,7 @@ func Load(dir string) (Config, error) {
 // çalışma klasörü.
 //
 // Konteynerde config.yaml imaja kopyalanıyor ve CONFIG_DIR onu gösteriyor
-// (ADR-0028, ADR-0029).
+// (ADR-0028, ADR-0017).
 //
 // Bu fonksiyon pkg/config içinde, çünkü ortam değişkenini okuyan tek yer burası
 // olmak zorunda (ADR-0017). main.go bunu Load'a parametre olarak geçiyor —
@@ -223,6 +322,12 @@ func Dir() string {
 		return dir
 	}
 	return "."
+}
+
+// IsProduction, uygulamanın üretim ortamında koştuğunu söyler.
+func (c Config) IsProduction() bool {
+	return strings.ToLower(strings.TrimSpace(c.App.Environment)) ==
+		EnvironmentProduction
 }
 
 // validate, ayarların mantıklı olup olmadığını denetler.
@@ -262,15 +367,112 @@ func (c Config) validate() error {
 			keyLogLevel, c.Log.Level))
 	}
 
+	problems = append(problems, c.validateAuth()...)
+
 	if len(problems) > 0 {
 		return fmt.Errorf("%w: %w", ErrInvalid, errors.Join(problems...))
 	}
 	return nil
 }
 
+// validateAuth, oturum ve kayıt ayarlarını denetler.
+//
+// Üç kural mekanik engeldir, dikkat çağrısı değil: imza anahtarının varlığı,
+// dev modun üretimde yasak olması ve üretimde Secure çerez zorunluluğu. Üçü de
+// uygulamanın HİÇ açılmadığı tek noktada, burada duruyor (ADR-0030, ADR-0029).
+func (c Config) validateAuth() []error {
+	var problems []error
+
+	if len(c.Secrets.JWTSecret) < minJWTSecretLength {
+		// Anahtarın kendisi hataya YAZILMAZ — sır (ADR-0027 kural 22).
+		problems = append(problems, fmt.Errorf(
+			"%s zorunlu ve en az %d bayt olmalı (ortam değişkeni, sır)",
+			envJWTSecret, minJWTSecretLength))
+	}
+
+	if !isValidEnvironment(c.App.Environment) {
+		problems = append(problems, fmt.Errorf(
+			"%s geçersiz: %q (%s, %s olabilir)",
+			keyAppEnvironment, c.App.Environment,
+			EnvironmentDevelopment, EnvironmentProduction))
+	}
+
+	mode := strings.ToLower(strings.TrimSpace(c.Auth.VerificationMode))
+	switch mode {
+	case VerificationModeDev:
+		if strings.TrimSpace(c.Auth.DevCode) == "" {
+			problems = append(problems, fmt.Errorf(
+				"%s zorunlu: %s modunda kullanıcıya bildirilecek kod bu",
+				keyAuthDevCode, VerificationModeDev))
+		}
+		if c.IsProduction() {
+			// Açılmayan bir uygulama, herkesin herhangi bir adresle hesap
+			// açabildiği bir uygulamadan iyidir (ADR-0030).
+			problems = append(problems, fmt.Errorf(
+				"%s=%s üretim ortamında kullanılamaz: doğrulama kodu "+
+					"e-posta yerine yanıtta dönüyor",
+				keyAuthVerificationMode, VerificationModeDev))
+		}
+	case VerificationModeSMTP:
+		// Gövdesi yazılmadı; engeli module.go koyuyor. Burada geçerli bir
+		// değer sayılıyor ki hata mesajı "yazılmadı" olsun, "geçersiz" değil.
+	default:
+		problems = append(problems, fmt.Errorf(
+			"%s geçersiz: %q (%s, %s olabilir)",
+			keyAuthVerificationMode, c.Auth.VerificationMode,
+			VerificationModeDev, VerificationModeSMTP))
+	}
+
+	if c.IsProduction() && !c.Auth.CookieSecure {
+		// Secure taşımayan çerez şifresiz bağlantıdan da gidiyor; ortadaki
+		// biri oturumu okur (ADR-0029).
+		problems = append(problems, fmt.Errorf(
+			"%s üretim ortamında true olmalı: oturum çerezi yalnız HTTPS "+
+				"üzerinden gitmeli", keyAuthCookieSecure))
+	}
+
+	if c.Auth.AccessTokenTTL <= 0 {
+		problems = append(problems, fmt.Errorf(
+			"%s sıfır ya da negatif olamaz (örnek: 15m)",
+			keyAuthAccessTokenTTL))
+	}
+	if c.Auth.RefreshTokenTTL <= 0 {
+		problems = append(problems, fmt.Errorf(
+			"%s sıfır ya da negatif olamaz (örnek: 360h)",
+			keyAuthRefreshTokenTTL))
+	}
+	if c.Auth.VerificationCodeTTL <= 0 {
+		problems = append(problems, fmt.Errorf(
+			"%s sıfır ya da negatif olamaz (örnek: 10m)",
+			keyAuthVerificationCodeTTL))
+	}
+	if c.Auth.VerificationMaxAttempts <= 0 {
+		problems = append(problems, fmt.Errorf(
+			"%s sıfırdan büyük olmalı (örnek: 5)",
+			keyAuthVerificationMaxAttempts))
+	}
+	// bcrypt'in kendi aralığı 4–31. Dışına çıkan değer çalışma anında hata
+	// veriyor; açılışta yakalamak daha iyi.
+	if c.Auth.BcryptCost < 4 || c.Auth.BcryptCost > 31 {
+		problems = append(problems, fmt.Errorf(
+			"%s 4 ile 31 arasında olmalı (örnek: 10)", keyAuthBcryptCost))
+	}
+
+	return problems
+}
+
 func isValidLogLevel(s string) bool {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "debug", "info", "warn", "warning", "error":
+		return true
+	default:
+		return false
+	}
+}
+
+func isValidEnvironment(s string) bool {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case EnvironmentDevelopment, EnvironmentProduction:
 		return true
 	default:
 		return false

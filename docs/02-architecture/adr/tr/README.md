@@ -11,7 +11,7 @@ Biçim ve disiplin [ADR-0001](0001-adr-sablonu.md) içinde. Yeni karar yazarken
 
 | # | Karar | Özet |
 |---|---|---|
-| [0001](0001-adr-sablonu.md) | ADR şablonu | Nygard biçimi, kronolojik numara, karar silinmez |
+| [0001](0001-adr-sablonu.md) | ADR şablonu | Nygard biçimi, kronolojik numara, yaşamış karar silinmez |
 | [0002](0002-mimari-yaklasim.md) | Mimari yaklaşım | Hexagonal + clean, DDD-lite; aggregate ve domain event yok |
 | [0003](0003-go-ve-fiber.md) | Go ve Fiber v3 | Dil ve web çerçevesi, v3 gerekçesi |
 | [0004](0004-modul-siniri.md) | Modül sınırı | İki modül: `identity`, `notes`; `internal/` ile kapalı |
@@ -23,35 +23,36 @@ Biçim ve disiplin [ADR-0001](0001-adr-sablonu.md) içinde. Yeni karar yazarken
 | [0010](0010-veritabani.md) | Veritabanı | MongoDB + resmi sürücü, ODM yok |
 | [0011](0011-dokuman-sinirlari.md) | Doküman sınırları | Not = tutarlılık sınırı; açıklama, halka, etiket gömülü |
 | [0012](0012-kayit-sahipligi.md) | Kayıt sahipliği | Hiçbir sorgu yalnız `_id` ile çalışmaz; her index `userId` ile başlar |
-| [0013](0013-kimlik-dogrulama-ve-oturum.md) | Kimlik ve oturum | bcrypt, rastgele jeton, TTL index ile sönme |
+| [0013](0013-kimlik-dogrulama-ve-oturum.md) | Kimlik ve oturum | bcrypt, sunucu tarafı oturum (jeton biçimi ve taşıma → [0029](0029-oturum-jwt-ve-doner-yenileme.md)) |
 | [0014](0014-hata-yonetimi.md) | Hata yönetimi | `pkg/apperr` tek tip, Kind + Code, log yalnız kenarda |
 | [0015](0015-dogrulama-yerlesimi.md) | Doğrulama yerleşimi | Biçim `api/` DTO'sunda, iş kuralı `domain/`'de |
 | [0016](0016-yasam-dongusu.md) | Yaşam döngüsü | Açılış sırası, graceful shutdown, iki sağlık ucu |
-| [0017](0017-yapilandirma.md) | Yapılandırma | Sır ortam değişkeninde, davranış dosyada, eksikse açılmaz (viper & config.yaml → [0029](0029-yapilandirma-dosyasi-ve-viper.md)) |
+| [0017](0017-yapilandirma.md) | Yapılandırma | viper + `config.yaml`; sır ortam değişkeninde, eksikse açılmaz |
 | [0018](0018-log.md) | Log | zap, yapılandırılmış, sır yazılmaz |
-| [0019](0019-test-stratejisi.md) | Test stratejisi | Dört seviye, stdlib `testing`, testcontainers (test adı → [0030](0030-test-adlari-ingilizce.md)) |
+| [0019](0019-test-stratejisi.md) | Test stratejisi | Dört seviye, stdlib `testing`, testcontainers |
 | [0020](0020-disa-ag-cagrisi-yasagi.md) | Dışa ağ çağrısı yasağı | Arka uç internete çıkmaz; LLM çağrısı da yok |
 | [0021](0021-istemci-guvenligi.md) | İstemci güvenliği | `innerHTML` yasak, metin React elemanına ayrıştırılır |
 | [0022](0022-api-sozlesmesi.md) | API sözleşmesi | `/api/v1`, kaynak odaklı yol, uç başına tek iş |
 | [0023](0023-dosya-basligi-kurali.md) | Dosya başlığı kuralı | `ROL` / `KALIP`, boş satır zorunlu |
-| [0024](0024-kod-ve-belge-dili.md) | Kod ve belge dili | Kod İngilizce, anlatım Türkçe, sözlük zorunlu |
+| [0024](0024-kod-ve-belge-dili.md) | Kod ve belge dili | Kod ve test adları İngilizce, anlatım Türkçe, sözlük zorunlu |
 | [0025](0025-istemci-agaclari.md) | İstemci ağaçları | React web var; desktop ve mobile boş |
 | [0026](0026-manuel-dependency-injection.md) | Manuel DI | Container yok, `module.go` kurar, `main.go` bağlar |
 | [0027](0027-guvenlik-tabani.md) | Güvenlik tabanı | Kuralların tek listesi |
 | [0028](0028-derleme-ve-calistirma.md) | Derleme ve çalıştırma | Docker compose, tek binary, `gofmt` ve `go vet` zorunlu |
-| [0029](0029-yapilandirma-dosyasi-ve-viper.md) | Yapılandırma dosyası ve viper | `config.yaml` + viper; ADR-0017'nin iki maddesini değiştirir |
-| [0030](0030-test-adlari-ingilizce.md) | Test adları İngilizce | ADR-0024'ün test adı satırını değiştirir; anlatım yoruma taşınır |
+| [0029](0029-oturum-jwt-ve-doner-yenileme.md) | Oturum: JWT ve döner yenileme | 15 dk JWT erişim + 15 gün dönen yenileme, `HttpOnly` çerez |
+| [0030](0030-acik-kayit-ve-eposta-dogrulama.md) | Açık kayıt ve e-posta doğrulama | Herkese açık kayıt, altı haneli kod, `dev` / `smtp` modu |
+| [0031](0031-konu-basligi-terimi.md) | Konu başlığı / Topic terimi | "dizin" → konu başlığı, `Heading` → `Topic`; karar değil ad değişiyor |
 
 ## Durum
 
 Hepsi **Kabul edildi**, tarih 2026-12-07.
 
-[ADR-0017](0017-yapilandirma.md)'nin iki maddesi
-[ADR-0029](0029-yapilandirma-dosyasi-ve-viper.md) ile değişti; geri kalanı
-yürürlükte. Eski ADR silinmez, yerinde düzeltilmez
-([ADR-0001](0001-adr-sablonu.md)).
+[ADR-0013](0013-kimlik-dogrulama-ve-oturum.md)'ün iki maddesi —
+jeton biçimi ve taşıma yeri — [ADR-0029](0029-oturum-jwt-ve-doner-yenileme.md)
+ile değişti; geri kalanı yürürlükte. Yaşamış bir ADR silinmez ve yerinde
+düzeltilmez ([ADR-0001](0001-adr-sablonu.md)).
 
-`openspec/changes/01-foundation` şu kararları koda çevirdi:
+`openspec/changes/archive/2026-12-07-01-foundation` şu kararları koda çevirdi:
 
 [0003](0003-go-ve-fiber.md) · [0004](0004-modul-siniri.md) ·
 [0005](0005-katmanlar.md) · [0006](0006-outbound-port-yerlesimi.md) ·
@@ -61,7 +62,6 @@ yürürlükte. Eski ADR silinmez, yerinde düzeltilmez
 [0019](0019-test-stratejisi.md) · [0023](0023-dosya-basligi-kurali.md) ·
 [0024](0024-kod-ve-belge-dili.md) · [0025](0025-istemci-agaclari.md) ·
 [0026](0026-manuel-dependency-injection.md) ·
-[0028](0028-derleme-ve-calistirma.md) ·
-[0029](0029-yapilandirma-dosyasi-ve-viper.md)
+[0028](0028-derleme-ve-calistirma.md)
 
 Geri kalanı ürün yetenekleriyle birlikte koda dönecek.

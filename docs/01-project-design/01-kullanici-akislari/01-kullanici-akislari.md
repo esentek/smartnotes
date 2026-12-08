@@ -9,8 +9,8 @@ yaşar.
 ```mermaid
 flowchart TD
     A[Giriş] --> B[Defter açılır]
-    B --> C{Dizin var mı?}
-    C -- yok --> D[Dizin Ekle]
+    B --> C{Konu başlığı var mı?}
+    C -- yok --> D[Konu başlığı Ekle]
     C -- var --> E[Not Ekle]
     D --> E
     E --> F[Not açılır - gövde boş]
@@ -21,7 +21,7 @@ flowchart TD
     J --> K{Devam?}
     K -- başka cümle --> H
     K -- bitti --> L[Statüyü Okunanlar yap]
-    L --> M[Dizinden etiketleri topla]
+    L --> M[Konu başlığıden etiketleri topla]
 ```
 
 ## 1. Hesap
@@ -36,11 +36,11 @@ Jeton tarayıcıda saklanır ve her istekte gönderilir. Jetonun ömrü sınırl
 süre dolunca yeniden giriş istenir
 ([ADR-0013](../../02-architecture/adr/tr/0013-kimlik-dogrulama-ve-oturum.md)).
 
-Girişsiz hiçbir defter verisi görünmez — not, dizin, etiket, hiçbiri.
+Girişsiz hiçbir defter verisi görünmez — not, konu başlığı, etiket, hiçbiri.
 
-## 2. Dizin kurma
+## 2. Konu başlığı kurma
 
-Dizin, konuların iç içe ağacıdır.
+Konu başlığı, konuların iç içe ağacıdır.
 
 ```
   Yazılım
@@ -51,24 +51,24 @@ Dizin, konuların iç içe ağacıdır.
   Spor
 ```
 
-`Dizin / Not ekle` menüsünden **Dizin Ekle** seçilir. İki şey sorulur:
+`Konu başlığı / Not ekle` menüsünden **Konu başlığı Ekle** seçilir. İki şey sorulur:
 
 ```
   Ad:         "Clean Architecture"
-  Üst dizin:  kök  |  mevcut bir dizin
+  Üst başlık:  kök  |  mevcut bir konu başlığı
 ```
 
 Bu pencerede not oluşturulmaz. İki işin tek pencerede karışması ilk sürümde
 soruna yol açtı ve ayrıldı.
 
-**Dizin silme:** yalnızca içi boşken. Altında not ya da alt dizin varsa silme
+**Konu başlığı silme:** yalnızca içi boşken. Altında not ya da alt başlık varsa silme
 reddedilir ve kullanıcıya önce içini boşaltması gerektiği söylenir. Zincirleme
-silme yoktur — bir dizini silmek yüzlerce notu götürebilir.
+silme yoktur — bir konu başlığını silmek yüzlerce notu götürebilir.
 
 ## 3. Not ekleme
 
 ```
-  Dizin:      zorunlu, mevcut bir dizin seçilir
+  Konu başlığı:      zorunlu, mevcut bir konu başlığı seçilir
   Not adı:    kullanıcı yazar
   Kaynak:     isteğe bağlı link — yalnızca künye
   Gövde:      boş başlar
@@ -76,7 +76,7 @@ silme yoktur — bir dizini silmek yüzlerce notu götürebilir.
 
 Yeni not **Okunacaklar** statüsüne düşer.
 
-Dizin seçilmeden kayıt kabul edilmez. Hiç dizin yoksa kullanıcı `Dizin Ekle`'ye
+Konu başlığı seçilmeden kayıt kabul edilmez. Hiç konu başlığı yoksa kullanıcı `Konu başlığı Ekle`'ye
 yönlendirilir.
 
 **Kaynak linki hakkında:** sunucu bu adrese istek atmaz. Not sayfasında
@@ -172,10 +172,10 @@ Etiket **nota değil, seçime** takılır. Bir açıklamaya birden fazla etiket
 takılabilir.
 
 ```
-  Kullanıcı "Yazılım" dizinini seçer
+  Kullanıcı "Yazılım" konu başlığını seçer
             |
             v
-  SAĞ LİSTE: o dizin VE bütün alt dizinlerindeki
+  SAĞ LİSTE: o konu başlığı VE bütün alt başlıklarınındeki
              notların açıklama etiketleri toplanır
              dört statüdeki notlar dahil
             |
@@ -194,8 +194,8 @@ takılabilir.
 Aynı yazımdaki etiket adı tek etiket sayılır. İki ayrı notta "Aggregate" yazılmışsa
 listede bir kez görünür, sonuç sayfası iki cümleyi birlikte listeler.
 
-Üst dizin seçildiğinde alt dizinlerin etiketleri birleşir; uç dizin seçildiğinde
-kardeş dizinlerin etiketleri listede olmaz.
+Üst başlık seçildiğinde alt başlıklarının etiketleri birleşir; uç konu başlığı seçildiğinde
+kardeş konu başlıklarının etiketleri listede olmaz.
 
 ## 8. Statü yönetimi
 
@@ -206,11 +206,11 @@ kardeş dizinlerin etiketleri listede olmaz.
   Okunmayacaklar      <--+
 ```
 
-Dört ad sabittir, kullanıcı silip değiştiremez. Her dizin altında dördü hazır
+Dört ad sabittir, kullanıcı silip değiştiremez. Her konu başlığı altında dördü hazır
 görünür.
 
-**Notu başka dizine taşımak statüyü değiştirmez.** Okunacaklar'daki bir not
-"Spor" dizinine taşınırsa Spor / Okunacaklar'da durur.
+**Notu başka konu başlığına taşımak statüyü değiştirmez.** Okunacaklar'daki bir not
+"Spor" konu başlığınıne taşınırsa Spor / Okunacaklar'da durur.
 
 ## 9. Paylaşım
 
@@ -219,7 +219,7 @@ görünür.
             |
             v
   B'nin sol menüsünde "Bana paylaşılanlar" bölümünde görünür
-  B'nin kendi dizin ağacına KARIŞMAZ
+  B'nin kendi konu ağacına KARIŞMAZ
             |
             v
   B okur: gövde, link, açıklamalar, etiketler
@@ -235,4 +235,4 @@ görünür.
 ```
 
 Defterin tamamı paylaşılmaz; paylaşım not başınadır. B, A'nın diğer notlarını ve
-dizin ağacını görmez.
+konu ağacını görmez.

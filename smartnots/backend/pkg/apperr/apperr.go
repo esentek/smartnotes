@@ -38,7 +38,7 @@ const (
 	KindNotFound
 
 	// KindConflict, istek mevcut durumla çelişiyor: aynı e-posta ikinci kez,
-	// dolu dizini silme denemesi.
+	// dolu bir konu başlığını silme denemesi.
 	KindConflict
 )
 

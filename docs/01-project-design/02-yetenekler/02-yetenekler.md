@@ -1,20 +1,35 @@
 # Yetenekler
 
-Yedi yetenek var. Her birinin `MUST` düzeyindeki tanımı
-`openspec/specs/<yetenek>/spec.md` içindedir. Bu dosya yetenekleri sayar ve
-aralarındaki bağı gösterir — senaryoları tekrarlamaz.
+Dokuz yetenek var: **yedi ürün yeteneği** ve **iki platform yeteneği**. Her
+birinin `MUST` düzeyindeki tanımı `openspec/specs/<yetenek>/spec.md`
+içindedir. Bu dosya yetenekleri sayar ve aralarındaki bağı gösterir —
+senaryoları tekrarlamaz.
 
-## Liste
+## Ürün yetenekleri
 
 | Yetenek | Ne sağlar | Modül |
 |---|---|---|
 `user-auth` | Hesap, giriş, defterlerin yalıtımı | `identity` |
-`heading-tree` | İç içe dizin ağacı, dört statü, taşıma, dolu dizin silme yasağı | `notes` |
+`topic-tree` | İç içe konu ağacı, dört statü, taşıma, dolu konu başlığı silme yasağı | `notes` |
 `reading-notes` | Not: ad, kaynak linki, gövde, statü, taşıma, CRUD | `notes` |
 `inline-annotations` | Seçime bağlı açıklama ipliği, renk, açılır görünüm | `notes` |
 `skill-forms` | Etiketli skill çıktısını forma çevirme | `notes` |
 `tag-index` | Açıklama etiketleri, alt ağaç taraması, sonuç sayfası | `notes` |
 `note-sharing` | Not başına salt okunur paylaşım | `notes` |
+
+## Platform yetenekleri
+
+Bunlar kullanıcının gördüğü bir iş yapmıyor; uygulamanın ayakta durmasını
+tanımlıyor. Ayrı sayılmalarının sebebi, bir ürün yeteneği gibi
+değiştirilememeleri: biri bozulursa diğer yediden hiçbiri çalışmaz.
+
+| Yetenek | Ne sağlar | Nerede |
+|---|---|---|
+`platform/service-lifecycle` | Açılış sırası, hazırlık sorgusu, sıralı kapanış | `cmd/server`, `pkg/httpserver` |
+`platform/configuration` | Ayarların okunması, sırların ayrı tutulması, eksik ayarda açılmama | `pkg/config` |
+
+İkisi de [01-foundation](../../../openspec/changes/archive/2026-12-07-01-foundation/proposal.md)
+ile kuruldu.
 
 ## Bağımlılık yönü
 
@@ -24,9 +39,9 @@ aralarındaki bağı gösterir — senaryoları tekrarlamaz.
              her yetenek userId ile çalışır
                         |
                         v
-                   heading-tree
+                   topic-tree
                         |
-              not bir dizine bağlıdır
+              not bir konu başlığına bağlıdır
                         |
                         v
                    reading-notes
@@ -43,11 +58,11 @@ aralarındaki bağı gösterir — senaryoları tekrarlamaz.
 Okunuşu:
 
 - `user-auth` tabandır. Diğer altısı onsuz çalışmaz.
-- `heading-tree` olmadan not eklenemez — not en az bir dizine bağlıdır.
+- `topic-tree` olmadan not eklenemez — not en az bir konu başlığına bağlıdır.
 - `inline-annotations` nota bağlıdır; not silinirse açıklamaları da gider.
 - `skill-forms` bir açıklama halkasının **içeriğini** biçimlendirir; açıklama
   olmadan tek başına anlamı yok.
-- `tag-index` açıklamaların etiketlerini okur; dizin ağacını da okur çünkü
+- `tag-index` açıklamaların etiketlerini okur; konu ağacını da okur çünkü
   kapsamı alt ağaçla belirleniyor.
 - `note-sharing` nota bağlıdır ama açıklamayı yalnızca **okutur**.
 
@@ -74,10 +89,10 @@ Gövde düzenlenince bu aralıklar kayar.
 
 Bu, `reading-notes` ile `inline-annotations` arasındaki en kırılgan bağ.
 
-### Dizin taşıma × etiket kapsamı
+### Konu başlığı taşıma × etiket kapsamı
 
-`tag-index` kapsamı "bu dizin ve altındakiler" diye tanımlı. Bir dizin başka bir
-üst dizine taşınırsa etiketlerin göründüğü kapsam da değişir — ayrı bir işlem
+`tag-index` kapsamı "bu konu başlığı ve altındakiler" diye tanımlı. Bir konu başlığı başka bir
+üst başlığa taşınırsa etiketlerin göründüğü kapsam da değişir — ayrı bir işlem
 gerekmez, kapsam her sorguda yeniden hesaplanır.
 
 ### Paylaşım × statü

@@ -15,12 +15,21 @@ import (
 	"smartnots/pkg/config"
 )
 
+// testJWTSecret, testlerde kullanılan imza anahtarı.
+//
+// Gerçek bir sır DEĞİL ve olmamalı: anlamsız olduğu okunduğunda anlaşılsın
+// diye bu şekilde yazıldı. Uzunluğu 32 bayt sınırını geçiyor, çünkü kısa
+// anahtar Load tarafından reddediliyor (ADR-0027 kural 33).
+const testJWTSecret = "test-imza-anahtari-sadece-testlerde-kullanilir"
+
 // setRequiredEnv, testlerin temiz başlangıç noktası: yalnız sır ve veritabanı
 // adı verilir, geri kalan varsayılandan gelir.
 func setRequiredEnv(t *testing.T) {
 	t.Helper()
 	t.Setenv("MONGO_URI", "mongodb://localhost:27017")
 	t.Setenv("DATABASE_NAME", "smartnots_test")
+	t.Setenv("AUTH_JWT_SECRET", testJWTSecret)
+	t.Setenv("AUTH_DEV_CODE", "11111")
 }
 
 // writeConfigFile, geçici bir klasöre config.yaml yazar ve klasörü döner.
@@ -129,6 +138,8 @@ func TestEmptyListenAddressReturnsError(t *testing.T) {
 
 func TestSettingsAreReadFromFile(t *testing.T) {
 	t.Setenv("MONGO_URI", "mongodb://localhost:27017")
+	t.Setenv("AUTH_JWT_SECRET", testJWTSecret)
+	t.Setenv("AUTH_DEV_CODE", "11111")
 
 	dir := writeConfigFile(t, `
 app:
@@ -176,7 +187,7 @@ func TestMissingFileIsNotAnError(t *testing.T) {
 	setRequiredEnv(t)
 
 	// Boş bir klasör: config.yaml yok. Ortam değişkeni ve varsayılanlar
-	// yeterli olabilir (ADR-0029).
+	// yeterli olabilir (ADR-0017).
 	cfg, err := config.Load(t.TempDir())
 	if err != nil {
 		t.Fatalf("dosya yokken hata döndü: %v", err)
@@ -190,7 +201,7 @@ func TestMalformedYAMLReturnsError(t *testing.T) {
 	setRequiredEnv(t)
 
 	// Dosya bulunup da okunamıyorsa hata döner — sessizce atlanması,
-	// ayarların hiç uygulanmaması demek olurdu (ADR-0029).
+	// ayarların hiç uygulanmaması demek olurdu (ADR-0017).
 	dir := writeConfigFile(t, "server:\n  addr: \":8080\"\n bozuk: [ girinti\n")
 
 	err := mustErr(t, dir)
@@ -203,6 +214,8 @@ func TestMalformedYAMLReturnsError(t *testing.T) {
 
 func TestEnvironmentOverridesFile(t *testing.T) {
 	t.Setenv("MONGO_URI", "mongodb://localhost:27017")
+	t.Setenv("AUTH_JWT_SECRET", testJWTSecret)
+	t.Setenv("AUTH_DEV_CODE", "11111")
 	t.Setenv("SERVER_ADDR", ":9999")
 	t.Setenv("DATABASE_NAME", "ortamdan_gelen")
 
@@ -231,6 +244,8 @@ database:
 
 func TestFileOverridesDefault(t *testing.T) {
 	t.Setenv("MONGO_URI", "mongodb://localhost:27017")
+	t.Setenv("AUTH_JWT_SECRET", testJWTSecret)
+	t.Setenv("AUTH_DEV_CODE", "11111")
 	t.Setenv("SERVER_ADDR", "")
 
 	dir := writeConfigFile(t, `
@@ -276,9 +291,11 @@ func TestUnsetSettingFallsBackToDefault(t *testing.T) {
 func TestSecretIsNeverReadFromFile(t *testing.T) {
 	t.Setenv("MONGO_URI", "mongodb://ortamdan:27017")
 	t.Setenv("DATABASE_NAME", "smartnots")
+	t.Setenv("AUTH_JWT_SECRET", testJWTSecret)
+	t.Setenv("AUTH_DEV_CODE", "11111")
 
 	// config.yaml'a kasten bir sır yazıyoruz. Secrets alanı mapstructure:"-"
-	// taşıdığı için bu değer struct'a DOLMAMALI (ADR-0029).
+	// taşıdığı için bu değer struct'a DOLMAMALI (ADR-0017).
 	dir := writeConfigFile(t, `
 secrets:
   mongo_uri: mongodb://DOSYADAN:27017
@@ -303,6 +320,8 @@ database:
 func TestSecretIsTrimmed(t *testing.T) {
 	t.Setenv("MONGO_URI", "  mongodb://localhost:27017  ")
 	t.Setenv("DATABASE_NAME", "smartnots")
+	t.Setenv("AUTH_JWT_SECRET", testJWTSecret)
+	t.Setenv("AUTH_DEV_CODE", "11111")
 
 	cfg, err := config.Load("")
 	if err != nil {
@@ -335,6 +354,8 @@ func TestRepositoryConfigYAMLIsValid(t *testing.T) {
 	// Depodaki dosya bozulursa uygulama açılmaz; bunu testte yakalamak
 	// konteyneri kurmaktan hızlı.
 	t.Setenv("MONGO_URI", "mongodb://localhost:27017")
+	t.Setenv("AUTH_JWT_SECRET", testJWTSecret)
+	t.Setenv("AUTH_DEV_CODE", "11111")
 
 	cfg, err := config.Load("../..")
 	if err != nil {
@@ -377,6 +398,8 @@ func TestEverySettingCanBeOverriddenByEnvironment(t *testing.T) {
 	// anahtarları ezer. setDefaults'tan bir anahtar düşerse karşılığı olan
 	// ortam değişkeni sessizce çalışmaz hâle gelir — bu test onu yakalar.
 	t.Setenv("MONGO_URI", "mongodb://localhost:27017")
+	t.Setenv("AUTH_JWT_SECRET", testJWTSecret)
+	t.Setenv("AUTH_DEV_CODE", "11111")
 	t.Setenv("APP_VERSION", "1.2.3")
 	t.Setenv("SERVER_ADDR", ":7001")
 	t.Setenv("SERVER_REQUEST_TIMEOUT", "7s")
@@ -384,6 +407,15 @@ func TestEverySettingCanBeOverriddenByEnvironment(t *testing.T) {
 	t.Setenv("DATABASE_NAME", "ezilen_ad")
 	t.Setenv("LOG_LEVEL", "debug")
 	t.Setenv("LOG_DEVELOPMENT", "true")
+	t.Setenv("APP_ENVIRONMENT", "production")
+	t.Setenv("AUTH_ACCESS_TOKEN_TTL", "3m")
+	t.Setenv("AUTH_REFRESH_TOKEN_TTL", "48h")
+	t.Setenv("AUTH_VERIFICATION_CODE_TTL", "4m")
+	t.Setenv("AUTH_VERIFICATION_MAX_ATTEMPTS", "7")
+	t.Setenv("AUTH_VERIFICATION_MODE", "smtp")
+	t.Setenv("AUTH_DEV_CODE", "22222")
+	t.Setenv("AUTH_COOKIE_SECURE", "true")
+	t.Setenv("AUTH_BCRYPT_COST", "6")
 
 	cfg, err := config.Load("")
 	if err != nil {
@@ -401,10 +433,192 @@ func TestEverySettingCanBeOverriddenByEnvironment(t *testing.T) {
 		{"DATABASE_NAME", cfg.Database.Name, "ezilen_ad"},
 		{"LOG_LEVEL", cfg.Log.Level, "debug"},
 		{"LOG_DEVELOPMENT", cfg.Log.Development, true},
+		{"APP_ENVIRONMENT", cfg.App.Environment, "production"},
+		{"AUTH_ACCESS_TOKEN_TTL", cfg.Auth.AccessTokenTTL, 3 * time.Minute},
+		{"AUTH_REFRESH_TOKEN_TTL", cfg.Auth.RefreshTokenTTL, 48 * time.Hour},
+		{"AUTH_VERIFICATION_CODE_TTL", cfg.Auth.VerificationCodeTTL, 4 * time.Minute},
+		{"AUTH_VERIFICATION_MAX_ATTEMPTS", cfg.Auth.VerificationMaxAttempts, 7},
+		{"AUTH_VERIFICATION_MODE", cfg.Auth.VerificationMode, "smtp"},
+		{"AUTH_DEV_CODE", cfg.Auth.DevCode, "22222"},
+		{"AUTH_COOKIE_SECURE", cfg.Auth.CookieSecure, true},
+		{"AUTH_BCRYPT_COST", cfg.Auth.BcryptCost, 6},
 	}
 	for _, c := range checks {
 		if c.got != c.want {
 			t.Errorf("%s ezilemedi: %v, beklenen %v", c.name, c.got, c.want)
+		}
+	}
+}
+
+// --- Oturum ayarları (ADR-0029, ADR-0030) ---
+
+func TestJWTSecretIsNeverReadFromFile(t *testing.T) {
+	t.Setenv("MONGO_URI", "mongodb://localhost:27017")
+	t.Setenv("DATABASE_NAME", "smartnots")
+	t.Setenv("AUTH_JWT_SECRET", testJWTSecret)
+	t.Setenv("AUTH_DEV_CODE", "11111")
+
+	// config.yaml'a kasten bir imza anahtarı yazıyoruz. Secrets alanı
+	// mapstructure:"-" taşıdığı için bu değer struct'a DOLMAMALI (ADR-0017).
+	dir := writeConfigFile(t, `
+secrets:
+  auth_jwt_secret: DOSYADAN-GELEN-ANAHTAR-32-BAYTTAN-UZUN
+auth:
+  jwt_secret: DOSYADAN-GELEN-ANAHTAR-32-BAYTTAN-UZUN
+database:
+  name: smartnots
+`)
+
+	cfg, err := config.Load(dir)
+	if err != nil {
+		t.Fatalf("ayarlar okunamadı: %v", err)
+	}
+
+	if strings.Contains(cfg.Secrets.JWTSecret, "DOSYADAN") {
+		t.Error("imza anahtarı config.yaml'dan okundu")
+	}
+	if cfg.Secrets.JWTSecret != testJWTSecret {
+		t.Error("imza anahtarı ortam değişkeninden okunmadı")
+	}
+}
+
+func TestMissingJWTSecretPreventsStartup(t *testing.T) {
+	t.Setenv("MONGO_URI", "mongodb://localhost:27017")
+	t.Setenv("DATABASE_NAME", "smartnots")
+	t.Setenv("AUTH_JWT_SECRET", "")
+
+	err := mustErr(t, "")
+	if !strings.Contains(err.Error(), "AUTH_JWT_SECRET") {
+		t.Errorf("hata AUTH_JWT_SECRET'tan söz etmiyor: %v", err)
+	}
+}
+
+func TestShortJWTSecretPreventsStartup(t *testing.T) {
+	t.Setenv("MONGO_URI", "mongodb://localhost:27017")
+	t.Setenv("DATABASE_NAME", "smartnots")
+	// 31 bayt — sınırın bir altı.
+	t.Setenv("AUTH_JWT_SECRET", strings.Repeat("k", 31))
+
+	err := mustErr(t, "")
+	if !strings.Contains(err.Error(), "AUTH_JWT_SECRET") {
+		t.Errorf("kısa anahtar reddedilmedi: %v", err)
+	}
+}
+
+func TestJWTSecretIsNotLeakedIntoError(t *testing.T) {
+	t.Setenv("MONGO_URI", "mongodb://localhost:27017")
+	t.Setenv("DATABASE_NAME", "")
+	t.Setenv("AUTH_JWT_SECRET", strings.Repeat("g", 31))
+
+	// Hata mesajı sırrın KENDİSİNİ taşımamalı (ADR-0027 kural 22).
+	err := mustErr(t, "")
+	if strings.Contains(err.Error(), strings.Repeat("g", 31)) {
+		t.Error("imza anahtarı hata mesajına yazıldı")
+	}
+}
+
+func TestDevVerificationModeIsRefusedInProduction(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("APP_ENVIRONMENT", "production")
+	t.Setenv("AUTH_VERIFICATION_MODE", "dev")
+	t.Setenv("AUTH_COOKIE_SECURE", "true")
+
+	// Açılmayan bir uygulama, herkesin herhangi bir adresle hesap açabildiği
+	// bir uygulamadan iyidir (ADR-0030).
+	err := mustErr(t, "")
+	if !strings.Contains(err.Error(), "auth.verification_mode") {
+		t.Errorf("hata auth.verification_mode'dan söz etmiyor: %v", err)
+	}
+}
+
+func TestInsecureCookieIsRefusedInProduction(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("APP_ENVIRONMENT", "production")
+	t.Setenv("AUTH_VERIFICATION_MODE", "smtp")
+	t.Setenv("AUTH_COOKIE_SECURE", "false")
+
+	err := mustErr(t, "")
+	if !strings.Contains(err.Error(), "auth.cookie_secure") {
+		t.Errorf("hata auth.cookie_secure'dan söz etmiyor: %v", err)
+	}
+}
+
+func TestDevVerificationModeIsAllowedInDevelopment(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("APP_ENVIRONMENT", "development")
+	t.Setenv("AUTH_VERIFICATION_MODE", "dev")
+	t.Setenv("AUTH_DEV_CODE", "11111")
+
+	cfg, err := config.Load("")
+	if err != nil {
+		t.Fatalf("geliştirme ortamında dev modu reddedildi: %v", err)
+	}
+	if cfg.IsProduction() {
+		t.Error("IsProduction geliştirme ortamında true döndü")
+	}
+}
+
+func TestDevModeWithoutCodePreventsStartup(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("AUTH_VERIFICATION_MODE", "dev")
+	t.Setenv("AUTH_DEV_CODE", "")
+
+	// Kod koda gömülü olmadığı için yapılandırmadan gelmek ZORUNDA
+	// (ADR-0030).
+	err := mustErr(t, "")
+	if !strings.Contains(err.Error(), "auth.dev_code") {
+		t.Errorf("hata auth.dev_code'dan söz etmiyor: %v", err)
+	}
+}
+
+func TestInvalidEnvironmentReturnsError(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("APP_ENVIRONMENT", "canli")
+
+	err := mustErr(t, "")
+	if !strings.Contains(err.Error(), "app.environment") {
+		t.Errorf("hata app.environment'tan söz etmiyor: %v", err)
+	}
+}
+
+func TestInvalidVerificationModeReturnsError(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("AUTH_VERIFICATION_MODE", "guvercin")
+
+	err := mustErr(t, "")
+	if !strings.Contains(err.Error(), "auth.verification_mode") {
+		t.Errorf("hata auth.verification_mode'dan söz etmiyor: %v", err)
+	}
+}
+
+func TestOutOfRangeBcryptCostReturnsError(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("AUTH_BCRYPT_COST", "99")
+
+	// bcrypt'in kendi aralığı 4–31; dışına çıkan değer çalışma anında hata
+	// veriyor. Açılışta yakalamak daha iyi.
+	err := mustErr(t, "")
+	if !strings.Contains(err.Error(), "auth.bcrypt_cost") {
+		t.Errorf("hata auth.bcrypt_cost'tan söz etmiyor: %v", err)
+	}
+}
+
+func TestZeroAuthDurationReturnsError(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("AUTH_ACCESS_TOKEN_TTL", "0s")
+	t.Setenv("AUTH_REFRESH_TOKEN_TTL", "0s")
+	t.Setenv("AUTH_VERIFICATION_CODE_TTL", "0s")
+	t.Setenv("AUTH_VERIFICATION_MAX_ATTEMPTS", "0")
+
+	err := mustErr(t, "")
+	for _, name := range []string{
+		"auth.access_token_ttl",
+		"auth.refresh_token_ttl",
+		"auth.verification_code_ttl",
+		"auth.verification_max_attempts",
+	} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("hata %q adını içermiyor: %v", name, err)
 		}
 	}
 }

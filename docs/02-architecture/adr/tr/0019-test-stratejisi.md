@@ -1,10 +1,5 @@
 # ADR-0019 — Test stratejisi
 
-> **Bir maddesi [ADR-0030](0030-test-adlari-ingilizce.md)'a taşındı:** test
-> adları artık **İngilizce**; spec senaryosuyla eşleşme adın kendisinden değil,
-> testin üstündeki Türkçe yorumdaki spec atfından okunuyor. Bu ADR'nin geri
-> kalanı yürürlükte; gövdesine dokunulmadı.
-
 - **Durum:** Kabul edildi
 - **Tarih:** 2026-12-07
 - **Karar sahibi:** Yazılım geliştirici
@@ -66,10 +61,11 @@ kimliğiyle diğerinin kaydı istenir, `404` beklenir
 ([ADR-0012](0012-kayit-sahipligi.md)). Bu test atlanırsa IDOR açığı sessizce
 girer.
 
-**Spec senaryosu = test adı.** İlk sürümün iyi yapılmış tarafı korunur: bir spec
-senaryosunun karşılığı olan test, o senaryonun adını taşır. Türkçe test adı
-kullanılır — test adı bir anlatımdır, kod tanımı değil
-([ADR-0024](0024-kod-ve-belge-dili.md)).
+**Her spec senaryosunun bir testi vardır.** İlk sürümün iyi yapılmış tarafı
+korunur: bir spec senaryosu karşılıksız kalmaz. Eşleşme test **adından** değil,
+testin üstündeki Türkçe yorumdaki spec atfından okunur; ad İngilizcedir
+([ADR-0024](0024-kod-ve-belge-dili.md)). Böylece spec metni değişince fonksiyon
+adını değiştirmek gerekmiyor.
 
 **Mimari testi kendi testine sahiptir.** `pkg/archcheck` kuralı uyguluyor; o
 paketin de testleri var ve bilerek bozulmuş örneklerde ihlali yakaladığını

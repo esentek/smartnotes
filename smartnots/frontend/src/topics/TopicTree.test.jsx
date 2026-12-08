@@ -1,0 +1,445 @@
+// ROL:     DRIVING ADAPTER
+//          Ağaç görünümünün testleri.
+// KALIP:   -
+
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+
+import { TopicTree } from "./TopicTree.jsx";
+
+const AGAC = [
+  { id: "a", parentId: "", name: "Yazılım" },
+  { id: "b", parentId: "a", name: "Mimari" },
+  { id: "c", parentId: "b", name: "DDD" },
+  { id: "d", parentId: "", name: "Spor" },
+];
+
+const STATULER = [
+  { value: "to-reread", label: "Tekrar Okunacaklar" },
+  { value: "to-read", label: "Okunacaklar" },
+  { value: "read", label: "Okunanlar" },
+  { value: "wont-read", label: "Okunmayacaklar" },
+];
+
+function ciz(props = {}) {
+  const varsayilan = {
+    flat: AGAC,
+    statuses: STATULER,
+    selectedId: null,
+    onSelect: vi.fn(),
+    onAddTopic: vi.fn(),
+    onAddNote: vi.fn(),
+    onRename: vi.fn(),
+    onMove: vi.fn(),
+    onDelete: vi.fn(),
+  };
+  const hepsi = { ...varsayilan, ...props };
+  render(<TopicTree {...hepsi} />);
+  return hepsi;
+}
+
+// satir, adı verilen satırın <li> kutusunu bulur.
+//
+// Artık her satırda açma oku var (Notlar düğümü yüzünden), bu yüzden
+// "Aç" etiketiyle doğrudan arama yapılamıyor — hangi satırın oku olduğu
+// söylenmeli.
+function satir(ad) {
+  return screen
+    .getAllByRole("listitem")
+    .find((li) => within(li).queryByText(ad));
+}
+
+// okaBas, o satırın açma/kapatma okuna basar.
+async function okaBas(user, ad) {
+  const li = satir(ad);
+  const ok =
+    within(li).queryByLabelText("Aç") || within(li).getByLabelText("Kapat");
+  await user.click(ok);
+}
+
+describe("ağaç çizimi", () => {
+  it("kökler başlangıçta açık gelir", () => {
+    // Kullanıcı defterini açtığında boş bir liste değil kendi
+    // konularını görmeli.
+    ciz();
+
+    expect(screen.getByText("Yazılım")).toBeTruthy();
+    expect(screen.getByText("Spor")).toBeTruthy();
+    expect(screen.getByText("Mimari")).toBeTruthy();
+  });
+
+  it("kapalı başlığın çocuklarını göstermez", async () => {
+    const user = userEvent.setup();
+    ciz();
+
+    // Yazılım açık, Mimari kapalı -> DDD görünmüyor.
+    expect(screen.queryByText("DDD")).toBeNull();
+
+    await okaBas(user, "Mimari");
+    expect(screen.getByText("DDD")).toBeTruthy();
+  });
+
+  it("açık başlık kapatılabilir", async () => {
+    const user = userEvent.setup();
+    ciz();
+
+    expect(screen.getByText("Mimari")).toBeTruthy();
+
+    await okaBas(user, "Yazılım");
+
+    expect(screen.queryByText("Mimari")).toBeNull();
+  });
+
+  it("alt başlığı olmayan başlıkta bile açma oku var", () => {
+    // Her başlığın altında Notlar düğümü var, dolayısıyla her başlık
+    // açılabilir — alt başlığı olmasa bile.
+    ciz({ flat: [{ id: "d", parentId: "", name: "Spor" }] });
+
+    const li = satir("Spor");
+    expect(within(li).getByLabelText("Kapat")).toBeTruthy();
+  });
+
+  it("başlık adına tıklamak seçer VE açar", async () => {
+    // Önce yalnız ok açıyordu; kullanıcı ada tıklayıp hiçbir şey
+    // olmayınca takılıyordu (design → karar 16).
+    const user = userEvent.setup();
+    const props = ciz();
+
+    expect(screen.queryByText("DDD")).toBeNull();
+
+    await user.click(screen.getByText("Mimari"));
+
+    expect(props.onSelect).toHaveBeenCalledWith("b");
+    expect(screen.getByText("DDD")).toBeTruthy();
+  });
+
+  it("açık başlığın adına tıklamak kapatır", async () => {
+    const user = userEvent.setup();
+    ciz();
+
+    expect(screen.getByText("Mimari")).toBeTruthy();
+
+    await user.click(screen.getByText("Yazılım"));
+
+    expect(screen.queryByText("Mimari")).toBeNull();
+  });
+
+  it("ok seçimi DEĞİŞTİRMEZ", async () => {
+    // Kullanıcı bazen seçimi bozmadan bir dalı kapatmak ister.
+    const user = userEvent.setup();
+    const props = ciz();
+
+    await okaBas(user, "Yazılım");
+
+    expect(props.onSelect).not.toHaveBeenCalled();
+  });
+
+  it("işlem yaptıktan sonra açık dallar kapanmaz", async () => {
+    // Açık/kapalı durumu ağacın kendisinde tutuluyor, satırlarda değil.
+    // Satırda tutulsaydı her yeniden çizimde bütün dallar kapanır ve
+    // kullanıcı her işlemden sonra ağacı baştan açmak zorunda kalırdı.
+    const user = userEvent.setup();
+    ciz();
+
+    await okaBas(user, "Mimari");
+    expect(screen.getByText("DDD")).toBeTruthy();
+
+    // Başka bir satıra tıklamak yeniden çizim tetikliyor.
+    await okaBas(user, "Spor");
+
+    expect(screen.getByText("DDD")).toBeTruthy();
+  });
+});
+
+describe("Notlar düğümü", () => {
+  it("açık başlığın altında ilk satırdır", () => {
+    // Önce başlığın kendi içeriği, sonra alt konular.
+    ciz();
+
+    const satirlar = screen.getAllByRole("listitem").map((li) => li.textContent);
+    const yazilim = satirlar.findIndex((t) => t.includes("Yazılım"));
+    const notlar = satirlar.findIndex(
+      (t, i) => i > yazilim && t.includes("Notlar"),
+    );
+    const mimari = satirlar.findIndex((t) => t.includes("Mimari"));
+
+    expect(notlar).toBe(yazilim + 1);
+    expect(mimari).toBeGreaterThan(notlar);
+  });
+
+  it("her açık başlıkta bir tane var", () => {
+    ciz();
+
+    // İki kök açık (Yazılım, Spor) -> iki Notlar düğümü.
+    expect(screen.getAllByText("Notlar")).toHaveLength(2);
+  });
+
+  it("işlem ve ekleme düğmesi YOK", async () => {
+    // Sanal bir düğüm: veritabanında karşılığı yok, dolayısıyla
+    // yeniden adlandırılamaz, taşınamaz, silinemez (design → karar 17).
+    ciz();
+
+    const li = satir("Notlar");
+
+    expect(within(li).queryByLabelText(/altına ekle/)).toBeNull();
+    expect(within(li).queryByLabelText(/işlemleri/)).toBeNull();
+  });
+
+  it("ne olduğunu açıklayan ipucu taşır", () => {
+    ciz();
+
+    const li = satir("Notlar");
+    expect(within(li).getByLabelText("Bu başlığa ait notlar")).toBeTruthy();
+  });
+
+  it("tıklanınca SEÇİLMEZ, yalnız açılır", async () => {
+    const user = userEvent.setup();
+    const props = ciz();
+
+    await user.click(screen.getAllByText("Notlar")[0]);
+
+    expect(props.onSelect).not.toHaveBeenCalled();
+    expect(screen.getByText("Okunacaklar")).toBeTruthy();
+  });
+});
+
+describe("dört statü", () => {
+  it("Notlar düğümü açılınca görünür", async () => {
+    const user = userEvent.setup();
+    ciz();
+
+    // Kapalıyken yok.
+    expect(screen.queryByText("Okunacaklar")).toBeNull();
+
+    await user.click(screen.getAllByText("Notlar")[0]);
+
+    for (const st of STATULER) {
+      expect(screen.getByText(st.label)).toBeTruthy();
+    }
+  });
+
+  it("seçime bağlı değil", async () => {
+    // Önceden yalnız SEÇİLİ başlığın altında görünüyorlardı. Artık
+    // sıradan bir dal: görünürlük açık/kapalı durumundan geliyor.
+    const user = userEvent.setup();
+    const props = ciz({ selectedId: null });
+
+    await user.click(screen.getAllByText("Notlar")[0]);
+
+    expect(screen.getByText("Okunacaklar")).toBeTruthy();
+    expect(props.onSelect).not.toHaveBeenCalled();
+  });
+
+  it("başlığın KENDİ altında görünmez", () => {
+    // Statüler ve alt başlıklar aynı seviyede durunca hangisinin konu
+    // hangisinin içerik olduğu okunmuyordu.
+    ciz({ selectedId: "a" });
+
+    expect(screen.queryByText("Okunacaklar")).toBeNull();
+  });
+
+  it("hiç statü gelmezse bölüm hiç çizilmez", async () => {
+    // Statü ucu düşerse ağaç yine çalışmalı; boş etiketli satırlar
+    // göstermek yerine bölüm hiç çizilmiyor.
+    const user = userEvent.setup();
+    ciz({ statuses: [] });
+
+    await user.click(screen.getAllByText("Notlar")[0]);
+
+    expect(screen.queryByText("Okunacaklar")).toBeNull();
+    expect(screen.getByText("Yazılım")).toBeTruthy();
+  });
+
+  it("statü adları sunucudan gelen metni kullanır", async () => {
+    // İstemcide sabit yazılmadığının kanıtı: sunucu farklı bir metin
+    // gönderirse ekranda o görünüyor.
+    const user = userEvent.setup();
+    ciz({ statuses: [{ value: "to-read", label: "SUNUCUDAN GELEN" }] });
+
+    await user.click(screen.getAllByText("Notlar")[0]);
+
+    expect(screen.getByText("SUNUCUDAN GELEN")).toBeTruthy();
+  });
+});
+
+describe("boş durum", () => {
+  it("hiç konu başlığı yoksa yönlendirme gösterilir", () => {
+    ciz({ flat: [] });
+
+    expect(screen.getByText("Henüz konu başlığı yok.")).toBeTruthy();
+    expect(screen.getByText("İlk konu başlığını ekle")).toBeTruthy();
+  });
+
+  it("boş durumdaki düğme kök konu başlığı eklemeyi açar", async () => {
+    const user = userEvent.setup();
+    const props = ciz({ flat: [] });
+
+    await user.click(screen.getByText("İlk konu başlığını ekle"));
+
+    // Boş dizge: yeni konu başlığı kök olacak, pencere üst başlık soracak.
+    expect(props.onAddTopic).toHaveBeenCalledWith("");
+  });
+
+  it("liste hiç gelmezse çökmez", () => {
+    ciz({ flat: undefined });
+
+    expect(screen.getByText("Henüz konu başlığı yok.")).toBeTruthy();
+  });
+});
+
+describe("ekleme menüsü", () => {
+  it("ekleme düğmesi iki seçenek sunar", async () => {
+    // Kullanıcı bir konu başlığının içine not da ekleyebilmeli; düğme doğrudan
+    // konu başlığı penceresi açarsa not yolu hiç görünmez.
+    const user = userEvent.setup();
+    ciz();
+
+    await user.click(screen.getByLabelText("Mimari altına ekle"));
+
+    expect(screen.getByText("Konu Başlığı Ekle")).toBeTruthy();
+    expect(screen.getByText("Not Ekle")).toBeTruthy();
+  });
+
+  it("Konu başlığı Ekle o satırı üst başlık olarak geçirir", async () => {
+    const user = userEvent.setup();
+    const props = ciz();
+
+    await user.click(screen.getByLabelText("Mimari altına ekle"));
+    await user.click(screen.getByText("Konu Başlığı Ekle"));
+
+    expect(props.onAddTopic).toHaveBeenCalledWith("b");
+  });
+
+  it("Not Ekle o satırı üst başlık olarak geçirir", async () => {
+    const user = userEvent.setup();
+    const props = ciz();
+
+    await user.click(screen.getByLabelText("Spor altına ekle"));
+    await user.click(screen.getByText("Not Ekle"));
+
+    expect(props.onAddNote).toHaveBeenCalledWith("d");
+  });
+
+  it("seçimden sonra menü kapanır", async () => {
+    const user = userEvent.setup();
+    ciz();
+
+    await user.click(screen.getByLabelText("Mimari altına ekle"));
+    await user.click(screen.getByText("Konu Başlığı Ekle"));
+
+    expect(screen.queryByText("Not Ekle")).toBeNull();
+  });
+
+  it("ekleme ve işlem menüleri aynı anda açık olmaz", async () => {
+    // İkisi tek durumda tutuluyor. Ayrı tutulsaydı iki kutu üst üste
+    // açılabilirdi.
+    const user = userEvent.setup();
+    ciz();
+
+    await user.click(screen.getByLabelText("Mimari altına ekle"));
+    expect(screen.getByText("Konu Başlığı Ekle")).toBeTruthy();
+
+    await user.click(screen.getByLabelText("Mimari işlemleri"));
+
+    expect(screen.queryByText("Konu Başlığı Ekle")).toBeNull();
+    expect(screen.getByText("Taşı")).toBeTruthy();
+  });
+});
+
+describe("satır işlemleri", () => {
+  it("menü yeniden adlandırma, taşıma ve silmeyi sunar", async () => {
+    const user = userEvent.setup();
+    const props = ciz();
+
+    await user.click(screen.getByLabelText("Mimari işlemleri"));
+
+    await user.click(screen.getByText("Yeniden adlandır"));
+    expect(props.onRename).toHaveBeenCalledWith("b", "Mimari");
+
+    await user.click(screen.getByLabelText("Mimari işlemleri"));
+    await user.click(screen.getByText("Taşı"));
+    expect(props.onMove).toHaveBeenCalledWith("b", "Mimari");
+
+    await user.click(screen.getByLabelText("Mimari işlemleri"));
+    await user.click(screen.getByText("Sil"));
+    expect(props.onDelete).toHaveBeenCalledWith("b", "Mimari");
+  });
+
+  it("menü seçim yapıldıktan sonra kapanır", async () => {
+    const user = userEvent.setup();
+    ciz();
+
+    await user.click(screen.getByLabelText("Mimari işlemleri"));
+    expect(screen.getByText("Taşı")).toBeTruthy();
+
+    await user.click(screen.getByText("Taşı"));
+    expect(screen.queryByText("Taşı")).toBeNull();
+  });
+
+  it("her konu başlığının kendi menüsü var", async () => {
+    const user = userEvent.setup();
+    const props = ciz();
+
+    await user.click(screen.getByLabelText("Spor işlemleri"));
+    await user.click(screen.getByText("Sil"));
+
+    expect(props.onDelete).toHaveBeenCalledWith("d", "Spor");
+  });
+});
+
+describe("satır düğmelerinin erişilebilirliği", () => {
+  it("düğmeler her satırda ve her durumda DOM'da", async () => {
+    // Görünürlüğü CSS yapıyor (imleç, klavye odağı, seçili satır,
+    // dokunmatik). Düğmeler koşullu ÇİZİLSEYDİ klavyeyle gezen
+    // kullanıcı onlara hiç ulaşamazdı — jsdom Tailwind sınıflarını
+    // hesaplamadığı için görünme davranışı tarayıcıda doğrulanıyor,
+    // DOM'da olmaları burada (design → karar 13).
+    ciz({ selectedId: null });
+
+    for (const ad of ["Yazılım", "Mimari", "Spor"]) {
+      expect(screen.getByLabelText(ad + " altına ekle")).toBeTruthy();
+      expect(screen.getByLabelText(ad + " işlemleri")).toBeTruthy();
+    }
+  });
+
+  it("düğmeler klavyeyle odaklanabilir", async () => {
+    const user = userEvent.setup();
+    ciz();
+
+    const ekle = screen.getByLabelText("Spor altına ekle");
+    await user.tab();
+    ekle.focus();
+
+    expect(document.activeElement).toBe(ekle);
+  });
+
+  it("düğmeler satırın yatay yerinden pay almaz", () => {
+    // Akışta dursalardı her satırdan ~48px yerlerdi ve derin
+    // konu başlıklarının adı okunamaz hâle gelirdi. Akıştan çıkmaları
+    // `absolute` ile; adın kutusu satırın tamamını alıyor.
+    ciz();
+
+    const ekle = screen.getByLabelText("Spor altına ekle");
+
+    expect(ekle.parentElement.className).toContain("absolute");
+  });
+});
+
+describe("girinti", () => {
+  it("derinliğe göre artar", () => {
+    ciz();
+
+    const satirlar = screen.getAllByRole("listitem");
+    const yazilim = satirlar.find((li) =>
+      within(li).queryByText("Yazılım"),
+    );
+    const mimari = satirlar.find((li) => within(li).queryByText("Mimari"));
+
+    const yazilimGirinti = yazilim.querySelector("div").style.paddingLeft;
+    const mimariGirinti = mimari.querySelector("div").style.paddingLeft;
+
+    expect(yazilimGirinti).toBe("0px");
+    expect(mimariGirinti).toBe("10px");
+  });
+});

@@ -36,13 +36,29 @@ services:
       # (ADR-0017, ADR-0027 kural 22).
       MONGO_URI: ${MONGO_URI:?MONGO_URI gerekli}
 
-      # Davranış ayarları imajdaki config.yaml'dan geliyor (ADR-0029).
+      # SIR — erişim jetonunun imza anahtarı. En az 32 bayt; eksikse uygulama
+      # açılmaz (ADR-0029, ADR-0027 kural 33).
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET gerekli}
+
+      # Davranış ayarları imajdaki config.yaml'dan geliyor (ADR-0017).
       # Aşağıdakiler yalnız ezmek istenenler; adlar yolun büyük harfli hâli:
       #   database.name  ->  DATABASE_NAME
       #   log.level      ->  LOG_LEVEL
       DATABASE_NAME: ${DATABASE_NAME:-smartnots}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_DEVELOPMENT: ${LOG_DEVELOPMENT:-false}
+
+      # Oturum ayarları. Üretimde APP_ENVIRONMENT=production yapılır; o anda
+      # AUTH_VERIFICATION_MODE=dev ve AUTH_COOKIE_SECURE=false birleşimleri
+      # uygulamayı açtırmaz (ADR-0030, ADR-0029).
+      APP_ENVIRONMENT: ${APP_ENVIRONMENT:-development}
+      AUTH_VERIFICATION_MODE: ${AUTH_VERIFICATION_MODE:-dev}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+
+      # Erişim jetonunun ömrü. Normalde config.yaml geçerli (15 dakika);
+      # burada ezilebilir olması uçtan uca doğrulama içindir — süreyi
+      # saniyelere çekip sessiz yenilemenin çalıştığı görülüyor.
+      AUTH_ACCESS_TOKEN_TTL: ${AUTH_ACCESS_TOKEN_TTL:-15m}
     ports:
       # Yayınlanan port parametreli: bu makinede başka projelerin konteynerleri
       # de 8080'i kullanıyor. Çakışma olursa .env içinde API_PORT değiştirilir;

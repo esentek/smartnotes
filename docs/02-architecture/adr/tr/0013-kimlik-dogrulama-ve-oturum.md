@@ -1,5 +1,16 @@
 # ADR-0013 — Kimlik doğrulama ve oturum
 
+> **İki maddesi [ADR-0029](0029-oturum-jwt-ve-doner-yenileme.md)'a taşındı:**
+> jeton **biçimi** (tek opak jeton → JWT erişim jetonu + döner yenileme jetonu)
+> ve **taşıma yeri** (`Bearer` + `localStorage` → `HttpOnly` çerez; başlık
+> tarayıcı dışı istemciler için ikinci yol olarak kaldı).
+>
+> Bu ADR'nin **geri kalanı yürürlükte**: bcrypt, jeton doğrulamanın `identity`
+> modülünde olması, kimlik doğrulama → sahiplik sırası, giriş hatasının ayrım
+> yapmaması, çıkışın sunucu kaydını silmesi, TTL ile sönme. Gövdeye dokunulmadı
+> — aşağıdaki "Neden diğerleri değil → JWT" bölümü tarihsel kayıt olarak
+> kalıyor ve ADR-0029 o gerekçeye açıkça cevap veriyor.
+
 - **Durum:** Kabul edildi
 - **Tarih:** 2026-12-07
 - **Karar sahibi:** Yazılım geliştirici

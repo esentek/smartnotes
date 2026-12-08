@@ -6,7 +6,7 @@ değildir, spec değildir, karar değildir.
 
 ## Hangi soruya cevap verir
 
-> "Şu özellik bitti. Ne yaptık, hangi dosyalar, nasıl deniyorum?"
+> "Şu özellik bitti. Ne yaptık, hangi dosyalar, nasıl çalışıyor?"
 
 Bu soruyu ne ADR ne spec cevaplıyor:
 
@@ -20,23 +20,28 @@ Bu soruyu ne ADR ne spec cevaplıyor:
 
 ## Yerleşim
 
-Her aşama numaralı bir klasördür ve kronolojik sırayla artar:
+Her aşama numaralı bir klasör, kronolojik sırayla artıyor. Numara OpenSpec
+change'inin numarasıyla eşleşir; kod üretmeyen aşamanın change'i yoktur.
 
 ```
 docs/03-development-stages/
-  00-temel/
-  01-identity/
-  02-dizin-agaci/
-  ...
+  00-tasarim/        kod yazımından önce — belge üretti
+  01-temel/          change: 01-foundation
+  02-identity/       change: 02-identity
+  03-konu-agaci/     change: 03-topic-tree
 ```
 
-Numara OpenSpec change'inin numarasıyla eşleşir. Bir change bitince karşılığı
-burada bir klasör olur.
+## Aşamalar
 
-## Şu an boş
+| # | Aşama | Tarih | Ne bitti |
+|---|---|---|---|
+00 | [Ürün ve hedef](00-tasarim/00-urun-ve-hedef.md) | 2026-12-07 | Ürünün ne olduğu ve **ne olmadığı** yazıldı |
+00 | [Mimari kararlar](00-tasarim/01-mimari-kararlar.md) | 2026-12-07 | 30 karar kaydı |
+01 | [Temel](01-temel/01-temel.md) | 2026-12-07 | Ağaç, paylaşılan paketler, katman kuralı testi, açılış/kapanış, sağlık uçları |
+02 | [Kimlik](02-identity/02-identity.md) | 2026-12-08 | Kayıt, e-posta doğrulama, giriş, oturum yenileme, çıkış, korunan uçlar
+03 | [Konu ağacı](03-konu-agaci/03-konu-agaci.md) | 2026-12-08 | İç içe konu başlıkları, taşıma, alt ağaç, dört statü, Notlar düğümü, terim değişikliği |
 
-Henüz hiçbir aşama bitmedi. Mimari kararlar yazıldı
-([docs/02-architecture/](../02-architecture/adr/tr/README.md)), kod yazımı
-`openspec/changes/01-foundation` ile başlayacak.
+## Sırada
 
-İlk aşama kaydı o change bittiğinde buraya yazılır.
+03 — konu ağacı (`topic-tree`). Not en az bir konu başlığına bağlı olduğu için ağaç
+olmadan not eklenemiyor.

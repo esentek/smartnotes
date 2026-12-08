@@ -10,13 +10,24 @@ Tek binary, iki modül. Her hesabın defteri diğerlerinden yalıtılmıştır.
 
 Bütün mimari kararlar `docs/02-architecture/adr/tr/` altındadır ve
 **bağlayıcıdır**. Kod yazmadan önce ilgili ADR okunur. Bir ADR'ye aykırı kod
-yazılması gerekiyorsa kod değil, ADR tartışılır. Eski ADR hiçbir durumda
-silinmez ve yerinde düzeltilmez; değişiklik yeni bir ADR olarak yazılır:
+yazılması gerekiyorsa kod değil, ADR tartışılır.
+
+**Yaşamış** bir ADR silinmez ve yerinde düzeltilmez; değişiklik yeni bir ADR
+olarak yazılır:
 
 - Kararın **tamamı** düşüyorsa eski ADR'nin başına `Superseded by NNNN` eklenir.
 - Kararın **bir maddesi** düşüyorsa eski ADR'nin başına hangi maddenin hangi
   ADR'ye taşındığı yazılır, gövdesine dokunulmaz; yeni ADR de neyi değiştirip
   neyi yürürlükte bıraktığını açıkça yazar.
+
+Ölçüt tek soru: **o maddeye dayanan** bir kod, commit ya da tamamlanmış change
+var mı? Ölçülen şey dosyanın commit edilmiş olması değil, maddenin bir şeyi
+yönetmiş olması; madde ile düzeltmesi aynı commit'te geldiyse hiçbir şeyi
+yönetmemiştir. Dayandıysa yeni ADR yazılır.
+Dayanmadıysa (aynı yazım turunda düzeltiliyorsa) ADR'nin kendisi yeniden yazılır
+ve ayrı ADR açılmaz — yoksa kararın önüne, kararı okumadan önce okunması gereken
+bir yama birikiyor. Ayrıntı:
+[ADR-0001](docs/02-architecture/adr/tr/0001-adr-sablonu.md).
 
 İndeks: [docs/02-architecture/adr/tr/README.md](docs/02-architecture/adr/tr/README.md)
 
@@ -139,7 +150,7 @@ testcontainers-go.
 
 Kuralların tamamı
 [ADR-0027](docs/02-architecture/adr/tr/0027-guvenlik-tabani.md) içinde. En sık
-ihlal edilen dördü:
+ihlal edilen beşi:
 
 1. **Kayıt sahipliği.** Hiçbir sorgu yalnız `_id` ile çalışmaz; her sorgu
    kullanıcı kimliğiyle birlikte çalışır. Her index `userId` ile başlar
@@ -152,6 +163,10 @@ ihlal edilen dördü:
    ([ADR-0021](docs/02-architecture/adr/tr/0021-istemci-guvenligi.md)).
 4. **Kimlik bilgisi sızdırmama.** Hiçbir kimlik bilgisi (şifre, jeton, bağlantı
    dizgisi) koda, belgeye, log'a ya da commit'e yazılmaz.
+5. **Oturum çerezde durur.** Jeton `localStorage`'a yazılmaz; çerez `HttpOnly`,
+   `Secure`, `SameSite=Strict` taşır. JWT çözülürken yalnız `HS256` kabul
+   edilir, algoritma jetonun başlığından okunmaz
+   ([ADR-0029](docs/02-architecture/adr/tr/0029-oturum-jwt-ve-doner-yenileme.md)).
 
 ## Anlatım
 

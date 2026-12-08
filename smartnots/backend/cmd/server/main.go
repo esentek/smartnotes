@@ -15,12 +15,15 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"go.uber.org/zap"
 
+	"smartnots/modules/identity"
+	"smartnots/modules/notes"
 	"smartnots/pkg/config"
 	"smartnots/pkg/httpserver"
 	"smartnots/pkg/logger"
@@ -81,15 +84,133 @@ func run() error {
 	lg.Info("veritabani-baglandi",
 		zap.String("database", cfg.Database.Name))
 
-	// --- 4. Index'ler ---
+	// --- 4. HTTP sunucusu ---
 	//
-	// MongoDB'de şema yok; index'ler PostgreSQL'deki migration'ın karşılığı.
-	// Onlar kurulmadan istek kabul edilmez (ADR-0016).
+	// Rota tablosu burada DEĞİL: her modülün kendi api/ katmanında
+	// (ADR-0007). Burada yalnız kabuk kuruluyor.
+	srv := httpserver.New(httpserver.Options{
+		Log:     lg,
+		Version: cfg.App.Version,
+		Ready: func(c fiber.Ctx) error {
+			return store.Ping(c.Context())
+		},
+	})
+
+	// --- 5. Koruma tablosu ---
 	//
-	// Liste şimdilik BOŞ: modül yok, dolayısıyla index de yok. Her modül kendi
-	// index'lerini kendi fazında getirecek. Sayının log'a yazılması bilinçli —
-	// boş geçtiği görünür olsun.
-	indexSets := []mongodb.IndexSet{}
+	// SIRA KRİTİK: koruma, rotalar kaydedilmeden ÖNCE kuruluyor. Fiber
+	// middleware'leri kayıt sırasına göre çalıştırıyor; tablo modülden sonra
+	// kurulsaydı rota handler'ı önce koşar ve koruma hiç devreye girmezdi.
+	// Uç o zaman SESSİZCE korumasız kalırdı.
+	//
+	// Tablo bilinçli olarak main.go'da: yeni bir korunan önek eklenince
+	// korumanın da aynı yerde görünmesi gerekiyor. Modülün kendi içinde
+	// kalsaydı, ikinci modül eklendiğinde korumasız bir önek sessizce
+	// açılabilirdi (design → karar 1).
+	//
+	// Sıra ayrıca ADR-0027 kural 4: önce kimlik doğrulama, sonra sahiplik
+	// kontrolü. Sahiplik kontrolü kullanıcıyı context'ten okuyor, oraya
+	// koyan da bu middleware.
+	//
+	// Sağlık uçları /api/v1 grubunun DIŞINDA olduğu için kapsam dışı
+	// (ADR-0016).
+	//
+	// requireSession önce BOŞ: modül henüz kurulmadı. Aşağıda doldurulup
+	// kapanış (closure) üzerinden okunuyor. Modül kurulumu hata dönerse
+	// uygulama zaten açılmıyor, dolayısıyla boş hâliyle hiç çağrılmıyor.
+	apiGroup := srv.API()
+	var requireSession fiber.Handler
+
+	apiGroup.Use(func(c fiber.Ctx) error {
+		// /api/v1/auth serbest: giriş yapmak için giriş yapmış olmak
+		// gerekmiyor. refresh ve logout da burada, çünkü ikisi de erişim
+		// jetonunun süresi dolmuşken çalışmak zorunda.
+		if strings.HasPrefix(c.Path(), httpserver.APIBasePath+"/auth") {
+			return c.Next()
+		}
+		if requireSession == nil {
+			// Buraya düşmek bir kurulum hatası demek. Açık dönmektense
+			// isteği reddediyoruz.
+			return fiber.ErrServiceUnavailable
+		}
+		return requireSession(c)
+	})
+
+	// --- 6. Modüller ---
+	//
+	// Modüle yalnız veritabanı, router ve ayarlar veriliyor; handler'ları
+	// modülün kendi module.go dosyası kuruyor (ADR-0026).
+	//
+	// Modül kurulumu INDEX'LERDEN ÖNCE: hangi index'lerin kurulacağını
+	// modüller söylüyor ve listeyi bu adım üretiyor.
+
+	identityModule, err := identity.New(identity.Options{
+		DB:     store.DB(),
+		Router: apiGroup,
+
+		RequestTimeout: cfg.Server.RequestTimeout,
+
+		AccessTokenTTL:          cfg.Auth.AccessTokenTTL,
+		RefreshTokenTTL:         cfg.Auth.RefreshTokenTTL,
+		VerificationCodeTTL:     cfg.Auth.VerificationCodeTTL,
+		VerificationMaxAttempts: cfg.Auth.VerificationMaxAttempts,
+		VerificationMode:        cfg.Auth.VerificationMode,
+		DevCode:                 cfg.Auth.DevCode,
+		CookieSecure:            cfg.Auth.CookieSecure,
+		BcryptCost:              cfg.Auth.BcryptCost,
+
+		// SIR — log'a YAZILMIYOR (ADR-0027 kural 22).
+		JWTSecret: cfg.Secrets.JWTSecret,
+	})
+	if err != nil {
+		lg.Error("identity-modulu-kurulamadi", zap.Error(err))
+		return err
+	}
+	// Koruma tablosu artık gerçek kontrolü çağırabiliyor.
+	requireSession = identityModule.RequireSession
+
+	lg.Info("identity-modulu-kuruldu",
+		zap.String("verificationMode", cfg.Auth.VerificationMode))
+
+	// notes modülü: konu ağacı, not, açıklama, etiket ve paylaşım bu
+	// modülde yaşayacak (ADR-0004). Bu fazda yalnız konu ağacı var.
+	//
+	// Modül identity'den SONRA kuruluyor ama sıra burada kritik değil:
+	// ikisi birbirinin rotasını ya da handler'ını kullanmıyor. Tek bağ
+	// kullanıcı kimliğinin context'te taşınması ve onu koruma tablosu
+	// hallediyor (pkg/authctx).
+	notesModule, err := notes.New(notes.Options{
+		DB:     store.DB(),
+		Router: apiGroup,
+
+		RequestTimeout: cfg.Server.RequestTimeout,
+	})
+	if err != nil {
+		lg.Error("notes-modulu-kurulamadi", zap.Error(err))
+		return err
+	}
+
+	lg.Info("notes-modulu-kuruldu")
+
+	// Geliştirme modu üretime kaçarsa uygulama zaten AÇILMIYOR: engel
+	// pkg/config doğrulamasında (ADR-0030). Buradaki uyarı, geliştirmede de
+	// durumun görünür olması için.
+	if cfg.Auth.VerificationMode == identity.VerificationModeDev {
+		lg.Warn("dogrulama-gelistirme-modunda",
+			zap.String("uyari",
+				"dogrulama kodu e-posta yerine yanitta donuyor; "+
+					"uretimde bu mod uygulamayi actirmaz"))
+	}
+
+	// --- 7. Index'ler ---
+	//
+	// MongoDB'de şema yok; index'ler PostgreSQL'deki migration'ın
+	// karşılığı. Onlar kurulmadan istek kabul edilmez (ADR-0016).
+	// Her modül kendi index'lerini bildiriyor; liste burada birleşiyor.
+	// Yeni bir modül eklendiğinde index'lerinin de bu listeye girmesi
+	// gerekiyor — yoksa koleksiyonu index'siz açılır ve tekil kısıtları
+	// sessizce çalışmaz.
+	indexSets := append(identityModule.Indexes, notesModule.Indexes...)
 
 	count, err := mongodb.EnsureIndexes(
 		connectCtx, store.DB(), indexSets)
@@ -98,20 +219,6 @@ func run() error {
 		return err
 	}
 	lg.Info("indexler-kuruldu", zap.Int("count", count))
-
-	// --- 5. Modüller ---
-	//
-	// Henüz modül yok. identity ve notes kendi fazlarında burada kurulacak ve
-	// rotalarını srv.API() grubuna kaydedecek (ADR-0026).
-
-	// --- 6. HTTP sunucusu ---
-	srv := httpserver.New(httpserver.Options{
-		Log:     lg,
-		Version: cfg.App.Version,
-		Ready: func(c fiber.Ctx) error {
-			return store.Ping(c.Context())
-		},
-	})
 
 	// Sunucu goroutine'de dinler; hatası ayrı kanaldan ana akışa taşınır.
 	// Taşınmazsa açılış hatası (adres kullanımda, port izni yok) sessizce
@@ -125,7 +232,7 @@ func run() error {
 
 	lg.Info("api-hazir", zap.String("addr", cfg.Server.Addr))
 
-	// --- 7. Sinyal bekle ---
+	// --- 8. Sinyal bekle ---
 	signalCtx, stopSignals := signal.NotifyContext(
 		context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopSignals()
@@ -141,7 +248,7 @@ func run() error {
 		lg.Info("kapanis-basladi")
 	}
 
-	// --- 8. Sıralı kapanış ---
+	// --- 9. Sıralı kapanış ---
 	//
 	// SIRA DEĞİŞTİRİLEMEZ: önce HTTP, sonra veritabanı. Tersi olursa çalışan
 	// bir istek veritabanı altından çekilmiş hâlde patlar (ADR-0016).

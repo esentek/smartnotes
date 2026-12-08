@@ -6,14 +6,14 @@ anlatım Türkçe ([ADR-0024](../../02-architecture/adr/tr/0024-kod-ve-belge-dil
 **Kural:** bir iş terimi kodda tek başına seçilmez. Önce buraya yazılır, sonra
 kullanılır. Buraya yazılmamış bir terim koda girmez.
 
-## Önce şu karışıklık: üç ayrı "başlık"
+## Önce şu karışıklık: "başlık" neyin başlığı
 
-Türkçede üç farklı şeye "başlık" deniyor. Kodda üçü ayrı terimdir ve
+Türkçede birden çok şeye "başlık" deniyor. Kodda hepsi ayrı terimdir ve
 karıştırılması ilk sürümde gerçek bir hataya yol açtı.
 
 | Türkçe | Kod | Nedir |
 |---|---|---|
-dizin, konu | `Heading` | Ağaçtaki düğüm — "Yazılım", "DDD" |
+konu başlığı, başlık | `Topic` | Konu ağacındaki düğüm — "Yazılım", "DDD" |
 not adı | `Note.Title` | Notun görünen adı — "Aggregate nedir" |
 *(kullanılmıyor)* | — | Web sayfasının HTML `<title>` etiketi |
 
@@ -23,18 +23,23 @@ sayfa başlığı diye bir kavram kalmadı
 Burada listelenmesinin sebebi, eski kodda bulunması ve bir daha
 getirilmemesi gerektiği.
 
-Arayüzde `Heading` için **"dizin"** kelimesi kullanılır, "başlık" değil. "Başlık"
-yalnızca notun adı için kullanılır.
+**Ayırıcı kural:** "başlık" konu ağacına aittir, "ad" nota aittir. Bir notun
+görünen adına hiçbir zaman "başlık" denmez, "not adı" denir. Böylece bileşik
+hâller tek anlamlı kalıyor: **üst başlık**, **alt başlık** — ikisi de konu
+ağacından söz eder ([ADR-0031](../../02-architecture/adr/tr/0031-konu-basligi-terimi.md)).
+
+Eski belgelerde aynı şeye **"dizin"**, kodda `Heading` deniyordu. İkisi de
+konu başlığı / `Topic` demektir.
 
 ## Yapı taşları
 
 | Türkçe | Kod | Açıklama |
 |---|---|---|
-dizin | `Heading` | Konu ağacındaki düğüm. İç içe olabilir |
-üst dizin | `ParentID` | Bir dizinin bağlı olduğu dizin. Boşsa kök |
-ata zinciri | `Path` | Kökten o dizine kadarki dizin kimlikleri. Alt ağaç sorgusu için |
-kök | *(boş `ParentID`)* | Ayrı bir tip değil; üst dizini olmayan dizin |
-not | `Note` | Bir dizin altında duran kayıt |
+konu başlığı | `Topic` | Konu ağacındaki düğüm. İç içe olabilir (ADR-0031) |
+üst başlık | `ParentID` | Bir konu başlığının bağlı olduğu başlık. Boşsa kök |
+ata zinciri | `Path` | Kökten o başlığa kadarki başlık kimlikleri. Alt ağaç sorgusu için |
+kök | *(boş `ParentID`)* | Ayrı bir tip değil; üst başlığı olmayan konu başlığı |
+not | `Note` | Bir konu başlığı altında duran kayıt |
 not adı | `Note.Title` | Kullanıcının yazdığı ad |
 kaynak linki | `Note.SourceURL` | Yalnızca künye. İçeriği çekilmez |
 gövde | `Note.Body` | Kullanıcının yapıştırdığı düz metin |

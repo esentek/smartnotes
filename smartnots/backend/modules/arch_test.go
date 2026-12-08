@@ -43,6 +43,14 @@ func layerRules() []archcheck.LayerRule {
 					"smartnots/pkg/httpserver":       "inbound port örtük karşılanır, import edilmez",
 					"smartnots/pkg/logger":           "application log yazmaz",
 					"smartnots/pkg/mongodb":          "application veritabanı paketini görmez",
+
+					// Jetonun NASIL üretildiği ve şifrenin NASIL özütlendiği
+					// application'ın işi değil: o katman yalnız arayüzü
+					// görüyor. Yasak olmasaydı imza algoritmasını sabitleyen
+					// kod birden çok yere dağılabilir ve biri gözden kaçabilirdi
+					// (ADR-0029, ADR-0027 kural 31).
+					"github.com/golang-jwt/jwt/v5": "jeton üretimi infrastructure katmanında kalır",
+					"golang.org/x/crypto":          "şifre özütü infrastructure katmanında kalır",
 				}),
 				forbidOutboundNetwork(),
 			),

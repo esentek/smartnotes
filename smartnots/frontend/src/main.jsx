@@ -1,6 +1,11 @@
+// ROL:     COMPOSITION
+//          İstemcinin giriş noktası.
+// KALIP:   -
+
 import React from "react";
 import { createRoot } from "react-dom/client";
-import App from "./App.jsx";
+
+import { App } from "./routes.jsx";
 import "./index.css";
 
 createRoot(document.getElementById("root")).render(

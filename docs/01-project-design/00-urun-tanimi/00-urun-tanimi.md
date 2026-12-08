@@ -29,10 +29,10 @@ bütün cümleleri tek sayfada okur.
 Dört temel yapı taşı:
 
 ```
-  DİZİN      Konuları iç içe düzenler.          "Yazılım / Mimari / DDD"
-  NOT        Bir dizin altında durur.           metin + kaynak linki
-  AÇIKLAMA   Notun içindeki bir parçaya bağlı.  iplik halinde büyür
-  ETİKET     Açıklamaya takılır.                konu bazında toplanır
+  KONU BAŞLIĞI  Konuları iç içe düzenler.       "Yazılım / Mimari / DDD"
+  NOT           Bir konu başlığı altında durur. metin + kaynak linki
+  AÇIKLAMA      Notun bir parçasına bağlı.      iplik halinde büyür
+  ETİKET        Açıklamaya takılır.             konu bazında toplanır
 ```
 
 Her notun bir **okuma statüsü** var ve dört tanedir, kullanıcı bunları
@@ -67,7 +67,7 @@ Bu nokta sık yanlış anlaşıldığı için ayrıca yazılıyor.
   1. Kullanıcı makaleyi tarayıcıda okur
             |
             v
-  2. Not Ekle:  dizin seçer
+  2. Not Ekle:  konu başlığı seçer
                 not adını KENDİSİ yazar
                 kaynak linkini yapıştırır   <-- yalnızca künye; okunmaz
             |

@@ -25,13 +25,33 @@ biçimidir: bağlam, karar, elenen seçenekler, sonuçlar.
 Dosya adı: `NNNN-slug.md`. `NNNN` dört haneli, kronolojik, boşluk bırakmadan
 artar. Numara hiçbir zaman yeniden kullanılmaz.
 
-**ADR silinmez ve yerinde düzeltilmez.** Karar değişirse yeni ADR yazılır:
+**Yaşamış bir karar silinmez ve yerinde düzeltilmez.** Değişirse yeni ADR
+yazılır:
 
 - Kararın **tamamı** düşüyorsa eski ADR'nin başına `Superseded by NNNN` eklenir.
   Gövdeye dokunulmaz.
 - Kararın **bir maddesi** düşüyorsa eski ADR'nin başına hangi maddenin hangi
   ADR'ye taşındığı yazılır, gövdesine dokunulmaz. Yeni ADR neyi değiştirip neyi
   yürürlükte bıraktığını açıkça yazar.
+
+**Ölçüt: karar yaşadı mı?** Tek soru — **o maddeye dayanan** bir kod, commit ya
+da tamamlanmış change var mı? Ölçülen şey dosyanın commit edilmiş olması değil,
+maddenin bir şeyi yönetmiş olması. Madde ile düzeltmesi aynı commit'te geldiyse
+o madde hiçbir şeyi yönetmemiştir.
+
+| Durum | Ne yapılır |
+|---|---|
+Madde yaşadı, sonra değişti | Yeni ADR. Eskisi kalır, başına not düşülür |
+Madde hiç yaşamadı (aynı yazım turunda düzeltiliyor) | ADR'nin kendisi yeniden yazılır; ayrı ADR açılmaz |
+
+İkinci satırın gerekçesi: henüz hiçbir şeyin dayanmadığı bir maddeyi düzeltmek
+için ayrı ADR açmak tarih tutmak değil, defter tutmak olur. Okuyan kişi ADR'yi
+okuyup "tamam" diyor, sonra ikinci dosyayı görüp iki maddeyi zihninde siliyor.
+Böyle bir yama, kararın kendisinden önce okunması gereken bir ek hâline geliyor.
+
+Yaşamış bir kararda ise durum tersine dönüyor: eski gerekçe tam olarak aranan
+şeydir. Elenmiş bir seçeneğin niçin elendiğini bilmeden aynı seçenek yeniden
+önerilir.
 
 Her ADR'nin `Neden diğerleri değil` bölümü **zorunludur**. Elenen seçenek
 yazılmazsa karar değil, tercih kaydedilmiş olur; altı ay sonra o tercihin niçin

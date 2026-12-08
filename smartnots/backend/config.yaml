@@ -1,4 +1,4 @@
-# SmartNots — davranış ayarları (ADR-0017, ADR-0029)
+# SmartNots — davranış ayarları (ADR-0017)
 #
 # Bu dosya sürüm kontrolünde yaşar. HİÇBİR SIR BURAYA YAZILMAZ —
 # bağlantı dizgisi .env dosyasından okunur, bkz. ../.env.example
@@ -13,6 +13,13 @@
 app:
   # Log'a ve /health/live yanıtına giren sürüm.
   version: "0.3.0"
+
+  # development · production
+  #
+  # Bu alan bir etiket değil, bir kilit: production değerini taşıdığında
+  # geliştirme kolaylıkları (dev doğrulama modu, Secure taşımayan çerez)
+  # açılışta reddediliyor (ADR-0029, ADR-0030).
+  environment: development
 
 server:
   addr: ":8080"
@@ -41,3 +48,41 @@ log:
   # true ise log insan okunur renkli biçimde yazılır. Üretimde false olmalı:
   # satırların makine tarafından filtrelenebilmesi gerekiyor (ADR-0018).
   development: false
+
+auth:
+  # Erişim jetonunun ömrü. Kısa olması bilinçli: jeton iptal edilemiyor,
+  # dolayısıyla çalındığında geçerli kalacağı pencere bu süre kadar
+  # (ADR-0029).
+  access_token_ttl: 15m
+
+  # Yenileme jetonunun ömrü: 15 gün. Her kullanımda dönüyor; kullanılmış bir
+  # jeton ikinci kez gelirse o hesabın bütün oturumları düşüyor (ADR-0029).
+  refresh_token_ttl: 360h
+
+  # Doğrulama kodunun ömrü ve kabul edilen yanlış deneme sayısı. Sınır
+  # aşılınca kod ölüyor; devam etmek için yeni kod isteniyor (ADR-0030).
+  verification_code_ttl: 10m
+  verification_max_attempts: 5
+
+  # dev   kod e-posta YERİNE yanıtta döner — bu fazda kullanılan mod
+  # smtp  gerçek e-posta; gövdesi yazılmadı, seçilirse uygulama açılmaz
+  #
+  # app.environment production iken dev seçilirse uygulama AÇILMAZ: açılmayan
+  # bir uygulama, herkesin herhangi bir adresle hesap açabildiği bir
+  # uygulamadan iyidir (ADR-0030).
+  verification_mode: dev
+
+  # dev modda kullanıcıya bildirilen kod. Koda gömülü DEĞİL, buradan
+  # okunuyor — gömülü olsaydı üretime kaçtığında herkes herhangi bir adresle
+  # hesap açabilirdi.
+  dev_code: "11111"
+
+  # Oturum çerezinin Secure bayrağı. Secure çerez yalnız HTTPS üzerinden
+  # gidiyor ve geliştirme http://localhost'ta koşuyor; bu yüzden burada false.
+  # Üretimde true olmak zorunda, aksi birleşim açılışta reddediliyor
+  # (ADR-0029).
+  cookie_secure: false
+
+  # Şifre özütünün maliyeti. Yükseldikçe kaba kuvvet zorlaşıyor ama giriş
+  # ucu yavaşlıyor. Testlerde düşük tutuluyor.
+  bcrypt_cost: 10

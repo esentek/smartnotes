@@ -114,5 +114,5 @@ func TestEmptyLevelDefaultsToInfo(t *testing.T) {
 }
 
 // sampleField, log alan adlarının İngilizce olduğunu gösteren örnek alan
-// (ADR-0024, ADR-0030).
+// (ADR-0024).
 func sampleField() zap.Field { return zap.String("noteId", "abc123") }
