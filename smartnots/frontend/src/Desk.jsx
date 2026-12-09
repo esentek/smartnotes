@@ -16,7 +16,7 @@ import { AddTopicDialog } from "./topics/AddTopicDialog.jsx";
 import { TopicsPanel } from "./topics/TopicsPanel.jsx";
 import { ResizeHandle } from "./ui/ResizeHandle.jsx";
 import { readWidth, writeWidth } from "./ui/sidebarWidth.js";
-import { btn, ghost } from "./ui.js";
+import { btn, ghost, kolon } from "./ui.js";
 
 // ETİKET VE PAYLAŞIM BÖLÜMLERİ BURADA YOK. İlk sürümden kalan etiket
 // sütunu, etiket sonuç sayfası, açıklama bileşenleri ve "Bana
@@ -129,7 +129,7 @@ export default function Desk() {
 
   return (
     <div className="h-screen flex flex-col bg-paper">
-      <header className="flex items-center gap-2 px-3 py-2.5 border-b border-stone-200/80 bg-white/70 backdrop-blur">
+      <header className="flex items-center gap-2 px-3 py-2.5 border-b border-line bg-gradient-to-r from-white via-white to-card/70 backdrop-blur">
         <button
           className={ghost + " lg:hidden"}
           onClick={() => setDrawer("tree")}
@@ -137,7 +137,7 @@ export default function Desk() {
           Ağaç
         </button>
         <strong className="tracking-tight">SmartNots</strong>
-        <div className="ml-auto flex gap-2 items-center text-sm text-stone-600">
+        <div className="ml-auto flex gap-2 items-center text-sm text-muted">
           <span className="hidden sm:inline">{user.email}</span>
           <button className={ghost} onClick={logout}>
             Çıkış
@@ -148,8 +148,11 @@ export default function Desk() {
       <div className="flex flex-1 min-h-0">
         {/* Genişlik sabit değil: konu adları uzun olabiliyor ve girinti
             her seviyede yer yiyor (03-topic-tree design → karar 18). */}
+        {/* Ray zemini `rail`: not yüzeyi BEYAZ oldu ve ağaç onunla
+            karışmasın. `card` kullanılmıyor — o not satırlarının zemini,
+            ikisi aynı olsaydı ağaçla liste aynı görünürdü. */}
         <aside
-          className="hidden lg:flex shrink-0 flex-col border-r border-stone-200/80 bg-white/60 p-3 overflow-auto"
+          className="hidden lg:flex shrink-0 flex-col border-r border-line bg-rail p-3 overflow-auto"
           style={{ width: sidebarW + "px" }}
         >
           <Sidebar {...sideProps} />
@@ -162,7 +165,14 @@ export default function Desk() {
           />
         </div>
 
-        <main className="flex-1 min-w-0 overflow-auto">
+        {/* Not yüzeyi BEYAZ. Sayfa zemini (`paper`) artık yalnız raylda
+            ve kenarlarda görünüyor; okunan alan kâğıt gibi duruyor.
+
+            Yatay boşluk ve okuma ölçüsü BURADA DEĞİL: not sayfasının
+            künye çizgisi boşluğun dışına taşıyor, tek bir sarmalayıcı onu
+            kenarlardan kırpardı. İki sayfa `ui.js`'teki `kolon` ve `olcu`
+            sabitlerini paylaşıyor (05-not-yuzeyi design → karar 7). */}
+        <main className="flex-1 min-w-0 overflow-auto bg-white">
           {noteId ? (
             <NotePage
               noteId={noteId}
@@ -181,9 +191,9 @@ export default function Desk() {
               onAdd={() => setSheet({ kind: "note", topicId: secim.topicId })}
             />
           ) : (
-            <div className="mx-auto max-w-[42rem] px-5 py-16 text-stone-500 leading-8">
+            <p className={kolon + " py-10 text-muted leading-8"}>
               Soldan bir statü seç ya da Başlık / Not ekle.
-            </div>
+            </p>
           )}
         </main>
       </div>
@@ -267,7 +277,7 @@ function Sidebar({
           Başlık / Not ekle
         </button>
         {menu && (
-          <div className="absolute z-20 mt-1 w-full rounded-2xl border border-stone-200 bg-white shadow-sm py-1">
+          <div className="absolute z-20 mt-1 w-full rounded-2xl border border-line bg-white shadow-lg py-1">
             <button
               className="w-full text-left px-4 py-2.5 text-sm hover:bg-mist"
               onClick={() => {

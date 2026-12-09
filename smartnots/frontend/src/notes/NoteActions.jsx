@@ -1,0 +1,142 @@
+// ROL:     DRIVING ADAPTER
+//          Not sayfasındaki işlemler menüsü: üç noktaya tıklanınca açılan
+//          liste.
+// KALIP:   -
+
+import { useEffect, useRef, useState } from "react";
+
+// NoteActions, notun bütün işlemlerini tek menüde toplar.
+//
+// Önce beş düğme sayfanın üstünde yan yana duruyordu ve künyenin yarısını
+// kaplıyorlardı. Menü iki şey kazandırıyor: künye yalnız ada ve kaynağa
+// kalıyor, ve işlemler büyüdükçe (paylaşım, etiket) satır taşmıyor.
+//
+// Statü menünün İÇİNDE, ayrı bir açılır liste olarak değil: dört seçenek
+// tek bakışta görünüyor ve hangisinde olduğun işaretli duruyor. Ayrı bir
+// alt menü, dört satır için bir tık daha isterdi.
+export function NoteActions({
+  note,
+  statuses,
+  onPickStatus,
+  onRename,
+  onEditSource,
+  onMove,
+  onDelete,
+}) {
+  const [acik, setAcik] = useState(false);
+  const kutu = useRef(null);
+
+  // Dışarı tıklayınca ve Escape ile kapanıyor. İkisi de olmazsa menü
+  // açık kalıyor ve sayfanın geri kalanı tıklanamıyormuş gibi duruyor.
+  useEffect(() => {
+    if (!acik) return;
+
+    function disariTikla(e) {
+      if (kutu.current && !kutu.current.contains(e.target)) setAcik(false);
+    }
+    function tusaBas(e) {
+      if (e.key === "Escape") setAcik(false);
+    }
+
+    document.addEventListener("mousedown", disariTikla);
+    document.addEventListener("keydown", tusaBas);
+    return () => {
+      document.removeEventListener("mousedown", disariTikla);
+      document.removeEventListener("keydown", tusaBas);
+    };
+  }, [acik]);
+
+  function sec(islem) {
+    setAcik(false);
+    islem();
+  }
+
+  return (
+    <div className="relative shrink-0" ref={kutu}>
+      <button
+        type="button"
+        aria-label="İşlemler"
+        aria-expanded={acik}
+        aria-haspopup="menu"
+        onClick={() => setAcik((v) => !v)}
+        // KUTU HER ZAMAN GÖRÜNÜR. Önce yalnız imleçle beliriyordu;
+        // dinlenme hâlinde çıplak üç nokta tıklanabilir görünmüyordu.
+        // İmleç tepkisi zemine düşüyor.
+        className={
+          "rounded-xl border border-line px-2.5 py-1 text-xl leading-none " +
+          "text-muted " +
+          (acik ? "bg-card" : "bg-white hover:bg-card")
+        }
+      >
+        {/* Üç nokta TEK KARAKTER (U+22EF): üç ayrı nokta yazıldığında
+            yazı tipine göre araları açılıyor ve hizası kayıyor. */}
+        ⋯
+      </button>
+
+      {acik && (
+        <div
+          role="menu"
+          // Menü SOLA hizalı: düğme artık künyenin sol tarafında, sağa
+          // hizalı açılsa ekranın soluna doğru taşardı.
+          className="absolute left-0 z-20 mt-1 w-64 rounded-2xl border border-line bg-white py-2 shadow-xl"
+        >
+          <p className="px-3 pb-1.5 text-[11px] uppercase tracking-wider text-muted">
+            Not Statüsünü Değiştir
+          </p>
+
+          {(statuses || []).map((s) => {
+            const simdiki = s.value === note.status;
+            return (
+              <button
+                key={s.value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={simdiki}
+                onClick={() => sec(() => onPickStatus(s.value))}
+                className={
+                  "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-card " +
+                  (simdiki ? "text-accent" : "")
+                }
+              >
+                <span className="w-4 shrink-0">{simdiki ? "✓" : ""}</span>
+                {s.label}
+              </button>
+            );
+          })}
+
+          <Ayirici />
+          <Oge onClick={() => sec(onRename)}>Yeniden Adlandır</Oge>
+          <Oge onClick={() => sec(onEditSource)}>Linki Düzenle</Oge>
+          <Oge onClick={() => sec(onMove)}>Taşı</Oge>
+
+          <Ayirici />
+          {/* Sil ayrı bölmede: geri alınamayan tek işlem, diğerlerinin
+              arasında dururken yanlışlıkla tıklanmaya en yakın olan oydu. */}
+          <Oge onClick={() => sec(onDelete)} tehlike>
+            Sil
+          </Oge>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Ayirici() {
+  return <div className="my-1.5 border-t border-line" />;
+}
+
+function Oge({ onClick, tehlike, children }) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={onClick}
+      className={
+        "block w-full px-3 py-1.5 text-left text-sm " +
+        (tehlike ? "text-red-700 hover:bg-red-50" : "hover:bg-card")
+      }
+    >
+      {children}
+    </button>
+  );
+}

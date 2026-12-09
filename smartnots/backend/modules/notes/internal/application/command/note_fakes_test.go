@@ -137,6 +137,12 @@ func (f *fakeNoteStore) UpdateBody(
 	return f.guncelle(userID, id, func(n *domain.Note) { n.Body = body })
 }
 
+func (f *fakeNoteStore) UpdateSourceURL(
+	ctx context.Context, userID, id, sourceURL string,
+) error {
+	return f.guncelle(userID, id, func(n *domain.Note) { n.SourceURL = sourceURL })
+}
+
 func (f *fakeNoteStore) UpdateStatus(
 	ctx context.Context, userID, id string, status domain.ReadingStatus,
 ) error {
@@ -199,6 +205,7 @@ type notOrtam struct {
 	create *command.CreateNoteHandler
 	rename *command.RenameNoteHandler
 	body   *command.UpdateBodyHandler
+	source *command.UpdateSourceHandler
 	status *command.SetNoteStatusHandler
 	move   *command.MoveNoteHandler
 	delete *command.DeleteNoteHandler
@@ -214,6 +221,7 @@ func notKur() *notOrtam {
 		create: command.NewCreateNoteHandler(notes, topics),
 		rename: command.NewRenameNoteHandler(notes),
 		body:   command.NewUpdateBodyHandler(notes),
+		source: command.NewUpdateSourceHandler(notes),
 		status: command.NewSetNoteStatusHandler(notes),
 		move:   command.NewMoveNoteHandler(notes, topics),
 		delete: command.NewDeleteNoteHandler(notes),

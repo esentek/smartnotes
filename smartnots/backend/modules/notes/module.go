@@ -65,6 +65,7 @@ func New(opts Options) (*Module, error) {
 			CreateNote:    command.NewCreateNoteHandler(notes, topics),
 			RenameNote:    command.NewRenameNoteHandler(notes),
 			UpdateBody:    command.NewUpdateBodyHandler(notes),
+			UpdateSource:  command.NewUpdateSourceHandler(notes),
 			SetNoteStatus: command.NewSetNoteStatusHandler(notes),
 			MoveNote:      command.NewMoveNoteHandler(notes, topics),
 			DeleteNote:    command.NewDeleteNoteHandler(notes),

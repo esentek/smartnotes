@@ -336,3 +336,54 @@ func notAdlari(ns []domain.Note) []string {
 }
 
 var _ application.NoteRepository = (*infrastructure.NoteRepository)(nil)
+
+func TestSourceURLIsUpdatedAndCleared(t *testing.T) {
+	notes, topics := notDepo(t)
+	ctx := context.Background()
+	baslik := ekle(t, topics, "u1", "", "Yazılım")
+	id := notEkle(t, notes, "u1", baslik, "Not", domain.StatusToRead)
+
+	if err := notes.UpdateSourceURL(ctx, "u1", id, "https://example.com/a"); err != nil {
+		t.Fatalf("link yazılamadı: %v", err)
+	}
+	got, err := notes.FindByID(ctx, "u1", id)
+	if err != nil {
+		t.Fatalf("okunamadı: %v", err)
+	}
+	if got.SourceURL != "https://example.com/a" {
+		t.Errorf("link %q", got.SourceURL)
+	}
+
+	// Boş dize alanı GERÇEKTEN temizliyor: pgx/mongo sürücülerinde boş
+	// değerin atlanması sık bir tuzak, o yüzden ayrıca sınanıyor.
+	if err := notes.UpdateSourceURL(ctx, "u1", id, ""); err != nil {
+		t.Fatalf("link temizlenemedi: %v", err)
+	}
+	got, err = notes.FindByID(ctx, "u1", id)
+	if err != nil {
+		t.Fatalf("okunamadı: %v", err)
+	}
+	if got.SourceURL != "" {
+		t.Errorf("link temizlenmedi: %q", got.SourceURL)
+	}
+}
+
+func TestSourceURLOfAnotherAccountIsNotWritten(t *testing.T) {
+	notes, topics := notDepo(t)
+	ctx := context.Background()
+	baslik := ekle(t, topics, "u1", "", "Yazılım")
+	id := notEkle(t, notes, "u1", baslik, "Not", domain.StatusToRead)
+
+	err := notes.UpdateSourceURL(ctx, "u2", id, "https://saldirgan.example/x")
+	if err == nil {
+		t.Fatal("başka hesabın notunun linki değiştirildi")
+	}
+
+	got, ferr := notes.FindByID(ctx, "u1", id)
+	if ferr != nil {
+		t.Fatalf("okunamadı: %v", ferr)
+	}
+	if got.SourceURL != "" {
+		t.Errorf("link yazılmış: %q", got.SourceURL)
+	}
+}

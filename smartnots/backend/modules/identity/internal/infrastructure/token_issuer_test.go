@@ -33,13 +33,27 @@ func newIssuer(t *testing.T) *infrastructure.TokenIssuer {
 func TestIssuedTokenVerifiesBackToTheSameUser(t *testing.T) {
 	i := newIssuer(t)
 
-	token, expiresAt, err := i.Issue("kullanici-1", testNow)
+	// SON KULLANMA HESABI sabit bir anla sınanıyor: "15 dakika ekle"
+	// doğruluğunun takvime bağlı olmaması gerekiyor.
+	_, expiresAt, err := i.Issue("kullanici-1", testNow)
 	if err != nil {
 		t.Fatalf("jeton üretilemedi: %v", err)
 	}
 	if !expiresAt.Equal(testNow.Add(15 * time.Minute)) {
 		t.Errorf("son kullanma anı %v, beklenen %v",
 			expiresAt, testNow.Add(15*time.Minute))
+	}
+
+	// DOĞRULAMA ise gerçek saatle üretilmiş jetonla yapılıyor.
+	//
+	// `Verify` kendi saatini okuyor ve ona zaman enjekte edilemiyor.
+	// Sabit `testNow` ile üretilen jeton o günün ertesinde süresi dolmuş
+	// sayılıyor ve test takvim ilerledikçe kendiliğinden kırmızıya
+	// dönüyordu. Geçerli bir jeton isteyen her test gerçek saati
+	// kullanmak zorunda.
+	token, _, err := i.Issue("kullanici-1", time.Now())
+	if err != nil {
+		t.Fatalf("jeton üretilemedi: %v", err)
 	}
 
 	userID, err := i.Verify(token)

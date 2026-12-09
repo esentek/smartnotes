@@ -314,3 +314,77 @@ func TestNoteCommandsRequireASession(t *testing.T) {
 	_, err = e.delete.Handle(bos, &command.DeleteNoteRequest{ID: "x"})
 	wantCode(t, err, "auth.no_session")
 }
+
+func TestSourceURLIsReplaced(t *testing.T) {
+	e := notKur()
+	baslik := e.baslik(t, kullanici, "Yazılım")
+	id := e.not(t, kullanici, baslik, "Not", domain.StatusToRead)
+
+	got, err := e.source.Handle(oturum(kullanici), &command.UpdateSourceRequest{
+		ID: id, SourceURL: "  https://example.com/yeni  ",
+	})
+	if err != nil {
+		t.Fatalf("beklenmeyen hata: %v", err)
+	}
+	if got.SourceURL != "https://example.com/yeni" {
+		t.Errorf("kaynak linki %q", got.SourceURL)
+	}
+	if got.Status != string(domain.StatusToRead) {
+		t.Errorf("link değişikliği statüyü değiştirdi: %q", got.Status)
+	}
+	if got.TopicID != baslik {
+		t.Errorf("link değişikliği başlığı değiştirdi: %q", got.TopicID)
+	}
+	if got.Title != "Not" {
+		t.Errorf("link değişikliği adı değiştirdi: %q", got.Title)
+	}
+}
+
+func TestSourceURLCanBeCleared(t *testing.T) {
+	// Boş dize GEÇERLİ: not açılırken de link zorunlu değildi, sonradan
+	// zorunlu hâle gelmesi tutarsız olurdu.
+	e := notKur()
+	baslik := e.baslik(t, kullanici, "Yazılım")
+	id := e.not(t, kullanici, baslik, "Not", domain.StatusToRead)
+
+	got, err := e.source.Handle(oturum(kullanici), &command.UpdateSourceRequest{
+		ID: id, SourceURL: "",
+	})
+	if err != nil {
+		t.Fatalf("beklenmeyen hata: %v", err)
+	}
+	if got.SourceURL != "" {
+		t.Errorf("link temizlenmedi: %q", got.SourceURL)
+	}
+}
+
+func TestDangerousSourceURLIsRejectedOnUpdate(t *testing.T) {
+	// Not açarken reddedilen şema, güncellerken de reddedilmek zorunda:
+	// yoksa yasak link ikinci istekte içeri girerdi.
+	e := notKur()
+	baslik := e.baslik(t, kullanici, "Yazılım")
+	id := e.not(t, kullanici, baslik, "Not", domain.StatusToRead)
+
+	for _, kotu := range []string{
+		"javascript:alert(1)",
+		"data:text/html,<script>",
+		"file:///etc/passwd",
+		"ftp://example.com/a",
+	} {
+		_, err := e.source.Handle(oturum(kullanici), &command.UpdateSourceRequest{
+			ID: id, SourceURL: kotu,
+		})
+		wantCode(t, err, "note.source_url_invalid")
+	}
+}
+
+func TestSourceURLOfAnotherAccountsNoteIsNotFound(t *testing.T) {
+	e := notKur()
+	baslik := e.baslik(t, kullanici, "Yazılım")
+	id := e.not(t, kullanici, baslik, "Not", domain.StatusToRead)
+
+	_, err := e.source.Handle(oturum(digeri), &command.UpdateSourceRequest{
+		ID: id, SourceURL: "https://example.com/x",
+	})
+	wantCode(t, err, "note.not_found")
+}

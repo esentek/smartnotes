@@ -102,6 +102,12 @@ func (f *fakeNoteStore) UpdateBody(
 	return f.set(userID, id, func(n *domain.Note) { n.Body = body })
 }
 
+func (f *fakeNoteStore) UpdateSourceURL(
+	_ context.Context, userID, id, sourceURL string,
+) error {
+	return f.set(userID, id, func(n *domain.Note) { n.SourceURL = sourceURL })
+}
+
 func (f *fakeNoteStore) UpdateStatus(
 	_ context.Context, userID, id string, status domain.ReadingStatus,
 ) error {
@@ -161,6 +167,7 @@ func notUygulama(t *testing.T) (*fiber.App, *fakeTopics, *fakeNoteStore) {
 				CreateNote:    command.NewCreateNoteHandler(notes, topics),
 				RenameNote:    command.NewRenameNoteHandler(notes),
 				UpdateBody:    command.NewUpdateBodyHandler(notes),
+				UpdateSource:  command.NewUpdateSourceHandler(notes),
 				SetNoteStatus: command.NewSetNoteStatusHandler(notes),
 				MoveNote:      command.NewMoveNoteHandler(notes, topics),
 				DeleteNote:    command.NewDeleteNoteHandler(notes),
@@ -268,6 +275,7 @@ func TestNotePatchEndpointsReturn200(t *testing.T) {
 	}{
 		{"/api/v1/notes/" + id + "/title", `{"title":"Yeni ad"}`},
 		{"/api/v1/notes/" + id + "/body", `{"body":"gövde"}`},
+		{"/api/v1/notes/" + id + "/source", `{"sourceUrl":"https://example.com/x"}`},
 		{"/api/v1/notes/" + id + "/status", `{"status":"read"}`},
 		{"/api/v1/notes/" + id + "/topic", fmt.Sprintf(`{"topicId":%q}`, hedef)},
 	}

@@ -221,6 +221,15 @@ func (r *NoteRepository) UpdateBody(
 	return r.set(ctx, userID, id, bson.M{"body": body}, "not gövdesi")
 }
 
+// UpdateSourceURL, notun kaynak linkini değiştirir.
+//
+// Boş dize geçerli bir değer: kullanıcı kaynağı tamamen kaldırabiliyor.
+func (r *NoteRepository) UpdateSourceURL(
+	ctx context.Context, userID, id, sourceURL string,
+) error {
+	return r.set(ctx, userID, id, bson.M{"sourceUrl": sourceURL}, "kaynak linki")
+}
+
 // UpdateStatus, notun okuma statüsünü değiştirir.
 func (r *NoteRepository) UpdateStatus(
 	ctx context.Context, userID, id string, status domain.ReadingStatus,

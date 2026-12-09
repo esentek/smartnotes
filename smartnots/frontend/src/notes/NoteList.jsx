@@ -3,7 +3,9 @@
 //          Orta kolonda çiziliyor, ağacın içinde değil.
 // KALIP:   -
 
+import { kolon, olcu } from "../ui.js";
 import { topicPath } from "../topics/tree.js";
+import { domainOf } from "./source.js";
 
 // NoteList, seçilen başlık ve statünün notlarını listeler.
 //
@@ -14,6 +16,9 @@ import { topicPath } from "../topics/tree.js";
 // Sıra SUNUCUDAN geliyor: en son dokunulan başta. İstemci yeniden
 // sıralamıyor, yoksa iki sıralama kuralı olurdu ve biri sessizce
 // diğerini ezerdi.
+//
+// Hiza BURADAN GELMİYOR: genişlik ve sol yerleşim Desk.jsx'teki tek
+// sarmalayıcıda (05 design → karar 7).
 export function NoteList({
   flat,
   topicId,
@@ -24,43 +29,144 @@ export function NoteList({
   onAdd,
 }) {
   const yol = topicPath(flat, topicId);
+  const liste = notes || [];
 
   return (
-    <div className="mx-auto max-w-[42rem] px-5 py-8">
-      <div className="mb-4">
-        <h2 className="text-lg font-medium tracking-tight">{statusLabel}</h2>
-        <p className="text-sm text-stone-500">{yol}</p>
-      </div>
-
-      {(notes || []).length === 0 ? (
-        <div className="text-sm text-stone-500 leading-6">
-          <p>Bu statüde not yok.</p>
-          <button className="mt-2 text-accent underline" onClick={onAdd}>
-            Bu başlığa not ekle
-          </button>
+    // Yatay boşluk DIŞTA, okuma ölçüsü İÇTE. Not sayfası da aynı
+    // sırayla kuruyor; ikisi aynı sabitleri aynı yerde kullanmadığı an
+    // hizaları birbirinden ayrılır.
+    <div className={kolon + " py-10"}>
+      <div className={olcu}>
+        <div className="mb-6">
+          {/* Yol ÜSTTE ve küçük: hangi başlıkta olduğun bağlam, okunan şey
+            değil. Statü adı altında ve içerik yazı tipinde — sayfanın
+            başlığı o. */}
+          <p className="text-xs uppercase tracking-wider text-muted">{yol}</p>
+          <div className="mt-1 flex items-center gap-2.5">
+            <h2 className="font-content text-3xl tracking-tight">
+              {statusLabel}
+            </h2>
+            {/* Sayı bir etiket içinde: düz metin olarak statü adının
+              yanında dururken ikisi tek bir uzun başlık gibi okunuyordu. */}
+            <span className="rounded-full bg-accentSoft px-2.5 py-0.5 text-xs font-medium text-accent">
+              {liste.length} not
+            </span>
+          </div>
         </div>
-      ) : (
-        <ul className="space-y-1">
-          {(notes || []).map((n) => (
-            <li key={n.id}>
-              <button
-                className={
-                  "w-full text-left rounded-xl px-3 py-2.5 " +
-                  (selectedId === n.id ? "bg-mist" : "hover:bg-mist")
-                }
-                onClick={() => onOpen(n.id)}
-              >
-                <span className="block truncate">{n.title}</span>
-                {n.sourceUrl && (
-                  <span className="block text-xs text-stone-400 truncate">
-                    {n.sourceUrl}
-                  </span>
-                )}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+
+        {liste.length === 0 ? (
+          <div className="text-sm text-muted leading-6">
+            <p>Bu statüde not yok.</p>
+            <button className="mt-2 text-accent underline" onClick={onAdd}>
+              Bu Başlığa Not Ekle
+            </button>
+          </div>
+        ) : (
+          <>
+            {/* Not ekleme NOTLARIN ÜSTÜNDE: listenin altındayken yirmi
+              notlu bir statüde ekranın dışına düşüyordu. Statü başlığı
+              ile "Notlar" arasında duruyor — o aralık sayfanın işlem
+              yeri, liste ise okunan yer. */}
+            <button
+              className="mb-5 block text-sm text-accent underline"
+              onClick={onAdd}
+            >
+              Bu Başlığa Not Ekle
+            </button>
+
+            <h3 className="mb-3 border-b border-line pb-2 text-sm font-medium text-muted">
+              Notlar
+            </h3>
+
+            {/* list-none: tarayıcının kendi madde işareti düğmenin DIŞINA
+              düşüyor, zeminsiz ve çerçevenin ötesinde kalıyordu. İşaret
+              düğmenin içinde çiziliyor (05 design → karar 5).
+
+              ul/li yapısı korunuyor: görsel işaret kalkıyor, liste
+              olduğu bilgisi ekran okuyucuda kalıyor. */}
+            <ul className="list-none space-y-1.5">
+              {liste.map((n) => (
+                <NoteRow
+                  key={n.id}
+                  note={n}
+                  secili={selectedId === n.id}
+                  onOpen={onOpen}
+                />
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
     </div>
+  );
+}
+
+// NoteRow, tek bir not satırı.
+//
+// Üç hâl, üç AYRI işaret (05 design → karar 3):
+//
+//   dinlenme        zemin var    cerceve saydam   cubuk yok
+//   imlec ustunde   zemin var    cerceve LINE     cubuk yok
+//   acik olan not   zemin var    cerceve saydam   CUBUK accent
+//
+// Kuralı: çerçeve geçici olanı, çubuk kalıcı olanı anlatır. Zemin artık
+// hâl anlatmıyor — her zaman dolu, çünkü satırın tıklanabilir olduğu
+// imleç gelmeden anlaşılsın.
+function NoteRow({ note, secili, onOpen }) {
+  const alan = domainOf(note.sourceUrl);
+
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => onOpen(note.id)}
+        // aria-current: açık notu çubuk görsel olarak anlatıyor, bu da
+        // ekran okuyucuya anlatıyor.
+        aria-current={secili ? "true" : undefined}
+        // ÇERÇEVE DİNLENMEDE DE VAR, yalnız saydam. İmleçle çerçeve
+        // EKLENSE kutu iki piksel büyür ve içindeki yazı zıplar; bütün
+        // liste titrer. Böyle yalnız rengi değişiyor (05 design → karar 4).
+        className={
+          "relative w-full rounded-xl border bg-card px-3 py-2.5 text-left " +
+          (secili
+            ? "border-transparent"
+            : "border-transparent hover:border-line")
+        }
+      >
+        {secili && (
+          // Çubuk AKIŞIN DIŞINDA (absolute): kutunun ölçüsünü ve
+          // içeriğin yerini değiştirmiyor. Kenarlık kalınlığıyla
+          // yapılsaydı seçili satırın yazısı yana kayardı.
+          <span
+            aria-hidden="true"
+            className="absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-accent"
+          />
+        )}
+
+        <span className="flex items-baseline gap-2">
+          {/* Nokta: liste olduğu belli olsun. NUMARA DEĞİL — sıra
+              sunucudan geliyor ve son dokunulana göre değişiyor; "1."
+              yazıp o notun ikinci sıraya düşmesi olmayan bir sıralamayı
+              varmış gibi gösterirdi. */}
+          <span aria-hidden="true" className="text-muted">
+            •
+          </span>
+
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-content">{note.title}</span>
+
+            {/* Kaynak TAM ADRESLE yazılmıyor: tam adres satırın tamamını
+                yiyor ve okunmuyor, aynı bilgi not sayfasında duruyor.
+
+                Alan adı çıkmazsa kaynak satırı HİÇ ÇİZİLMİYOR; boş bir
+                satır bırakmak satırları birbirinden farklı yükseklikte
+                gösterirdi. */}
+            {alan && (
+              <span className="block truncate text-xs text-muted">{alan}</span>
+            )}
+          </span>
+        </span>
+      </button>
+    </li>
   );
 }

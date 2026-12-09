@@ -1,21 +1,39 @@
 // ROL:     DRIVING ADAPTER
-//          Not sayfası: ad, kaynak linki, gövde ve üç işlem (statü,
-//          taşı, sil).
+//          Not sayfası: ad, kaynak linki, işlemler menüsü ve doğrudan
+//          yazılabilir gövde.
 // KALIP:   -
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { notes as notesApi } from "../api/notes.js";
 import { ParentPicker } from "../topics/ParentPicker.jsx";
 import { Sheet } from "../ui/Sheet.jsx";
-import { btn, btnSoft, field, ghost } from "../ui.js";
+import { btn, field, ghost, kolon, olcu } from "../ui.js";
 import { MAX_BODY } from "./limits.js";
+import { NoteActions } from "./NoteActions.jsx";
+
+// GOVDE_TIPI, gövdenin tipografisi.
+//
+// Serif ve 1.7 satır aralığı: Georgia'nın gövde harfleri yüksek, 2.0
+// aralık satırları birbirinden koparıyordu.
+const GOVDE_TIPI = "font-content text-[1.0625rem] leading-[1.7]";
+
+// OTO_KAYIT_MS, yazma durduktan sonra kaydetmeye kadar beklenen süre.
+//
+// Her tuşta kaydetmek yüz istek/dakika demek olurdu. Çok uzun tutmak ise
+// sekmeyi kapatan kullanıcının son cümlesini kaybettiriyor.
+const OTO_KAYIT_MS = 1200;
 
 // NotePage, bir notu gösterir ve düzenletir.
 //
-// Bu sayfa ilk sürümden kalan `NotePage`'in YERİNE sıfırdan yazıldı. Eskisi
-// açıklama, etiket ve paylaşım kodunu taşıyordu ve var olmayan uçları
-// çağırıyordu; düzeltmek yeniden yazmak olurdu zaten (04 design → karar 8).
+// GÖVDE HER ZAMAN YAZILABİLİR. "Metni düzenle" düğmesi YOK: sayfanın
+// kendisi yazı yüzeyi, Word ya da bir telefon not uygulaması gibi.
+// Kullanıcı tıklayıp yazıyor, yazdığı kendiliğinden kaydediliyor.
+//
+// Bunun 06 ile bir çakışması var ve bilinerek alınıyor: açıklama
+// gelince seçilen cümle RENKLENECEK, ama bir yazı kutusunun içine renk
+// konamıyor. O gün ya kipli hâle dönecek ya da saydam yazı kutusu renkli
+// bir katmanın üstüne bindirilecek. Karar 06'ya ait.
 //
 // Açıklama, etiket ve paylaşım bölümleri BURADA YOK. Üçü de ayrı yetenek
 // ve ayrı faz; o fazlar bu iskelete kendi bölümlerini ekleyecek.
@@ -26,15 +44,44 @@ export function NotePage({ noteId, flat, statuses, onChanged }) {
   const [note, setNote] = useState(null);
   const [err, setErr] = useState("");
   const [draft, setDraft] = useState("");
-  const [editing, setEditing] = useState(false);
+  const [kayit, setKayit] = useState("");
   const [dialog, setDialog] = useState(null);
+
+  // zamanlayici, bekleyen oto-kayıt. sonYazilan, sunucuya en son giden
+  // metin: aynı metni iki kere göndermemek için.
+  const zamanlayici = useRef(null);
+  const sonYazilan = useRef("");
+  const canli = useRef(true);
+
+  // alanRef, yazı kutusu. Yüksekliği içeriğe göre elle ayarlanıyor.
+  const alanRef = useRef(null);
+
+  // Kutu İÇERİĞE GÖRE büyüyor: yüksekliği sıfırlanıp `scrollHeight`
+  // kadar veriliyor. Sabit yükseklikteyken kutu kendi içinde kayıyordu
+  // ve sayfa duruyordu; metin bir pencerenin içinde akıyordu.
+  //
+  // `auto` ataması ZORUNLU: olmadan yükseklik yalnız büyür, satır
+  // silindiğinde küçülmezdi.
+  useEffect(() => {
+    const el = alanRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = el.scrollHeight + "px";
+  }, [draft, note?.id]);
+
+  useEffect(() => {
+    canli.current = true;
+    return () => {
+      canli.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     let iptal = false;
 
     setNote(null);
     setErr("");
-    setEditing(false);
+    setKayit("");
 
     notesApi
       .get(noteId)
@@ -42,27 +89,71 @@ export function NotePage({ noteId, flat, statuses, onChanged }) {
         if (iptal) return;
         setNote(n);
         setDraft(n?.body || "");
+        sonYazilan.current = n?.body || "";
       })
       .catch((ex) => {
         if (!iptal) setErr(ex.message);
       });
 
     // Not değişirken eski istek dönerse yeni notun üstüne yazmasın.
+    // Bekleyen oto-kayıt da iptal ediliyor: o metin eski nota aitti.
     return () => {
       iptal = true;
+      if (zamanlayici.current) clearTimeout(zamanlayici.current);
     };
   }, [noteId]);
 
-  async function kaydetGovde() {
-    setErr("");
+  // govdeKaydet, gövdeyi sunucuya yazar.
+  //
+  // `id` PARAMETRE olarak geliyor, kapanıştan okunmuyor: bekleyen bir
+  // kayıt varken kullanıcı başka nota geçerse metin doğru nota gitmeli.
+  async function govdeKaydet(id, metin, listeyiTazele) {
+    if (metin === sonYazilan.current) return;
+
+    setKayit("kaydediliyor");
     try {
-      const n = await notesApi.updateBody(noteId, draft);
-      setNote(n);
-      setEditing(false);
-      await onChanged();
+      const n = await notesApi.updateBody(id, metin);
+      sonYazilan.current = metin;
+      if (!canli.current) return;
+      setKayit("kaydedildi");
+      if (id === noteId) setNote(n);
+
+      // Liste YALNIZ odak gidince tazeleniyor. Her oto-kayıtta
+      // tazelenseydi ağaç, sayılar ve liste saniyede bir yeniden
+      // çekilirdi; dahası liste "en son dokunulan üstte" sıralı, yani
+      // kullanıcı yazarken satırlar altından kayardı.
+      if (listeyiTazele) await onChanged();
     } catch (ex) {
-      setErr(ex.message);
+      if (canli.current) {
+        setErr(ex.message);
+        setKayit("");
+      }
     }
+  }
+
+  function govdeDegisti(metin) {
+    setDraft(metin);
+    setKayit("");
+    setErr("");
+
+    if (zamanlayici.current) clearTimeout(zamanlayici.current);
+    if (metin.length > MAX_BODY) return;
+
+    const id = noteId;
+    zamanlayici.current = setTimeout(() => {
+      govdeKaydet(id, metin, false);
+    }, OTO_KAYIT_MS);
+  }
+
+  // govdeBirakildi, odak gövdeden çıkınca bekleyeni HEMEN yazar.
+  //
+  // Kullanıcının listeden başka bir nota tıklaması önce odağı
+  // düşürüyor, sonra sayfayı değiştiriyor — yani son cümle bu yolla
+  // kurtuluyor.
+  function govdeBirakildi() {
+    if (zamanlayici.current) clearTimeout(zamanlayici.current);
+    if (draft.length > MAX_BODY) return;
+    govdeKaydet(noteId, draft, true);
   }
 
   async function statuDegistir(value) {
@@ -78,117 +169,134 @@ export function NotePage({ noteId, flat, statuses, onChanged }) {
 
   if (err && !note) {
     return (
-      <div className="mx-auto max-w-[42rem] px-5 py-8">
+      <div>
         <p className="text-red-700 text-sm leading-6">{err}</p>
       </div>
     );
   }
   if (!note) {
-    return <p className="p-8 text-stone-400">Yükleniyor…</p>;
+    return <p className="text-muted">Yükleniyor…</p>;
   }
 
+  const asim = draft.length > MAX_BODY;
+
   return (
-    <div className="mx-auto max-w-[42rem] px-5 py-8 space-y-4">
-      <div>
-        <h1 className="text-xl font-medium tracking-tight">{note.title}</h1>
-        {note.sourceUrl && (
-          // rel="noopener": bu olmadan açılan sayfa window.opener
-          // üzerinden bizi başka bir adrese yönlendirebilir.
-          <a
-            className="text-sm text-accent underline break-all"
-            href={note.sourceUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {note.sourceUrl}
-          </a>
-        )}
-      </div>
+    <div>
+      {/* ÜÇ BANT: künye / çizgi / gövde.
+          Çizgi yatay boşluğun DIŞINDA, yani raylın kenarından sayfanın
+          sonuna kadar uzuyor — makalenin header'ı o. Sağ yarısı 06'da
+          biçimlendirme araçlarına ayrılacak; bugün boş, çünkü çalışmayan
+          bir araç çubuğu çizmek olmayan bir özelliği varmış gibi
+          gösterirdi. */}
+      <div className={kolon + " pt-10 pb-5"}>
+        <div className={olcu}>
+          {/* Not adı İÇERİK yazı tipinde: okunan şey içerik, arayüz
+              etiketi değil. */}
+          <h1 className="font-content text-3xl tracking-tight">{note.title}</h1>
 
-      <div className="flex flex-wrap gap-2 items-center text-sm">
-        <select
-          className="rounded-2xl border border-stone-200 px-2 py-1"
-          value={note.status}
-          onChange={(e) => statuDegistir(e.target.value)}
-          aria-label="Okuma statüsü"
-        >
-          {(statuses || []).map((s) => (
-            <option key={s.value} value={s.value}>
-              {s.label}
-            </option>
-          ))}
-        </select>
-
-        <button className={ghost} onClick={() => setDialog("rename")}>
-          Yeniden adlandır
-        </button>
-        <button className={ghost} onClick={() => setDialog("move")}>
-          Taşı
-        </button>
-        <button
-          className={ghost + " text-red-700"}
-          onClick={() => setDialog("delete")}
-        >
-          Sil
-        </button>
-      </div>
-
-      {err && <p className="text-red-700 text-sm leading-6">{err}</p>}
-
-      {editing ? (
-        <div className="space-y-2">
-          <textarea
-            className={field + " min-h-[320px] leading-8"}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            aria-label="Gövde"
-          />
-          {/* Sayaç kaydetmeden ÖNCE görünüyor: sınıra çarpınca
-              kullanıcı neyin olduğunu sonradan değil o anda anlıyor. */}
-          <p
-            className={
-              "text-xs " +
-              (draft.length > MAX_BODY ? "text-red-700" : "text-stone-400")
-            }
-          >
-            {draft.length.toLocaleString("tr")} / {MAX_BODY.toLocaleString("tr")}{" "}
-            karakter
-          </p>
-          <div className="flex gap-2">
-            <button className={btn} onClick={kaydetGovde}>
-              Kaydet
-            </button>
-            <button
-              className={ghost}
-              onClick={() => {
-                setDraft(note.body || "");
-                setEditing(false);
-              }}
-            >
-              Vazgeç
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {note.body ? (
-            // Gövde DÜZ METİN: işaretleme yorumlanmıyor. React metni
-            // kaçırarak yazıyor ve ham HTML basan API-ler yasak
-            // (ADR-0021).
-            <p className="whitespace-pre-wrap leading-8">{note.body}</p>
-          ) : (
-            <p className="text-stone-400">
-              Gövde boş. Makaleyi kopyalayıp buraya yapıştır.
+          {note.sourceUrl && (
+            // Kaynak TAM ADRESİYLE duruyor — kısaltma yalnız listede.
+            // Önünde "Kaynak:" yazıyor: çıplak bir adres satırı neye ait
+            // olduğunu söylemiyordu.
+            //
+            // rel="noopener": bu olmadan açılan sayfa window.opener
+            // üzerinden bizi başka bir adrese yönlendirebilir.
+            <p className="mt-1.5 text-xs text-muted">
+              Kaynak:{" "}
+              <a
+                className="break-all hover:text-accent hover:underline"
+                href={note.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {note.sourceUrl}
+              </a>
             </p>
           )}
-          <button className={btnSoft} onClick={() => setEditing(true)}>
-            Metni düzenle
-          </button>
+
+          {/* İşlemler menüsü adın ve kaynağın ALTINDA, solda. Sağda
+              dururken künyeyi ikiye bölüyordu; burada künyenin kendi
+              işlem satırı oluyor. */}
+          <div className="mt-3">
+            <NoteActions
+              note={note}
+              statuses={statuses}
+              onPickStatus={statuDegistir}
+              onRename={() => setDialog("rename")}
+              onEditSource={() => setDialog("source")}
+              onMove={() => setDialog("move")}
+              onDelete={() => setDialog("delete")}
+            />
+          </div>
         </div>
-      )}
+      </div>
+
+      <div className="border-t border-line" />
+
+      <div className={kolon + " py-8"}>
+        <div className={olcu}>
+          {err && <p className="mb-3 text-sm leading-6 text-red-700">{err}</p>}
+
+          {/* GÖVDE: çerçevesiz, zeminsiz, sayfanın kendisi.
+              Kutu İÇERİĞE GÖRE BÜYÜYOR ve `overflow-hidden` taşıyor:
+              sabit yükseklikteyken içerik taşınca kutu kendi içinde
+              kayıyordu, sayfa durup metin kutunun içinde akıyordu. Şimdi
+              sayfa kayıyor — Word'de ya da telefon not uygulamasında
+              olduğu gibi.
+
+              `min-h` boş notta imlecin geniş bir alanda yanıp sönmesi
+              için: tıklanacak küçük bir kutu değil. */}
+          <textarea
+            ref={alanRef}
+            className={
+              "w-full resize-none overflow-hidden border-0 bg-transparent " +
+              "p-0 outline-none min-h-[60vh] placeholder:text-muted/60 " +
+              GOVDE_TIPI
+            }
+            value={draft}
+            onChange={(e) => govdeDegisti(e.target.value)}
+            onBlur={govdeBirakildi}
+            aria-label="Gövde"
+            placeholder="Makaleyi buraya yapıştır…"
+            autoFocus={!note.body}
+            spellCheck={false}
+          />
+
+          {/* Kayıt durumu: kullanıcı kaydet düğmesine basmadığı için
+              yazdığının gittiğini başka bir yerden görmesi gerekiyor.
+
+              KARAKTER SAYACI KALKTI. Altında bir çizgiyle birlikte
+              duruyordu ve gövdeyi bir forma çeviriyordu; dahası 06'da
+              zengin metin gelince sınır karakter üzerinden yeniden
+              tanımlanacak, şimdiki sayı yanıltıcı olurdu. Aşım hâlinde
+              uyarı duruyor — sessizce kaybolan yazı en kötüsü. */}
+          <p className="mt-3 text-xs text-muted">
+            {kayit === "kaydediliyor" && "Kaydediliyor…"}
+            {kayit === "kaydedildi" && "Kaydedildi"}
+            {asim && (
+              <span className="text-red-700">
+                Gövde en fazla {MAX_BODY.toLocaleString("tr")} karakter olabilir
+                — şu an {draft.length.toLocaleString("tr")}. Kaydedilmiyor.
+              </span>
+            )}
+          </p>
+        </div>
+      </div>
 
       {dialog === "rename" && (
         <RenameNoteDialog
+          note={note}
+          onClose={() => setDialog(null)}
+          onDone={async (n) => {
+            setNote(n);
+            setDialog(null);
+            await onChanged();
+          }}
+        />
+      )}
+
+      {dialog === "source" && (
+        <EditSourceDialog
           note={note}
           onClose={() => setDialog(null)}
           onDone={async (n) => {
@@ -223,6 +331,60 @@ export function NotePage({ noteId, flat, statuses, onChanged }) {
         />
       )}
     </div>
+  );
+}
+
+// EditSourceDialog, notun kaynak linkini değiştirir.
+//
+// Şema listesini SUNUCU doğruluyor (`http`/`https`); buradaki tek kontrol
+// boşlukların kırpılması. İstemcide ikinci bir şema listesi tutmak, iki
+// listenin zamanla ayrı düşmesi demek olurdu.
+function EditSourceDialog({ note, onClose, onDone }) {
+  const [value, setValue] = useState(note.sourceUrl || "");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e) {
+    e.preventDefault();
+    setErr("");
+    setBusy(true);
+    try {
+      await onDone(await notesApi.updateSource(note.id, value.trim()));
+    } catch (ex) {
+      setErr(ex.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet title="Kaynak Linkini Düzenle" onClose={onClose}>
+      <form onSubmit={submit} className="space-y-3">
+        <input
+          className={field}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          aria-label="Kaynak linki"
+          placeholder="https://..."
+          autoFocus
+        />
+        {/* Linkin ne İŞE YARAMADIĞI yazılı: kullanıcı sunucunun o adresi
+            okuduğunu sanıp "içeriği çekmiyor mu" diye bekliyor. */}
+        <p className="text-xs leading-5 text-muted">
+          Link yalnızca künye olarak saklanıyor; sunucu o adrese istek atmıyor
+          ve içeriğini çekmiyor. Boş bırakırsan kaynak kaldırılır.
+        </p>
+        {err && <p className="text-sm text-red-700">{err}</p>}
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" className={ghost} onClick={onClose}>
+            Vazgeç
+          </button>
+          <button className={btn} disabled={busy}>
+            Kaydet
+          </button>
+        </div>
+      </form>
+    </Sheet>
   );
 }
 

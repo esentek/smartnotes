@@ -121,6 +121,12 @@ func (f *fakeNoteStore) UpdateBody(context.Context, string, string, string) erro
 	return errYazma
 }
 
+func (f *fakeNoteStore) UpdateSourceURL(
+	context.Context, string, string, string,
+) error {
+	return errYazma
+}
+
 func (f *fakeNoteStore) UpdateStatus(
 	context.Context, string, string, domain.ReadingStatus,
 ) error {

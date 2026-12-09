@@ -25,6 +25,7 @@ type Commands struct {
 	CreateNote    *command.CreateNoteHandler
 	RenameNote    *command.RenameNoteHandler
 	UpdateBody    *command.UpdateBodyHandler
+	UpdateSource  *command.UpdateSourceHandler
 	SetNoteStatus *command.SetNoteStatusHandler
 	MoveNote      *command.MoveNoteHandler
 	DeleteNote    *command.DeleteNoteHandler
@@ -125,6 +126,12 @@ func Register(r fiber.Router, opts Options) {
 
 	notes.Patch("/:id/body",
 		httpserver.Serve(c.UpdateBody, fiber.StatusOK, t))
+
+	// Kaynak linki de AYRI uç: adın kuralı boş olamamak, linkin kuralı
+	// şema listesi. İkisi tek PATCH içinde olsaydı handler hangi alanın
+	// geldiğine bakıp hangi kuralı uygulayacağına karar ederdi.
+	notes.Patch("/:id/source",
+		httpserver.Serve(c.UpdateSource, fiber.StatusOK, t))
 
 	notes.Patch("/:id/status",
 		httpserver.Serve(c.SetNoteStatus, fiber.StatusOK, t))

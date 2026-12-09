@@ -6,23 +6,6 @@ html,
 body,
 #root {
   min-height: 100%;
-  background: #f7f6f3;
-  color: #1a1a1a;
-}
-
-mark.ann {
-  background: #fde68a;
-  cursor: pointer;
-  padding: 0 2px;
-  border-radius: 6px;
-}
-
-.thread-block {
-  display: block;
-  margin: 0.65rem 0 0.9rem 0.15rem;
-  padding: 0.15rem 0 0.15rem 0.9rem;
-  border-left: 2px solid #c5d0d8;
-  color: #3f3f3f;
-  font-size: 0.95rem;
-  line-height: 1.7;
+  background: #f4f7f8;
+  color: #152128;
 }

@@ -56,6 +56,16 @@ export const notes = {
       body: JSON.stringify({ body }),
     }),
 
+  // updateSource, kaynak linkini değiştirir.
+  //
+  // Boş dize geçerli: kaynağı tamamen kaldırmak. Not açılırken de link
+  // zorunlu değildi.
+  updateSource: (id, sourceUrl) =>
+    request(`/notes/${encodeURIComponent(id)}/source`, {
+      method: "PATCH",
+      body: JSON.stringify({ sourceUrl }),
+    }),
+
   setStatus: (id, status) =>
     request(`/notes/${encodeURIComponent(id)}/status`, {
       method: "PATCH",

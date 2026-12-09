@@ -62,6 +62,12 @@ type NoteRepository interface {
 	// UpdateTitle, notun adını değiştirir.
 	UpdateTitle(ctx context.Context, userID, id, title string) error
 
+	// UpdateSourceURL, notun kaynak linkini değiştirir.
+	//
+	// Link YALNIZ künye: sunucu o adrese istek atmıyor (ADR-0020).
+	// Değiştirilmesi bu yüzden hiçbir dış çağrıyı tetiklemiyor.
+	UpdateSourceURL(ctx context.Context, userID, id, sourceURL string) error
+
 	// UpdateBody, notun gövdesini değiştirir.
 	UpdateBody(ctx context.Context, userID, id, body string) error
 
