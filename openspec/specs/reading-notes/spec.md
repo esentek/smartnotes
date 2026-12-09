@@ -1,0 +1,374 @@
+# reading-notes Specification
+
+## Purpose
+
+Notun kendisi: bir konu başlığının altında yaşayan kayıt. Adı, isteğe bağlı
+kaynak linki, kullanıcının yapıştırdığı gövdesi ve dört okuma statüsünden biri
+var. Konu ağacı notların yaşadığı yer; bu yetenek o yerde duran şeyi tanımlar.
+
+Notun içeriğine bağlanan açıklamalar bu yeteneğe ait değildir.
+
+## Requirements
+
+### Requirement: Not oluşturma
+
+Not bir konu başlığının altında MUST oluşturulur. Konu başlığı MUST zorunludur;
+başlıksız not kabul MUST edilmez.
+
+Var olmayan ya da başka bir hesaba ait bir başlık verilirse istek MUST
+reddedilir.
+
+Yeni not **Okunacaklar** statüsüyle MUST başlar ve gövdesi boş MUST başlar.
+
+#### Scenario: Başlık altına not açılır
+
+- **WHEN** kullanıcı kendi başlığının kimliğiyle not oluşturur
+- **THEN** not o başlığın altında oluşur
+- **AND** statüsü Okunacaklar olur
+- **AND** gövdesi boştur
+
+#### Scenario: Başlıksız not reddedilir
+
+- **WHEN** kullanıcı başlık vermeden not oluşturmayı dener
+- **THEN** istek reddedilir
+
+#### Scenario: Var olmayan başlık reddedilir
+
+- **WHEN** kullanıcı var olmayan bir başlık kimliği verir
+- **THEN** istek reddedilir
+
+#### Scenario: Başka hesabın başlığı altına not açılamaz
+
+- **WHEN** kullanıcı başka bir hesabın başlık kimliğini verir
+- **THEN** istek reddedilir
+- **AND** o başlığın var olup olmadığı yanıttan anlaşılmaz
+
+### Requirement: Not adı biçimi
+
+Not adı boş MUST olamaz. Baştaki ve sondaki boşluk MUST kırpılır, ortadaki
+boşluk MUST korunur.
+
+Ad en fazla 200 karakter MUST olur. Sayım karakter üzerinden MUST yapılır,
+bayt üzerinden MUST yapılmaz.
+
+Aynı başlık altında aynı ad MUST serbesttir: not bir içeriktir, iki ayrı
+makalenin adı aynı olabilir.
+
+#### Scenario: Boş ad reddedilir
+
+- **WHEN** kullanıcı yalnız boşluktan oluşan bir ad gönderir
+- **THEN** istek reddedilir
+
+#### Scenario: Baştaki ve sondaki boşluk kırpılır
+
+- **WHEN** kullanıcı başında ve sonunda boşluk olan bir ad gönderir
+- **THEN** ad kırpılmış hâliyle saklanır
+
+#### Scenario: İki yüz karakterlik ad kabul edilir
+
+- **WHEN** kullanıcı tam iki yüz karakterlik bir ad gönderir
+- **THEN** not oluşur
+
+#### Scenario: İki yüz karakterden uzun ad reddedilir
+
+- **WHEN** kullanıcı iki yüz bir karakterlik bir ad gönderir
+- **THEN** istek reddedilir
+- **AND** sınırın ne olduğu kullanıcıya söylenir
+
+#### Scenario: Türkçe harfler sınırı daraltmaz
+
+- **WHEN** kullanıcı iki yüz Türkçe harften oluşan bir ad gönderir
+- **THEN** not oluşur
+
+#### Scenario: Aynı başlık altında aynı ad kabul edilir
+
+- **WHEN** kullanıcı aynı başlık altında var olan bir adla ikinci not açar
+- **THEN** ikinci not da oluşur
+
+### Requirement: Gövde biçimi
+
+Gövde düz metin MUST olarak saklanır; biçimlendirme işaretlemesi MUST
+yorumlanmaz.
+
+Gövde boş MUST olabilir ve en fazla 100.000 karakter MUST olur. Sayım karakter
+üzerinden MUST yapılır.
+
+#### Scenario: Boş gövde kabul edilir
+
+- **WHEN** kullanıcı gövdesi boş bir not kaydeder
+- **THEN** not oluşur
+
+#### Scenario: Sınırdaki gövde kabul edilir
+
+- **WHEN** kullanıcı tam 100.000 karakterlik bir gövde gönderir
+- **THEN** gövde saklanır
+
+#### Scenario: Sınırı aşan gövde reddedilir
+
+- **WHEN** kullanıcı 100.001 karakterlik bir gövde gönderir
+- **THEN** istek reddedilir
+- **AND** sınırın ne olduğu kullanıcıya söylenir
+
+### Requirement: Kaynak linki yalnız künyedir
+
+Kaynak linki isteğe bağlı MUST'tur. Sunucu bu adrese istek MUST atmaz.
+
+Yalnız `http` ve `https` şemaları kabul MUST edilir; başka şema taşıyan bir
+adres MUST reddedilir.
+
+Sebep: başka şema taşıyan bir adres not sayfasında tıklanabilir bağlantı olarak
+çizilseydi, o nota bakan kişinin tarayıcısında kod çalışabilirdi.
+
+#### Scenario: Kaynak linki olmadan not açılır
+
+- **WHEN** kullanıcı kaynak linki vermeden not oluşturur
+- **THEN** not oluşur
+
+#### Scenario: http ve https kabul edilir
+
+- **WHEN** kullanıcı `https` ile başlayan bir adres verir
+- **THEN** adres saklanır
+
+#### Scenario: Başka şema reddedilir
+
+- **WHEN** kullanıcı `javascript:` ile başlayan bir adres verir
+- **THEN** istek reddedilir
+
+#### Scenario: Sunucu adrese gitmez
+
+- **WHEN** kullanıcı bir kaynak linkiyle not oluşturur
+- **THEN** sunucu o adrese hiçbir istek göndermez
+- **AND** not adı yalnız kullanıcının yazdığıdır
+
+### Requirement: Okuma statüsü değiştirilebilir
+
+Notun statüsü dört sabit değerden biri MUST olur. Tanınmayan bir değer MUST
+reddedilir.
+
+#### Scenario: Statü değişir
+
+- **WHEN** kullanıcı notun statüsünü Okunanlar yapar
+- **THEN** not Okunanlar statüsünde görünür
+
+#### Scenario: Tanınmayan statü reddedilir
+
+- **WHEN** kullanıcı dört değerden biri olmayan bir statü gönderir
+- **THEN** istek reddedilir
+
+### Requirement: Not başka başlığa taşınır
+
+Not başka bir konu başlığının altına MUST taşınabilir. Taşıma notun statüsünü
+MUST değiştirmez.
+
+Var olmayan ya da başka hesaba ait bir hedef MUST reddedilir.
+
+#### Scenario: Not taşınır
+
+- **WHEN** kullanıcı notu başka bir başlığın altına taşır
+- **THEN** not yeni başlığın altında görünür
+- **AND** eski başlığın altında görünmez
+
+#### Scenario: Taşıma statüyü korur
+
+- **WHEN** Okunacaklar statüsündeki bir not başka başlığa taşınır
+- **THEN** yeni başlık altında da Okunacaklar statüsündedir
+
+#### Scenario: Var olmayan hedef reddedilir
+
+- **WHEN** kullanıcı var olmayan bir başlığa taşımayı dener
+- **THEN** istek reddedilir
+
+### Requirement: Not silinir
+
+Not MUST silinebilir. Silinen not listelerden MUST kalkar.
+
+#### Scenario: Not silinir
+
+- **WHEN** kullanıcı bir notu siler
+- **THEN** not artık listede görünmez
+- **AND** o notu okumaya çalışmak bulunamadı yanıtı verir
+
+### Requirement: Bir başlık altında not ve alt başlık birlikte bulunur
+
+Bir konu başlığının altında aynı anda hem not hem alt başlık MUST bulunabilir.
+Biri diğerini MUST engellemez.
+
+#### Scenario: Notu olan başlığa alt başlık eklenir
+
+- **WHEN** kullanıcı notu olan bir başlığın altına alt başlık ekler
+- **THEN** alt başlık oluşur
+- **AND** not yerinde kalır
+
+#### Scenario: Alt başlığı olan başlığa not eklenir
+
+- **WHEN** kullanıcı alt başlığı olan bir başlığın altına not ekler
+- **THEN** not oluşur
+- **AND** alt başlık yerinde kalır
+
+### Requirement: Notlar bir başlık ve statü altında listelenir
+
+Bir konu başlığının belirli bir statüsündeki notlar MUST listelenebilir.
+
+Liste **en son güncellenen önce** MUST sıralanır.
+
+Liste yalnız o başlığın doğrudan notlarını MUST içerir; alt başlıkların notları
+MUST girmez.
+
+#### Scenario: Başlık ve statüye göre liste döner
+
+- **WHEN** kullanıcı bir başlığın Okunacaklar listesini sorar
+- **THEN** yalnız o başlığın Okunacaklar notları döner
+
+#### Scenario: En son güncellenen başta gelir
+
+- **WHEN** kullanıcı bir notun gövdesini düzenler ve listeyi yeniden sorar
+- **THEN** o not listenin başındadır
+
+#### Scenario: Alt başlığın notları karışmaz
+
+- **WHEN** bir başlığın ve alt başlığının notları varken liste sorulur
+- **THEN** yalnız sorulan başlığın notları döner
+
+#### Scenario: Hiç not yoksa boş liste döner
+
+- **WHEN** kullanıcı not içermeyen bir başlık ve statü sorar
+- **THEN** boş liste döner
+
+### Requirement: Not sayıları tek istekte okunur
+
+Kullanıcının notlarının başlık ve statü kırılımındaki sayısı tek bir istekte
+MUST okunur. Başlık başına ayrı istek MUST gerekmez.
+
+Sebep: ağaçtaki her statü satırı yanında sayı gösteriyor; her satır için ayrı
+istek, yirmi başlıklı bir ağaçta seksen istek demek olurdu.
+
+#### Scenario: Bütün sayılar tek yanıtta gelir
+
+- **WHEN** kullanıcı not sayılarını sorar
+- **THEN** her başlık ve statü çifti için sayı döner
+
+#### Scenario: Hiç not yoksa boş sonuç döner
+
+- **WHEN** hiç notu olmayan bir kullanıcı sayıları sorar
+- **THEN** boş sonuç döner
+
+### Requirement: Notlar hesaba özeldir
+
+Hiçbir not sorgusu yalnız kimlikle MUST çalışmaz; her sorgu oturum sahibinin
+kimliğiyle birlikte MUST çalışır.
+
+Başka hesabın notu okunamaz, değiştirilemez ve silinemez. Reddin biçimi
+**bulunamadı** MUST olur; yetkisiz MUST olmaz, çünkü yetkisiz yanıtı kaydın var
+olduğunu söyler.
+
+#### Scenario: Başka hesabın notu okunamaz
+
+- **WHEN** kullanıcı başka bir hesabın not kimliğini okur
+- **THEN** bulunamadı yanıtı döner
+
+#### Scenario: Başka hesabın notu silinemez
+
+- **WHEN** kullanıcı başka bir hesabın notunu silmeyi dener
+- **THEN** bulunamadı yanıtı döner
+- **AND** not silinmez
+
+#### Scenario: Liste yalnız kendi notlarını içerir
+
+- **WHEN** iki hesabın da notu varken kullanıcı listeyi sorar
+- **THEN** yalnız kendi notları döner
+
+### Requirement: İstemcide not ekleme penceresi
+
+Not ekleme penceresi ad, kaynak linki ve üst başlığı MUST sorar. Üst başlık
+bağlamdan geliyorsa MUST sorulmaz, yazılı MUST gösterilir.
+
+Hiç konu başlığı yoksa kullanıcı başlık eklemeye MUST yönlendirilir.
+
+Pencerede gövde MUST sorulmaz: gövde not sayfasında doldurulur.
+
+#### Scenario: Pencere üç şey sorar
+
+- **WHEN** kullanıcı üstteki düğmeden not eklemeyi açar
+- **THEN** ad, kaynak linki ve üst başlık sorulur
+
+#### Scenario: Başlıktan açılan pencere üst başlık sormaz
+
+- **WHEN** kullanıcı bir başlığın ekleme menüsünden not eklemeyi seçer
+- **THEN** pencere üst başlık sormaz
+- **AND** hangi başlığın altına eklendiği yazılı görünür
+
+#### Scenario: Hiç başlık yoksa yönlendirilir
+
+- **WHEN** hiç başlığı olmayan bir kullanıcı not eklemeyi açar
+- **THEN** önce başlık eklemesi gerektiği söylenir
+
+#### Scenario: Sunucu reddi pencerede gösterilir
+
+- **WHEN** sunucu isteği reddeder
+- **THEN** red pencerede okunabilir biçimde görünür
+- **AND** pencere kapanmaz
+
+### Requirement: İstemcide not listesi
+
+Bir statü seçilince o başlığın o statüdeki notları orta kolonda MUST
+listelenir. Liste ağacın içinde MUST çizilmez.
+
+Hangi başlık ve statünün açık olduğu listenin başında MUST yazar.
+
+#### Scenario: Statüye tıklayınca liste açılır
+
+- **WHEN** kullanıcı ağaçta bir statüye tıklar
+- **THEN** o başlığın o statüdeki notları orta kolonda listelenir
+- **AND** hangi başlık ve statü olduğu yazar
+
+#### Scenario: Boş liste açıklanır
+
+- **WHEN** seçilen statüde hiç not yoksa
+- **THEN** boş olduğu söylenir
+- **AND** kullanıcı not eklemeye yönlendirilir
+
+#### Scenario: Nota tıklayınca not sayfası açılır
+
+- **WHEN** kullanıcı listedeki bir nota tıklar
+- **THEN** o notun sayfası açılır
+
+### Requirement: İstemcide not sayfası
+
+Not sayfası notun adını, kaynak linkini ve gövdesini MUST gösterir. Gövde
+MUST düzenlenebilir.
+
+Statü değiştirme, başka başlığa taşıma ve silme bu sayfada MUST bulunur.
+
+Silme onay MUST ister.
+
+#### Scenario: Gövde düzenlenir
+
+- **WHEN** kullanıcı gövdeyi düzenleyip kaydeder
+- **THEN** yeni gövde sayfada görünür
+
+#### Scenario: Statü sayfadan değişir
+
+- **WHEN** kullanıcı not sayfasından statüyü değiştirir
+- **THEN** not yeni statünün listesinde görünür
+
+#### Scenario: Taşıma ağaçtan seçtirir
+
+- **WHEN** kullanıcı notu taşımak ister
+- **THEN** hedef başlık iç içe ağaç olarak seçtirilir
+
+#### Scenario: Silme onay ister
+
+- **WHEN** kullanıcı notu silmek ister
+- **THEN** onay sorulur
+- **AND** vazgeçilirse not silinmez
+
+### Requirement: Kaynak linki güvenli çizilir
+
+İstemci kaynak linkini tıklanabilir bağlantı olarak MUST gösterir. Bağlantı
+yeni sekmede MUST açılır ve açılan sayfa kaynak sayfaya MUST erişemez.
+
+#### Scenario: Link yeni sekmede açılır
+
+- **WHEN** kullanıcı kaynak linkine tıklar
+- **THEN** adres yeni sekmede açılır
+- **AND** açılan sayfa kendisini açan sayfaya erişemez

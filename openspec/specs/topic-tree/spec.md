@@ -498,27 +498,6 @@ Satırdan başlayan ekleme o satırın konu başlığını üst başlık olarak 
 - **WHEN** kullanıcı bir konu başlığının ekleme düğmesinden "Konu başlığı Ekle"yi seçer
 - **THEN** yeni konu başlığı o konu başlığının altına eklenir
 
-### Requirement: Not ekleme bu fazda kapalıdır
-
-"Not Ekle" seçeneği MUST görünür ama bu fazda not MUST oluşturmaz: seçildiğinde
-notun sonraki fazda geldiği okunabilir biçimde MUST söylenir.
-
-İstemci not oluşturma isteği MUST göndermez.
-
-Sebep: arka uçta not ucu yok. İstek gönderilse kullanıcı anlamsız bir hata
-görürdü.
-
-#### Scenario: Not Ekle ne olduğunu söyler
-
-- **WHEN** kullanıcı "Not Ekle"yi seçer
-- **THEN** notun sonraki fazda geldiği okunabilir biçimde yazılır
-- **AND** not oluşturma alanı gösterilmez
-
-#### Scenario: Not Ekle sunucuya istek göndermez
-
-- **WHEN** kullanıcı "Not Ekle"yi seçer
-- **THEN** istemci not oluşturma isteği göndermez
-
 ### Requirement: İstemcide konu başlığı ekleme penceresi
 
 İstemci konu başlığı eklemek için adı MUST sorar.
@@ -619,3 +598,38 @@ silinmesi.
 - **WHEN** sunucu silmeyi reddeder
 - **THEN** pencerede silme düğmesi bulunmaz
 - **AND** pencere kapatılabilir
+
+### Requirement: Statü satırları not sayısını gösterir ve tıklanabilir
+
+Notlar düğümünün altındaki her statü satırı, o başlıktaki o statüye ait not
+sayısını MUST gösterir.
+
+Satır MUST tıklanabilir: tıklanınca o statünün not listesi açılır. Notlar
+ağacın içinde MUST listelenmez.
+
+Sebep: kenar çubuğu dar ve girinti her seviyede yer yiyor; yirmi notlu bir
+statü ağacı okunamaz hâle getirirdi.
+
+#### Scenario: Statü satırı not sayısını gösterir
+
+- **WHEN** bir başlığın Okunacaklar statüsünde üç not varken ağaç çizilir
+- **THEN** o statü satırının yanında üç sayısı görünür
+
+#### Scenario: Notu olmayan statü sıfır gösterir
+
+- **WHEN** bir statüde hiç not yokken ağaç çizilir
+- **THEN** o satır sıfır gösterir
+- **AND** satır yine tıklanabilir
+
+#### Scenario: Statüye tıklamak listeyi açar
+
+- **WHEN** kullanıcı bir statü satırına tıklar
+- **THEN** o başlığın o statüdeki notları orta kolonda listelenir
+- **AND** ağaçta not satırı belirmez
+
+#### Scenario: Sayılar tek istekten gelir
+
+- **WHEN** ağaç çizilir
+- **THEN** bütün statü sayıları tek bir istekten okunur
+- **AND** başlık başına ayrı istek gönderilmez
+

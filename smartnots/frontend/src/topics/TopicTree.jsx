@@ -5,6 +5,7 @@
 
 import { useState } from "react";
 
+import { countOf } from "../notes/counts.js";
 import { buildTree, flattenVisible } from "./tree.js";
 
 // GIRINTI, her seviyenin soldan kayması (piksel).
@@ -28,6 +29,9 @@ export function TopicTree({
   statuses,
   selectedId,
   onSelect,
+  counts,
+  noteSelection,
+  onPickStatus,
   onAddTopic,
   onAddNote,
   onRename,
@@ -235,7 +239,14 @@ export function TopicTree({
                 görünürlük açık/kapalı durumundan geliyor
                 (design → karar 17). */}
             {notlarMi && row.isExpanded && (
-              <StatusList statuses={statuses} depth={row.depth} />
+              <StatusList
+                statuses={statuses}
+                depth={row.depth}
+                topicId={row.parentId}
+                counts={counts}
+                selected={noteSelection}
+                onPick={onPickStatus}
+              />
             )}
           </li>
         );
@@ -268,24 +279,44 @@ function MenuItem({ children, onClick, danger }) {
   );
 }
 
-// StatusList, bir konu başlığının altındaki dört okuma statüsü.
+// StatusList, bir başlığın Notlar düğümü altındaki dört okuma statüsü.
 //
-// Statüler ŞU AN BOŞ: not sonraki fazda geliyor. Yine de çizilmeleri
-// gerekiyor, çünkü kullanıcı akışı "her konu başlığı altında dördü hazır
-// görünür" diyor — kullanıcı notunu nereye koyacağını buradan görüyor.
-function StatusList({ statuses, depth }) {
+// Her satır o başlıktaki not SAYISINI gösteriyor ve TIKLANABİLİR:
+// tıklanınca o statünün not listesi orta kolonda açılıyor. Notlar ağacın
+// içinde listelenmiyor — kenar çubuğu dar ve girinti her seviyede yer
+// yiyor; yirmi notlu bir statü ağacı okunamaz hâle getirirdi.
+//
+// Sayılar TEK istekten geliyor (api/notes.js → counts). Satır başına
+// istek yapılsaydı yirmi başlıklı bir ağaçta seksen istek olurdu.
+function StatusList({ statuses, depth, topicId, counts, selected, onPick }) {
   if (!statuses || statuses.length === 0) return null;
 
   return (
-    <div style={{ paddingLeft: depth * GIRINTI + 28 + "px" }}>
-      {statuses.map((st) => (
-        <div key={st.value} className="mt-1">
-          <div className="text-[11px] uppercase tracking-wide text-stone-400">
-            {st.label}
-          </div>
-          <p className="text-xs text-stone-400 pl-1">Boş</p>
-        </div>
-      ))}
-    </div>
+    <ul style={{ paddingLeft: depth * GIRINTI + 28 + "px" }}>
+      {statuses.map((st) => {
+        const sayi = countOf(counts, topicId, st.value);
+        const secili =
+          selected && selected.topicId === topicId && selected.status === st.value;
+
+        return (
+          <li key={st.value}>
+            <button
+              className={
+                "w-full flex items-center gap-2 rounded-xl px-2 py-1 text-sm " +
+                (secili ? "bg-mist" : "hover:bg-mist")
+              }
+              onClick={() => onPick(topicId, st.value, st.label)}
+            >
+              <span className="flex-1 min-w-0 text-left truncate text-stone-600">
+                {st.label}
+              </span>
+              {/* Sıfır da gösteriliyor: satır yine tıklanabilir ve
+                  kullanıcı "burası boş" bilgisini sayıdan okuyor. */}
+              <span className="shrink-0 text-xs text-stone-400">{sayi}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

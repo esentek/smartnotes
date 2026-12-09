@@ -29,6 +29,7 @@ docs/03-development-stages/
   01-temel/          change: 01-foundation
   02-identity/       change: 02-identity
   03-konu-agaci/     change: 03-topic-tree
+  04-not/            change: 04-reading-notes
 ```
 
 ## Aşamalar
@@ -40,8 +41,10 @@ docs/03-development-stages/
 01 | [Temel](01-temel/01-temel.md) | 2026-12-07 | Ağaç, paylaşılan paketler, katman kuralı testi, açılış/kapanış, sağlık uçları |
 02 | [Kimlik](02-identity/02-identity.md) | 2026-12-08 | Kayıt, e-posta doğrulama, giriş, oturum yenileme, çıkış, korunan uçlar
 03 | [Konu ağacı](03-konu-agaci/03-konu-agaci.md) | 2026-12-08 | İç içe konu başlıkları, taşıma, alt ağaç, dört statü, Notlar düğümü, terim değişikliği |
+04 | [Not](04-not/04-not.md) | 2026-12-08 | Not kaydı, gövde, statü, taşıma, sayılar, not listesi ve not sayfası |
 
 ## Sırada
 
-03 — konu ağacı (`topic-tree`). Not en az bir konu başlığına bağlı olduğu için ağaç
-olmadan not eklenemiyor.
+05 — açıklama (`inline-annotations`). Gövdedeki bir seçime bağlanan açıklama
+ipliği: akışın kalbi. Tasarımı `docs/01-project-design/01-kullanici-akislari`
+bölüm 5'te yazılı.

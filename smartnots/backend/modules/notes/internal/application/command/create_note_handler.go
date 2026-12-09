@@ -1,0 +1,121 @@
+// ROL:     INBOUND PORT
+//          Not açan use case. Kayıt yazdığı için command/ altında
+//          (ADR-0008).
+// KALIP:   Command (GoF, davranışsal)
+
+package command
+
+import (
+	"context"
+
+	"smartnots/modules/notes/internal/application"
+	"smartnots/modules/notes/internal/domain"
+	"smartnots/pkg/apperr"
+)
+
+// CreateNoteRequest, not açma isteği.
+//
+// Kullanıcı kimliği ALANI YOK: kimlik context'ten okunuyor (ADR-0027
+// kural 4).
+//
+// Gövde alanı da YOK. Not boş gövdeyle açılıyor; kullanıcı makaleyi not
+// sayfasında yapıştırıyor (01-kullanici-akislari → 3, 4). Pencere ne kadar
+// az şey sorarsa kullanıcı o kadar çabuk not açıyor.
+type CreateNoteRequest struct {
+	TopicID   string `json:"topicId"`
+	Title     string `json:"title"`
+	SourceURL string `json:"sourceUrl"`
+}
+
+// CreateNoteHandler, yeni not açar.
+//
+// İKİ depo alıyor: notu yazmak için not deposu, konu başlığının var olduğunu
+// ve bu kullanıcıya ait olduğunu doğrulamak için konu başlığı deposu.
+type CreateNoteHandler struct {
+	notes  application.NoteRepository
+	topics application.TopicRepository
+}
+
+func NewCreateNoteHandler(
+	notes application.NoteRepository,
+	topics application.TopicRepository,
+) *CreateNoteHandler {
+	return &CreateNoteHandler{notes: notes, topics: topics}
+}
+
+// Handle, notu açar.
+//
+// Sıra önemli:
+//
+//  1. kimlik         — yoksa hiçbir şey okumuyoruz
+//  2. biçim          — veritabanına gitmeden reddediyoruz
+//  3. konu başlığı   — varlığı VE sahipliği birlikte kontrol ediliyor
+//  4. yazma
+//
+// Yeni not OKUNACAKLAR statüsüyle ve BOŞ gövdeyle başlıyor; ikisi de
+// istemciden gelmiyor, burada belirleniyor. İstemciden gelseydi bir
+// istemci hatası notu tanımsız bir statüye düşürebilirdi.
+func (h *CreateNoteHandler) Handle(
+	ctx context.Context, req *CreateNoteRequest,
+) (*application.NoteResponse, error) {
+	userID, err := application.UserIDFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if req.TopicID == "" {
+		return nil, application.ErrTopicRequired()
+	}
+
+	title, err := domain.ValidateTitle(req.Title)
+	if err != nil {
+		return nil, application.FromNoteDomainError(err)
+	}
+
+	sourceURL, err := domain.ValidateSourceURL(req.SourceURL)
+	if err != nil {
+		return nil, application.FromNoteDomainError(err)
+	}
+
+	if err := h.requireTopic(ctx, userID, req.TopicID); err != nil {
+		return nil, err
+	}
+
+	note := domain.Note{
+		UserID:    userID,
+		TopicID:   req.TopicID,
+		Title:     title,
+		SourceURL: sourceURL,
+		Body:      "",
+		Status:    domain.StatusToRead,
+	}
+
+	id, err := h.notes.Create(ctx, note)
+	if err != nil {
+		return nil, err
+	}
+
+	note.ID = id
+	return ptr(application.ToNoteResponse(note)), nil
+}
+
+// requireTopic, konu başlığının var olduğunu ve bu kullanıcıya ait
+// olduğunu doğrular.
+//
+// Başka hesabın başlığı da buraya düşüyor: depo sahiplikle birlikte
+// sorguluyor, dolayısıyla başkasının başlığı "yok" görünüyor. Yanıt o
+// başlığın var olup olmadığını söylemiyor (ADR-0012).
+func (h *CreateNoteHandler) requireTopic(
+	ctx context.Context, userID, topicID string,
+) error {
+	if _, err := h.topics.FindByID(ctx, userID, topicID); err != nil {
+		if apperr.IsNotFound(err) {
+			return application.ErrParentNotFound()
+		}
+		return err
+	}
+	return nil
+}
+
+// ptr, değeri işaretçiye çevirir. Serve yanıt olarak işaretçi bekliyor.
+func ptr(r application.NoteResponse) *application.NoteResponse { return &r }

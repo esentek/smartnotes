@@ -28,6 +28,9 @@ function ciz(props = {}) {
     statuses: STATULER,
     selectedId: null,
     onSelect: vi.fn(),
+    counts: new Map(),
+    noteSelection: null,
+    onPickStatus: vi.fn(),
     onAddTopic: vi.fn(),
     onAddNote: vi.fn(),
     onRename: vi.fn(),
@@ -441,5 +444,79 @@ describe("girinti", () => {
 
     expect(yazilimGirinti).toBe("0px");
     expect(mimariGirinti).toBe("10px");
+  });
+});
+
+describe("statü satırları", () => {
+  it("not sayısını gösterir", async () => {
+    const user = userEvent.setup();
+    ciz({
+      counts: new Map([
+        ["a/to-read", 3],
+        ["a/read", 12],
+      ]),
+    });
+
+    await user.click(screen.getAllByText("Notlar")[1]);
+
+    const okunacak = screen.getByText("Okunacaklar").closest("button");
+    const okunan = screen.getByText("Okunanlar").closest("button");
+
+    expect(okunacak.textContent).toContain("3");
+    expect(okunan.textContent).toContain("12");
+  });
+
+  it("notu olmayan statü SIFIR gösterir ve yine tıklanabilir", async () => {
+    const user = userEvent.setup();
+    const props = ciz({ counts: new Map() });
+
+    await user.click(screen.getAllByText("Notlar")[1]);
+
+    const satir = screen.getByText("Okunmayacaklar").closest("button");
+    expect(satir.textContent).toContain("0");
+
+    await user.click(satir);
+    expect(props.onPickStatus).toHaveBeenCalledWith(
+      "a",
+      "wont-read",
+      "Okunmayacaklar",
+    );
+  });
+
+  it("tıklayınca hangi başlık ve statü olduğunu geçirir", async () => {
+    const user = userEvent.setup();
+    const props = ciz();
+
+    await user.click(screen.getAllByText("Notlar")[1]);
+    await user.click(screen.getByText("Okunacaklar"));
+
+    expect(props.onPickStatus).toHaveBeenCalledWith(
+      "a",
+      "to-read",
+      "Okunacaklar",
+    );
+  });
+
+  it("ağaçta not satırı BELİRMEZ", async () => {
+    // Notlar orta kolonda listeleniyor. Ağaçta listelenseydi yirmi notlu
+    // bir statü ağacı okunamaz hâle getirirdi.
+    const user = userEvent.setup();
+    ciz({ counts: new Map([["a/to-read", 3]]) });
+
+    await user.click(screen.getAllByText("Notlar")[1]);
+
+    // Yalnız dört statü satırı eklendi; not adı taşıyan satır yok.
+    const satirlar = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(satirlar.some((t) => t.includes("Aggregate"))).toBe(false);
+  });
+
+  it("seçili statü işaretli görünür", async () => {
+    const user = userEvent.setup();
+    ciz({ noteSelection: { topicId: "a", status: "to-read" } });
+
+    await user.click(screen.getAllByText("Notlar")[1]);
+
+    const secili = screen.getByText("Okunacaklar").closest("button");
+    expect(secili.className).toContain("bg-mist");
   });
 });

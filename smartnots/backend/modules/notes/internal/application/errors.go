@@ -111,3 +111,69 @@ func FromDomainError(err error) error {
 		return err
 	}
 }
+
+// ErrNoteNotFound, not yok ya da başka hesaba ait.
+//
+// İki durum AYIRT EDİLMİYOR. "Var ama senin değil" demek kaydın
+// varlığını söyler; yetkisiz yanıtı da aynı şeyi yapardı. Bu yüzden
+// biçim bulunamadı (ADR-0012).
+func ErrNoteNotFound() error {
+	return apperr.NotFound("note.not_found", "Not bulunamadı.")
+}
+
+// ErrTopicRequired, not bir konu başlığı verilmeden oluşturulmak isteniyor.
+func ErrTopicRequired() error {
+	return apperr.Invalid("note.topic_required",
+		"Not bir konu başlığının altında açılır. Önce bir başlık seç.")
+}
+
+// ErrTitleInvalid, not adı biçim kurallarına uymuyor.
+//
+// Tek kod, değişken mesaj: istemcinin "boş" ile "çok uzun" arasında ayrım
+// yapıp farklı davranmasına gerek yok, ikisinde de yapılacak şey adı
+// düzeltmek. Ama kullanıcıya hangisi olduğu söylenmeli.
+func ErrTitleInvalid(message string) error {
+	return apperr.Invalid("note.title_invalid", message)
+}
+
+// ErrBodyTooLong, gövde üst sınırı aşıyor.
+func ErrBodyTooLong() error {
+	return apperr.Invalid("note.body_too_long",
+		"Gövde en fazla 100.000 karakter olabilir. Notu bölmen gerekiyor.")
+}
+
+// ErrSourceURLInvalid, kaynak linki kabul edilmeyen bir şema taşıyor.
+func ErrSourceURLInvalid() error {
+	return apperr.Invalid("note.source_url_invalid",
+		"Kaynak linki http:// ya da https:// ile başlamalı.")
+}
+
+// ErrStatusInvalid, verilen okuma statüsü dört değerden biri değil.
+func ErrStatusInvalid() error {
+	return apperr.Invalid("note.status_invalid",
+		"Okuma statüsü tanınmıyor. Dört statüden birini seç.")
+}
+
+// FromNoteDomainError, not domain hatasını dışa dönen hataya çevirir.
+//
+// Konu başlığı tarafındaki FromDomainError'dan ayrı duruyor: aynı
+// fonksiyona konsaydı iki ayrı kavramın hataları tek bir switch'te
+// birikir ve hangi kodun hangi kavrama ait olduğu okunmaz hâle gelirdi.
+func FromNoteDomainError(err error) error {
+	switch {
+	case errors.Is(err, domain.ErrTitleEmpty):
+		return ErrTitleInvalid("Not adı boş olamaz.")
+	case errors.Is(err, domain.ErrTitleTooLong):
+		return ErrTitleInvalid("Not adı en fazla 200 karakter olabilir.")
+	case errors.Is(err, domain.ErrBodyTooLong):
+		return ErrBodyTooLong()
+	case errors.Is(err, domain.ErrSourceURLScheme):
+		return ErrSourceURLInvalid()
+	case errors.Is(err, domain.ErrStatusInvalid):
+		return ErrStatusInvalid()
+	case errors.Is(err, domain.ErrTopicRequired):
+		return ErrTopicRequired()
+	default:
+		return err
+	}
+}

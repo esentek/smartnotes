@@ -76,3 +76,73 @@ func ToReadingStatusListResponse(
 	}
 	return &ReadingStatusListResponse{Statuses: out}
 }
+
+// NoteResponse, bir notun dışa dönen hâli.
+//
+// UserID BURADA YOK: kimin olduğu istemciye söylenmez, zaten yalnız
+// sahibine dönüyor. UpdatedAt de yok — listeyi sıralayan bir saklama
+// detayı, istemcinin ona göre kod yazmasını istemiyoruz.
+type NoteResponse struct {
+	ID        string `json:"id"`
+	TopicID   string `json:"topicId"`
+	Title     string `json:"title"`
+	SourceURL string `json:"sourceUrl"`
+	Body      string `json:"body"`
+	Status    string `json:"status"`
+}
+
+// NoteListResponse, not listesi.
+//
+// Dizi doğrudan değil bir nesnenin içinde dönüyor (ADR-0022).
+type NoteListResponse struct {
+	Notes []NoteResponse `json:"notes"`
+}
+
+// NoteCountResponse, bir konu başlığı ve statü çiftindeki not sayısı.
+type NoteCountResponse struct {
+	TopicID string `json:"topicId"`
+	Status  string `json:"status"`
+	Count   int    `json:"count"`
+}
+
+// NoteCountListResponse, bütün sayılar.
+type NoteCountListResponse struct {
+	Counts []NoteCountResponse `json:"counts"`
+}
+
+// ToNoteResponse, domain tipini yanıt tipine çevirir.
+func ToNoteResponse(n domain.Note) NoteResponse {
+	return NoteResponse{
+		ID:        n.ID,
+		TopicID:   n.TopicID,
+		Title:     n.Title,
+		SourceURL: n.SourceURL,
+		Body:      n.Body,
+		Status:    string(n.Status),
+	}
+}
+
+// ToNoteListResponse, not dilimini yanıta çevirir.
+//
+// Boş girdi için boş DİLİM dönüyor, nil değil: nil JSON'da `null` olur ve
+// istemcinin üzerinde döngü kurması hata verir.
+func ToNoteListResponse(ns []domain.Note) *NoteListResponse {
+	out := make([]NoteResponse, 0, len(ns))
+	for _, n := range ns {
+		out = append(out, ToNoteResponse(n))
+	}
+	return &NoteListResponse{Notes: out}
+}
+
+// ToNoteCountListResponse, sayıları yanıta çevirir.
+func ToNoteCountListResponse(cs []NoteCount) *NoteCountListResponse {
+	out := make([]NoteCountResponse, 0, len(cs))
+	for _, c := range cs {
+		out = append(out, NoteCountResponse{
+			TopicID: c.TopicID,
+			Status:  string(c.Status),
+			Count:   c.Count,
+		})
+	}
+	return &NoteCountListResponse{Counts: out}
+}

@@ -47,22 +47,37 @@ type Module struct {
 // ekleyebilir ve o gün main.go'nun çağrı biçimi değişmesin.
 func New(opts Options) (*Module, error) {
 	topics := infrastructure.NewTopicRepository(opts.DB)
-	notes := infrastructure.NewNoteCounter(opts.DB)
+	noteCounts := infrastructure.NewNoteCounter(opts.DB)
+	notes := infrastructure.NewNoteRepository(opts.DB)
 
 	handlers := api.Handlers{
 		Commands: api.Commands{
 			CreateTopic: command.NewCreateTopicHandler(topics),
 			RenameTopic: command.NewRenameTopicHandler(topics),
 			MoveTopic:   command.NewMoveTopicHandler(topics),
-			// Silme İKİ depo alıyor: koşul alt başlıklare ve notlara
+			// Silme İKİ depo alıyor: koşul alt başlıklara ve notlara
 			// birlikte bakıyor (design → karar 8).
-			DeleteTopic: command.NewDeleteTopicHandler(topics, notes),
+			DeleteTopic: command.NewDeleteTopicHandler(topics, noteCounts),
+
+			// Not açma ve taşıma İKİ depo alıyor: notu yazmak için not
+			// deposu, hedef başlığın varlığını ve sahipliğini doğrulamak
+			// için başlık deposu.
+			CreateNote:    command.NewCreateNoteHandler(notes, topics),
+			RenameNote:    command.NewRenameNoteHandler(notes),
+			UpdateBody:    command.NewUpdateBodyHandler(notes),
+			SetNoteStatus: command.NewSetNoteStatusHandler(notes),
+			MoveNote:      command.NewMoveNoteHandler(notes, topics),
+			DeleteNote:    command.NewDeleteNoteHandler(notes),
 		},
 		Queries: api.Queries{
 			ListTopics: query.NewListTopicsHandler(topics),
 			GetSubtree: query.NewGetSubtreeHandler(topics),
 			// Statü listesi DEPO ALMIYOR: dört ad sabit ve kodda duruyor.
 			ListReadingStatuses: query.NewListReadingStatusesHandler(),
+
+			ListNotes:  query.NewListNotesHandler(notes, topics),
+			GetNote:    query.NewGetNoteHandler(notes),
+			CountNotes: query.NewCountNotesHandler(notes),
 		},
 	}
 
@@ -74,6 +89,7 @@ func New(opts Options) (*Module, error) {
 	return &Module{
 		Indexes: []mongodb.IndexSet{
 			infrastructure.TopicIndexes(),
+			infrastructure.NoteIndexes(),
 		},
 	}, nil
 }

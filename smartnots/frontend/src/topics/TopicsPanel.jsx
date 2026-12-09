@@ -6,7 +6,7 @@
 import { useState } from "react";
 
 import { AddTopicDialog } from "./AddTopicDialog.jsx";
-import { AddNoteDialog } from "./AddNoteDialog.jsx";
+import { AddNoteDialog } from "../notes/AddNoteDialog.jsx";
 import { DeleteTopicDialog } from "./DeleteTopicDialog.jsx";
 import { TopicTree } from "./TopicTree.jsx";
 import { MoveTopicDialog } from "./MoveTopicDialog.jsx";
@@ -31,6 +31,10 @@ export function TopicsPanel({
   statuses,
   selectedId,
   onSelect,
+  counts,
+  noteSelection,
+  onPickStatus,
+  onNeedTopic,
   onReload,
 }) {
   const [dialog, setDialog] = useState(null);
@@ -47,6 +51,9 @@ export function TopicsPanel({
         statuses={statuses}
         selectedId={selectedId}
         onSelect={onSelect}
+        counts={counts}
+        noteSelection={noteSelection}
+        onPickStatus={onPickStatus}
         // Ağaçtan gelen ekleme BAĞLAMLI: üst başlık o satır. Pencere üst
         // konu başlığı sormuyor (design → karar 11).
         onAddTopic={(parentId) => setDialog({ kind: "add", parentId })}
@@ -68,8 +75,10 @@ export function TopicsPanel({
       {dialog?.kind === "note" && (
         <AddNoteDialog
           flat={flat}
-          parentId={dialog.parentId}
+          fixedTopicId={dialog.parentId}
           onClose={() => setDialog(null)}
+          onDone={kapatVeYenile}
+          onNeedTopic={onNeedTopic}
         />
       )}
 
