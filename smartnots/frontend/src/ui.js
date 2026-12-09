@@ -1,7 +1,5 @@
-// ROL:     DRIVING ADAPTER
-//          Bütün ekranların paylaştığı Tailwind sınıf sabitleri. Tasarım
-//          dili tek yerde: yuvarlak köşe, sıcak kademe, accent vurgusu.
-// KALIP:   -
+// Bütün ekranların paylaştığı Tailwind sınıf sabitleri. Tasarım dili
+// tek yerde: yuvarlak köşe, sıcak kademe, accent vurgusu.
 
 // Kenarlıklar `line`, ikincil metin `muted`. İkisi de Tailwind'in `stone`
 // tonlarının yerine geçti: stone soğuk bir gri ve sıcak zemin (`paper`)
@@ -13,8 +11,7 @@ export const field =
 export const btn =
   "rounded-2xl bg-accent text-white px-4 py-2.5 text-sm hover:opacity-90 disabled:opacity-40";
 
-export const ghost =
-  "rounded-2xl px-3 py-2 text-sm text-muted hover:bg-mist";
+export const ghost = "rounded-2xl px-3 py-2 text-sm text-muted hover:bg-mist";
 
 // btnSoft, ikincil eylem düğmesi: kod gönderme gibi, akışı bitirmeyen
 // ama bir şey yapan düğmeler.

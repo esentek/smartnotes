@@ -97,7 +97,7 @@ func (f *fakeNoteStore) UpdateTitle(
 }
 
 func (f *fakeNoteStore) UpdateBody(
-	_ context.Context, userID, id, body string,
+	_ context.Context, userID, id string, body domain.Document,
 ) error {
 	return f.set(userID, id, func(n *domain.Note) { n.Body = body })
 }
@@ -274,7 +274,11 @@ func TestNotePatchEndpointsReturn200(t *testing.T) {
 		govde string
 	}{
 		{"/api/v1/notes/" + id + "/title", `{"title":"Yeni ad"}`},
-		{"/api/v1/notes/" + id + "/body", `{"body":"gövde"}`},
+		// Gövde BELGE olarak gidiyor, dize olarak değil
+		// (06-zengin-metin).
+		{"/api/v1/notes/" + id + "/body", `{"body":{"type":"doc",` +
+			`"content":[{"type":"paragraph","content":[` +
+			`{"type":"text","text":"gövde"}]}]}}`},
 		{"/api/v1/notes/" + id + "/source", `{"sourceUrl":"https://example.com/x"}`},
 		{"/api/v1/notes/" + id + "/status", `{"status":"read"}`},
 		{"/api/v1/notes/" + id + "/topic", fmt.Sprintf(`{"topicId":%q}`, hedef)},

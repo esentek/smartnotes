@@ -29,8 +29,8 @@ func TestNewNoteStartsAsToReadWithEmptyBody(t *testing.T) {
 	if got.Status != string(domain.StatusToRead) {
 		t.Errorf("statü %q, beklenen %q", got.Status, domain.StatusToRead)
 	}
-	if got.Body != "" {
-		t.Errorf("gövde boş başlamadı: %q", got.Body)
+	if len(got.Body.Content) != 0 {
+		t.Errorf("gövde boş başlamadı: %+v", got.Body)
 	}
 	if got.TopicID != baslik {
 		t.Errorf("başlık %q, beklenen %q", got.TopicID, baslik)
@@ -143,15 +143,15 @@ func TestBodyIsStoredAsGiven(t *testing.T) {
 	baslik := e.baslik(t, kullanici, "Yazılım")
 	id := e.not(t, kullanici, baslik, "Not", domain.StatusToRead)
 
-	body := "  girintili satır\n\nikinci paragraf"
+	body := domain.DocumentFromText("  girintili satır\n\nikinci paragraf")
 	got, err := e.body.Handle(oturum(kullanici), &command.UpdateBodyRequest{
 		ID: id, Body: body,
 	})
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
-	if got.Body != body {
-		t.Errorf("gövde değişti: %q", got.Body)
+	if domain.PlainText(got.Body) != domain.PlainText(body) {
+		t.Errorf("gövde değişti: %q", domain.PlainText(got.Body))
 	}
 }
 
@@ -161,7 +161,7 @@ func TestOversizedBodyIsRejected(t *testing.T) {
 	id := e.not(t, kullanici, baslik, "Not", domain.StatusToRead)
 
 	_, err := e.body.Handle(oturum(kullanici), &command.UpdateBodyRequest{
-		ID: id, Body: strings.Repeat("a", domain.MaxBodyRunes+1),
+		ID: id, Body: domain.DocumentFromText(strings.Repeat("a", domain.MaxBodyRunes+1)),
 	})
 	wantCode(t, err, "note.body_too_long")
 }
@@ -279,7 +279,7 @@ func TestEveryNoteCommandChecksOwnership(t *testing.T) {
 	wantCode(t, err, "note.not_found")
 
 	_, err = e.body.Handle(ctx, &command.UpdateBodyRequest{
-		ID: baskasininNotu, Body: "x",
+		ID: baskasininNotu, Body: domain.DocumentFromText("x"),
 	})
 	wantCode(t, err, "note.not_found")
 

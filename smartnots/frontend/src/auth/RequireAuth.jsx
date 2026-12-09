@@ -1,6 +1,4 @@
-// ROL:     DRIVING ADAPTER
-//          Girişsiz ziyaretçiyi giriş sayfasına yönlendiren kapı.
-// KALIP:   Guard
+// Girişsiz ziyaretçiyi giriş sayfasına yönlendiren kapı.
 
 import { Navigate, useLocation } from "react-router-dom";
 

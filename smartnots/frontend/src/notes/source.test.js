@@ -1,7 +1,5 @@
-// ROL:     -
-//          domainOf testleri: hangi adresin nasıl kısaldığı ve bozuk
-//          değerin neden hata atmadığı.
-// KALIP:   -
+// domainOf testleri: hangi adresin nasıl kısaldığı ve bozuk değerin
+// neden hata atmadığı.
 
 import { describe, expect, it } from "vitest";
 

@@ -1,7 +1,5 @@
-// ROL:     DRIVING ADAPTER
-//          Oturum durumunun tek kaynağı. Üç değerli durum makinesi
-//          (spec → "İstemcide oturum durumu üç değerlidir").
-// KALIP:   Observer (GoF, davranışsal) — React Context üzerinden
+// Oturum durumunun tek kaynağı. Üç değerli durum makinesi (spec →
+// "İstemcide oturum durumu üç değerlidir").
 
 import {
   createContext,
@@ -139,7 +137,7 @@ export function AuthProvider({ children }) {
 
   const value = useMemo(
     () => ({ status, user, expired, login, register, logout, dismissExpired }),
-    [status, user, expired, login, register, logout, dismissExpired]
+    [status, user, expired, login, register, logout, dismissExpired],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

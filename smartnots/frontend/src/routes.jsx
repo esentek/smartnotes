@@ -1,7 +1,5 @@
-// ROL:     DRIVING ADAPTER
-//          Yönlendirme tablosu. Kayıt ve giriş AYRI adreslerde; ana sayfa
-//          oturum istiyor (spec → "Kayıt ve giriş ayrı sayfalardır").
-// KALIP:   -
+// Yönlendirme tablosu. Kayıt ve giriş AYRI adreslerde; ana sayfa oturum
+// istiyor (spec → "Kayıt ve giriş ayrı sayfalardır").
 
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 

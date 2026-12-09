@@ -1,7 +1,5 @@
-// ROL:     -
-//          Kaynak adresinden listede yazılacak alan adını çıkaran saf
-//          fonksiyon. Ağ yok, React yok, durum yok.
-// KALIP:   -
+// Kaynak adresinden listede yazılacak alan adını çıkaran saf fonksiyon.
+// Ağ yok, React yok, durum yok.
 
 // domainOf, kaynak adresinden yalnız alan adını döndürür.
 //

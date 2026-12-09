@@ -1,6 +1,4 @@
-// ROL:     DRIVING ADAPTER
-//          api/client.js testleri.
-// KALIP:   -
+// api/client.js testleri.
 
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -41,7 +39,9 @@ describe("istek gönderme", () => {
       body: { code: "auth.email_taken", message: "bu adres zaten kayıtlı" },
     }));
 
-    await expect(request("/auth/register", { method: "POST" })).rejects.toMatchObject({
+    await expect(
+      request("/auth/register", { method: "POST" }),
+    ).rejects.toMatchObject({
       status: 409,
       code: "auth.email_taken",
       message: "bu adres zaten kayıtlı",
@@ -77,7 +77,9 @@ describe("oturum sönmesi", () => {
     // yenileme isteği gönderirdi.
     const { calls } = installFetch(() => unauthorized("auth.refresh_invalid"));
 
-    await expect(request("/auth/refresh", { method: "POST" })).rejects.toThrow();
+    await expect(
+      request("/auth/refresh", { method: "POST" }),
+    ).rejects.toThrow();
 
     expect(calls).toHaveLength(1);
   });
@@ -91,7 +93,7 @@ describe("oturum sönmesi", () => {
     installFetch((path) =>
       path.endsWith("/auth/refresh")
         ? unauthorized("auth.refresh_invalid")
-        : unauthorized("auth.session_expired")
+        : unauthorized("auth.session_expired"),
     );
 
     await expect(request("/me")).rejects.toThrow();
@@ -135,7 +137,13 @@ describe("tek uçuşlu yenileme", () => {
     //
     // Yani tek uçuş olmazsa NORMAL KULLANIM kullanıcıyı attırıyor
     // (design → karar 12).
-    const sonmus = new Set(["/api/v1/a", "/api/v1/b", "/api/v1/c", "/api/v1/d", "/api/v1/e"]);
+    const sonmus = new Set([
+      "/api/v1/a",
+      "/api/v1/b",
+      "/api/v1/c",
+      "/api/v1/d",
+      "/api/v1/e",
+    ]);
     let yenilemeSayisi = 0;
 
     const { calls } = installFetch(async (path) => {
@@ -153,9 +161,7 @@ describe("tek uçuşlu yenileme", () => {
         : ok({ yol: path });
     });
 
-    await Promise.all(
-      ["/a", "/b", "/c", "/d", "/e"].map((p) => request(p))
-    );
+    await Promise.all(["/a", "/b", "/c", "/d", "/e"].map((p) => request(p)));
 
     expect(yenilemeSayisi).toBe(1);
 

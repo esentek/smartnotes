@@ -1,7 +1,5 @@
-// ROL:     DRIVING ADAPTER
-//          Konu başlığı silme penceresi. Onayı da sunucunun reddini de AYNI
-//          pencerede gösteriyor.
-// KALIP:   -
+// Konu başlığı silme penceresi. Onayı da sunucunun reddini de AYNI
+// pencerede gösteriyor.
 
 import { useState } from "react";
 

@@ -1,6 +1,4 @@
-// ROL:     DRIVING ADAPTER
-//          pages/RegisterPage.jsx testleri.
-// KALIP:   -
+// pages/RegisterPage.jsx testleri.
 
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -37,11 +35,13 @@ async function kur(handler) {
           <Route path="/" element={<p>Ana sayfa</p>} />
         </Routes>
       </AuthProvider>
-    </MemoryRouter>
+    </MemoryRouter>,
   );
   // Sayfa çizildi; açılış sorgusu çözülene kadar bekleniyor.
   await screen.findByText("Kaydol");
-  await waitFor(() => expect(mock.calls.some((c) => c.path.endsWith("/me"))).toBe(true));
+  await waitFor(() =>
+    expect(mock.calls.some((c) => c.path.endsWith("/me"))).toBe(true),
+  );
   return mock;
 }
 
@@ -77,14 +77,16 @@ describe("kod gönderme", () => {
   it("düğmeye basınca kod kutusu açılır ve kullanıcıya kod bildirilir", async () => {
     const user = userEvent.setup();
     await kur((path) =>
-      path.endsWith("/auth/verification-codes") ? ok({ devCode: "11111" }) : ok(null)
+      path.endsWith("/auth/verification-codes")
+        ? ok({ devCode: "11111" })
+        : ok(null),
     );
 
     await user.type(screen.getByLabelText("Mail"), "omer@example.com");
     await user.click(screen.getByText("Doğrulama kodu gönder"));
 
     await waitFor(() =>
-      expect(screen.getByLabelText("Doğrulama kodu")).toBeTruthy()
+      expect(screen.getByLabelText("Doğrulama kodu")).toBeTruthy(),
     );
 
     // Geliştirme modunda e-posta GİTMİYOR; kullanıcıya hangi kodu
@@ -99,14 +101,14 @@ describe("kod gönderme", () => {
     // kullanıcıya "şu kodu gir" denmiyor; posta kutusuna yönlendiriliyor.
     const user = userEvent.setup();
     await kur((path) =>
-      path.endsWith("/auth/verification-codes") ? ok({}) : ok(null)
+      path.endsWith("/auth/verification-codes") ? ok({}) : ok(null),
     );
 
     await user.type(screen.getByLabelText("Mail"), "omer@example.com");
     await user.click(screen.getByText("Doğrulama kodu gönder"));
 
     await waitFor(() =>
-      expect(screen.getByLabelText("Doğrulama kodu")).toBeTruthy()
+      expect(screen.getByLabelText("Doğrulama kodu")).toBeTruthy(),
     );
 
     const bildirim = screen.getByRole("status").textContent;
@@ -122,7 +124,7 @@ describe("kod gönderme", () => {
 
     expect(screen.getByRole("alert").textContent).toContain("e-posta");
     const kodIstekleri = calls.filter((c) =>
-      c.path.endsWith("/auth/verification-codes")
+      c.path.endsWith("/auth/verification-codes"),
     );
     expect(kodIstekleri).toHaveLength(0);
   });
@@ -132,7 +134,9 @@ describe("istemci doğrulaması isteği engeller", () => {
   it("kod kutusu boşken kayıt isteği GÖNDERİLMEZ", async () => {
     const user = userEvent.setup();
     const { calls } = await kur((path) =>
-      path.endsWith("/auth/verification-codes") ? ok({ devCode: "11111" }) : ok(null)
+      path.endsWith("/auth/verification-codes")
+        ? ok({ devCode: "11111" })
+        : ok(null),
     );
 
     await formuDoldur(user);
@@ -141,17 +145,26 @@ describe("istemci doğrulaması isteği engeller", () => {
 
     await user.click(screen.getByText("Kaydol"));
 
-    expect(screen.getByRole("alert").textContent).toContain("Doğrulama kodunu girin");
-    expect(calls.filter((c) => c.path.endsWith("/auth/register"))).toHaveLength(0);
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Doğrulama kodunu girin",
+    );
+    expect(calls.filter((c) => c.path.endsWith("/auth/register"))).toHaveLength(
+      0,
+    );
   });
 
   it("şifre tekrarı eşleşmezse kayıt isteği GÖNDERİLMEZ", async () => {
     const user = userEvent.setup();
     const { calls } = await kur((path) =>
-      path.endsWith("/auth/verification-codes") ? ok({ devCode: "11111" }) : ok(null)
+      path.endsWith("/auth/verification-codes")
+        ? ok({ devCode: "11111" })
+        : ok(null),
     );
 
-    await formuDoldur(user, { sifre: "gizlisifre123", tekrar: "baskasifre999" });
+    await formuDoldur(user, {
+      sifre: "gizlisifre123",
+      tekrar: "baskasifre999",
+    });
     await user.click(screen.getByText("Doğrulama kodu gönder"));
     await waitFor(() => screen.getByLabelText("Doğrulama kodu"));
     await user.type(screen.getByLabelText("Doğrulama kodu"), "11111");
@@ -159,13 +172,17 @@ describe("istemci doğrulaması isteği engeller", () => {
     await user.click(screen.getByText("Kaydol"));
 
     expect(screen.getByRole("alert").textContent).toContain("eşleşmiyor");
-    expect(calls.filter((c) => c.path.endsWith("/auth/register"))).toHaveLength(0);
+    expect(calls.filter((c) => c.path.endsWith("/auth/register"))).toHaveLength(
+      0,
+    );
   });
 
   it("kısa şifre sunucuya gönderilmez", async () => {
     const user = userEvent.setup();
     const { calls } = await kur((path) =>
-      path.endsWith("/auth/verification-codes") ? ok({ devCode: "11111" }) : ok(null)
+      path.endsWith("/auth/verification-codes")
+        ? ok({ devCode: "11111" })
+        : ok(null),
     );
 
     await formuDoldur(user, { sifre: "kisa" });
@@ -176,7 +193,9 @@ describe("istemci doğrulaması isteği engeller", () => {
     await user.click(screen.getByText("Kaydol"));
 
     expect(screen.getByRole("alert").textContent).toContain("en az 10");
-    expect(calls.filter((c) => c.path.endsWith("/auth/register"))).toHaveLength(0);
+    expect(calls.filter((c) => c.path.endsWith("/auth/register"))).toHaveLength(
+      0,
+    );
   });
 });
 
@@ -186,9 +205,12 @@ describe("kayıt tamamlanması", () => {
     // ağdan iki kez geçerdi.
     const user = userEvent.setup();
     const { calls } = await kur((path) => {
-      if (path.endsWith("/auth/verification-codes")) return ok({ devCode: "11111" });
+      if (path.endsWith("/auth/verification-codes"))
+        return ok({ devCode: "11111" });
       if (path.endsWith("/auth/register")) {
-        return ok({ user: { id: "1", email: "omer@example.com", displayName: "Ömer" } });
+        return ok({
+          user: { id: "1", email: "omer@example.com", displayName: "Ömer" },
+        });
       }
       return ok(null);
     });
@@ -215,9 +237,12 @@ describe("kayıt tamamlanması", () => {
   it("kayıt tamamlanınca ana sayfaya girilir, yeniden giriş istenmez", async () => {
     const user = userEvent.setup();
     await kur((path) => {
-      if (path.endsWith("/auth/verification-codes")) return ok({ devCode: "11111" });
+      if (path.endsWith("/auth/verification-codes"))
+        return ok({ devCode: "11111" });
       if (path.endsWith("/auth/register")) {
-        return ok({ user: { id: "1", email: "omer@example.com", displayName: "Ömer" } });
+        return ok({
+          user: { id: "1", email: "omer@example.com", displayName: "Ömer" },
+        });
       }
       return ok(null);
     });
@@ -235,11 +260,15 @@ describe("kayıt tamamlanması", () => {
   it("sunucu hatası kullanıcıya gösterilir", async () => {
     const user = userEvent.setup();
     await kur((path) => {
-      if (path.endsWith("/auth/verification-codes")) return ok({ devCode: "11111" });
+      if (path.endsWith("/auth/verification-codes"))
+        return ok({ devCode: "11111" });
       if (path.endsWith("/auth/register")) {
         return {
           status: 409,
-          body: { code: "auth.email_taken", message: "bu e-posta adresi zaten kayıtlı" },
+          body: {
+            code: "auth.email_taken",
+            message: "bu e-posta adresi zaten kayıtlı",
+          },
         };
       }
       return ok(null);
@@ -252,7 +281,7 @@ describe("kayıt tamamlanması", () => {
     await user.click(screen.getByText("Kaydol"));
 
     await waitFor(() =>
-      expect(screen.getByRole("alert").textContent).toContain("zaten kayıtlı")
+      expect(screen.getByRole("alert").textContent).toContain("zaten kayıtlı"),
     );
   });
 });

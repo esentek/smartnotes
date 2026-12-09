@@ -1,6 +1,4 @@
-// ROL:     DRIVING ADAPTER
-//          Ağaç görünümünün testleri.
-// KALIP:   -
+// Ağaç görünümünün testleri.
 
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -160,7 +158,9 @@ describe("Notlar düğümü", () => {
     // Önce başlığın kendi içeriği, sonra alt konular.
     ciz();
 
-    const satirlar = screen.getAllByRole("listitem").map((li) => li.textContent);
+    const satirlar = screen
+      .getAllByRole("listitem")
+      .map((li) => li.textContent);
     const yazilim = satirlar.findIndex((t) => t.includes("Yazılım"));
     const notlar = satirlar.findIndex(
       (t, i) => i > yazilim && t.includes("Notlar"),
@@ -434,9 +434,7 @@ describe("girinti", () => {
     ciz();
 
     const satirlar = screen.getAllByRole("listitem");
-    const yazilim = satirlar.find((li) =>
-      within(li).queryByText("Yazılım"),
-    );
+    const yazilim = satirlar.find((li) => within(li).queryByText("Yazılım"));
     const mimari = satirlar.find((li) => within(li).queryByText("Mimari"));
 
     const yazilimGirinti = yazilim.querySelector("div").style.paddingLeft;
@@ -506,7 +504,9 @@ describe("statü satırları", () => {
     await user.click(screen.getAllByText("Notlar")[1]);
 
     // Yalnız dört statü satırı eklendi; not adı taşıyan satır yok.
-    const satirlar = screen.getAllByRole("listitem").map((li) => li.textContent);
+    const satirlar = screen
+      .getAllByRole("listitem")
+      .map((li) => li.textContent);
     expect(satirlar.some((t) => t.includes("Aggregate"))).toBe(false);
   });
 

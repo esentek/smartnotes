@@ -117,7 +117,9 @@ func (f *fakeNoteStore) UpdateTitle(context.Context, string, string, string) err
 	return errYazma
 }
 
-func (f *fakeNoteStore) UpdateBody(context.Context, string, string, string) error {
+func (f *fakeNoteStore) UpdateBody(
+	context.Context, string, string, domain.Document,
+) error {
 	return errYazma
 }
 

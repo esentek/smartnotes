@@ -1,7 +1,5 @@
-// ROL:     DRIVING ADAPTER
-//          Bir konu başlığının belirli statüdeki notlarının listesi.
-//          Orta kolonda çiziliyor, ağacın içinde değil.
-// KALIP:   -
+// Bir konu başlığının belirli statüdeki notlarının listesi. Orta
+// kolonda çiziliyor, ağacın içinde değil.
 
 import { kolon, olcu } from "../ui.js";
 import { topicPath } from "../topics/tree.js";

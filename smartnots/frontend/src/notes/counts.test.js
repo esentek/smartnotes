@@ -1,6 +1,4 @@
-// ROL:     -
-//          Sayı haritasının testleri. Saf fonksiyon.
-// KALIP:   -
+// Sayı haritasının testleri. Saf fonksiyon.
 
 import { describe, expect, it } from "vitest";
 

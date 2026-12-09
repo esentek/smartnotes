@@ -1,6 +1,4 @@
-// ROL:     DRIVING ADAPTER
-//          auth/AuthProvider.jsx ve auth/RequireAuth.jsx testleri.
-// KALIP:   -
+// auth/AuthProvider.jsx ve auth/RequireAuth.jsx testleri.
 
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -35,7 +33,7 @@ function kur(ui = <Durum />, { route = "/" } = {}) {
   return render(
     <MemoryRouter initialEntries={[route]}>
       <AuthProvider>{ui}</AuthProvider>
-    </MemoryRouter>
+    </MemoryRouter>,
   );
 }
 
@@ -44,7 +42,7 @@ describe("üç değerli durum makinesi", () => {
     // "Henüz bilmiyorum" AYRI bir durum. İki değerli bir bayrak,
     // sunucudan yanıt gelmeden "girişsiz" kararı verirdi.
     installFetch(
-      () => new Promise(() => {}) // hiç cevap vermeyen sunucu
+      () => new Promise(() => {}), // hiç cevap vermeyen sunucu
     );
 
     kur();
@@ -53,14 +51,18 @@ describe("üç değerli durum makinesi", () => {
   });
 
   it("/me 200 dönerse authenticated olur", async () => {
-    installFetch(() => ok({ id: "1", email: "omer@example.com", displayName: "Ömer" }));
+    installFetch(() =>
+      ok({ id: "1", email: "omer@example.com", displayName: "Ömer" }),
+    );
 
     kur();
 
     await waitFor(() =>
-      expect(screen.getByTestId("durum").textContent).toBe("authenticated")
+      expect(screen.getByTestId("durum").textContent).toBe("authenticated"),
     );
-    expect(screen.getByTestId("kullanici").textContent).toBe("omer@example.com");
+    expect(screen.getByTestId("kullanici").textContent).toBe(
+      "omer@example.com",
+    );
   });
 
   it("/me 401 dönerse anonymous olur ve sönme uyarısı ÇIKMAZ", async () => {
@@ -71,7 +73,7 @@ describe("üç değerli durum makinesi", () => {
     kur();
 
     await waitFor(() =>
-      expect(screen.getByTestId("durum").textContent).toBe("anonymous")
+      expect(screen.getByTestId("durum").textContent).toBe("anonymous"),
     );
     expect(screen.getByTestId("sonmus").textContent).toBe("hayir");
   });
@@ -82,12 +84,14 @@ describe("tarayıcı deposu", () => {
     // Tarayıcıda tutulan kopya YALAN SÖYLEYEBİLİYOR: oturum sunucuda
     // silinmişse orada hâlâ "girişli" yazıyor olur. Her açılışta sunucuya
     // soruluyor.
-    installFetch(() => ok({ id: "1", email: "omer@example.com", displayName: "Ömer" }));
+    installFetch(() =>
+      ok({ id: "1", email: "omer@example.com", displayName: "Ömer" }),
+    );
 
     kur();
 
     await waitFor(() =>
-      expect(screen.getByTestId("durum").textContent).toBe("authenticated")
+      expect(screen.getByTestId("durum").textContent).toBe("authenticated"),
     );
 
     expect(window.localStorage.length).toBe(0);
@@ -112,7 +116,7 @@ describe("RequireAuth", () => {
             <Route path="/login" element={<p>Giriş sayfası</p>} />
           </Routes>
         </AuthProvider>
-      </MemoryRouter>
+      </MemoryRouter>,
     );
   }
 
@@ -143,7 +147,9 @@ describe("RequireAuth", () => {
 
     kurYonlendirme();
 
-    await waitFor(() => expect(screen.getByText("Defter içeriği")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText("Defter içeriği")).toBeTruthy(),
+    );
     expect(screen.queryByText("Giriş sayfası")).toBeNull();
   });
 });
@@ -172,7 +178,9 @@ describe("oturum sönmesi bildirilir", () => {
           <span data-testid="sonmus">{expired ? "evet" : "hayir"}</span>
           <button
             onClick={() => {
-              import("../api/auth.js").then(({ auth }) => auth.me().catch(() => {}));
+              import("../api/auth.js").then(({ auth }) =>
+                auth.me().catch(() => {}),
+              );
             }}
           >
             İşlem yap
@@ -184,13 +192,13 @@ describe("oturum sönmesi bildirilir", () => {
     kur(<Tetikle />);
 
     await waitFor(() =>
-      expect(screen.getByTestId("durum").textContent).toBe("authenticated")
+      expect(screen.getByTestId("durum").textContent).toBe("authenticated"),
     );
 
     await userEvent.click(screen.getByText("İşlem yap"));
 
     await waitFor(() =>
-      expect(screen.getByTestId("durum").textContent).toBe("anonymous")
+      expect(screen.getByTestId("durum").textContent).toBe("anonymous"),
     );
     expect(screen.getByTestId("sonmus").textContent).toBe("evet");
   });
@@ -219,13 +227,13 @@ describe("çıkış", () => {
     kur(<CikisDugmesi />);
 
     await waitFor(() =>
-      expect(screen.getByTestId("durum").textContent).toBe("authenticated")
+      expect(screen.getByTestId("durum").textContent).toBe("authenticated"),
     );
 
     await userEvent.click(screen.getByText("Çıkış"));
 
     await waitFor(() =>
-      expect(screen.getByTestId("durum").textContent).toBe("anonymous")
+      expect(screen.getByTestId("durum").textContent).toBe("anonymous"),
     );
 
     const cikis = calls.filter((c) => c.path.endsWith("/auth/logout"));
@@ -252,9 +260,11 @@ describe("sayfa yenilemesinde oturum kurtarma", () => {
     kur();
 
     await waitFor(() =>
-      expect(screen.getByTestId("durum").textContent).toBe("authenticated")
+      expect(screen.getByTestId("durum").textContent).toBe("authenticated"),
     );
-    expect(screen.getByTestId("kullanici").textContent).toBe("omer@example.com");
+    expect(screen.getByTestId("kullanici").textContent).toBe(
+      "omer@example.com",
+    );
     // Kurtarma sessiz olmalı: kullanıcıya "süreniz doldu" denmemeli.
     expect(screen.getByTestId("sonmus").textContent).toBe("hayir");
   });
@@ -268,7 +278,7 @@ describe("sayfa yenilemesinde oturum kurtarma", () => {
     kur();
 
     await waitFor(() =>
-      expect(screen.getByTestId("durum").textContent).toBe("anonymous")
+      expect(screen.getByTestId("durum").textContent).toBe("anonymous"),
     );
     expect(screen.getByTestId("sonmus").textContent).toBe("hayir");
   });

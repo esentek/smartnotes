@@ -7,9 +7,11 @@ package infrastructure_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	"smartnots/modules/notes/internal/application"
 	"smartnots/modules/notes/internal/domain"
@@ -30,6 +32,15 @@ func notDepo(t *testing.T) (
 		t.Fatalf("not index'leri kurulamadı: %v", err)
 	}
 	return infrastructure.NewNoteRepository(paylasilanDB), topics
+}
+
+// notKoleksiyonu, ham kayda bakmak için koleksiyonun kendisi.
+//
+// Depo artık dize yazmıyor; eski biçimi sınamanın tek yolu kaydı elle o
+// hâle getirmek.
+func notKoleksiyonu(t *testing.T) *mongo.Collection {
+	t.Helper()
+	return paylasilanDB.Collection("notes")
 }
 
 // notEkle, teste not yazar ve kimliğini döner.
@@ -60,7 +71,7 @@ func TestNoteRoundTrip(t *testing.T) {
 		TopicID:   baslik,
 		Title:     "Aggregate nedir",
 		SourceURL: "https://example.com/a",
-		Body:      "gövde",
+		Body:      domain.DocumentFromText("gövde"),
 		Status:    domain.StatusToRead,
 	})
 	if err != nil {
@@ -74,7 +85,8 @@ func TestNoteRoundTrip(t *testing.T) {
 	if got.Title != "Aggregate nedir" || got.SourceURL != "https://example.com/a" {
 		t.Errorf("alanlar bozuldu: %+v", got)
 	}
-	if got.Body != "gövde" || got.Status != domain.StatusToRead {
+	if strings.TrimSpace(domain.PlainText(got.Body)) != "gövde" ||
+		got.Status != domain.StatusToRead {
 		t.Errorf("alanlar bozuldu: %+v", got)
 	}
 }
@@ -98,7 +110,8 @@ func TestListIsSortedByMostRecentlyUpdated(t *testing.T) {
 	notEkle(t, notes, "u1", baslik, "İkinci", domain.StatusToRead)
 
 	// İlk nota dokunuluyor; updatedAt tazeleniyor ve başa gelmeli.
-	if err := notes.UpdateBody(ctx, "u1", ilk, "yeni gövde"); err != nil {
+	yeni := domain.DocumentFromText("yeni gövde")
+	if err := notes.UpdateBody(ctx, "u1", ilk, yeni); err != nil {
 		t.Fatalf("güncellenemedi: %v", err)
 	}
 
@@ -385,5 +398,99 @@ func TestSourceURLOfAnotherAccountIsNotWritten(t *testing.T) {
 	}
 	if got.SourceURL != "" {
 		t.Errorf("link yazılmış: %q", got.SourceURL)
+	}
+}
+
+func TestLegacyStringBodyIsReadAsADocument(t *testing.T) {
+	// 06 ÖNCESİNDE gövdeler dize olarak saklanıyordu ve göç mekanizması
+	// yok. Okuma yolu iki biçimi de kabul etmek zorunda; etmezse o
+	// notların gövdesi kullanıcı için kaybolmuş görünür.
+	notes, topics := notDepo(t)
+	ctx := context.Background()
+	baslik := ekle(t, topics, "u1", "", "Yazılım")
+	id := notEkle(t, notes, "u1", baslik, "Eski not", domain.StatusToRead)
+
+	// Kaydı ELLE eski biçime çeviriyoruz: depo artık dize yazmıyor.
+	oid, err := bson.ObjectIDFromHex(id)
+	if err != nil {
+		t.Fatalf("kimlik çözülemedi: %v", err)
+	}
+	col := notKoleksiyonu(t)
+	if _, err := col.UpdateOne(ctx,
+		bson.M{"_id": oid},
+		bson.M{"$set": bson.M{"body": "eski düz metin\nikinci satır"}},
+	); err != nil {
+		t.Fatalf("eski biçime çevrilemedi: %v", err)
+	}
+
+	got, err := notes.FindByID(ctx, "u1", id)
+	if err != nil {
+		t.Fatalf("okunamadı: %v", err)
+	}
+	if got.Body.Type != "doc" {
+		t.Errorf("dize belgeye sarılmadı: %+v", got.Body)
+	}
+	for _, bekle := range []string{"eski düz metin", "ikinci satır"} {
+		if !strings.Contains(domain.PlainText(got.Body), bekle) {
+			t.Errorf("%q kayboldu: %q", bekle, domain.PlainText(got.Body))
+		}
+	}
+}
+
+func TestWritingAlwaysStoresADocument(t *testing.T) {
+	// Yazma yolu HER ZAMAN belge yazıyor: kullanıcı bir nota ilk
+	// dokunduğunda o not dönüşüyor ve zamanla dize kalmıyor.
+	notes, topics := notDepo(t)
+	ctx := context.Background()
+	baslik := ekle(t, topics, "u1", "", "Yazılım")
+	id := notEkle(t, notes, "u1", baslik, "Not", domain.StatusToRead)
+
+	if err := notes.UpdateBody(ctx, "u1", id,
+		domain.DocumentFromText("yeni")); err != nil {
+		t.Fatalf("yazılamadı: %v", err)
+	}
+
+	oid, _ := bson.ObjectIDFromHex(id)
+	var ham bson.M
+	if err := notKoleksiyonu(t).FindOne(ctx, bson.M{"_id": oid}).Decode(&ham); err != nil {
+		t.Fatalf("ham okunamadı: %v", err)
+	}
+	if _, dize := ham["body"].(string); dize {
+		t.Error("gövde dize olarak yazıldı")
+	}
+}
+
+func TestFormattingSurvivesTheRoundTrip(t *testing.T) {
+	notes, topics := notDepo(t)
+	ctx := context.Background()
+	baslik := ekle(t, topics, "u1", "", "Yazılım")
+	id := notEkle(t, notes, "u1", baslik, "Not", domain.StatusToRead)
+
+	govde := domain.Document{Type: "doc", Content: []domain.Node{{
+		Type: "paragraph",
+		Content: []domain.Node{{
+			Type: "text",
+			Text: "Aggregate",
+			Marks: []domain.Mark{
+				{Type: "bold"},
+				{Type: "textStyle", Attrs: domain.MarkAttrs{Color: "#0e7490"}},
+			},
+		}},
+	}}}
+
+	if err := notes.UpdateBody(ctx, "u1", id, govde); err != nil {
+		t.Fatalf("yazılamadı: %v", err)
+	}
+
+	got, err := notes.FindByID(ctx, "u1", id)
+	if err != nil {
+		t.Fatalf("okunamadı: %v", err)
+	}
+	marks := got.Body.Content[0].Content[0].Marks
+	if len(marks) != 2 {
+		t.Fatalf("işaretler kayboldu: %+v", marks)
+	}
+	if marks[1].Attrs.Color != "#0e7490" {
+		t.Errorf("renk kayboldu: %+v", marks[1].Attrs)
 	}
 }

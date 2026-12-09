@@ -1,7 +1,5 @@
-// ROL:     DRIVING ADAPTER
-//          Taşıma penceresi. Konu başlığının kendisi ve torunları hedef olarak
-//          SEÇİLEMEZ.
-// KALIP:   -
+// Taşıma penceresi. Konu başlığının kendisi ve torunları hedef olarak
+// SEÇİLEMEZ.
 
 import { useState } from "react";
 

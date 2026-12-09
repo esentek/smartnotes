@@ -1,6 +1,4 @@
-// ROL:     COMPOSITION
-//          Testlerin sunucuyu taklit etme yolu.
-// KALIP:   Test Double (Meszaros)
+// Testlerin sunucuyu taklit etme yolu.
 
 // ELLE yazılıyor, bir sahte sunucu kütüphanesiyle değil (ADR-0019).
 // Sebebi: bu testlerin sorduğu şey "kaç istek gitti ve hangi sırayla" —

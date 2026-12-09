@@ -132,7 +132,7 @@ func (f *fakeNoteStore) UpdateTitle(
 }
 
 func (f *fakeNoteStore) UpdateBody(
-	ctx context.Context, userID, id, body string,
+	ctx context.Context, userID, id string, body domain.Document,
 ) error {
 	return f.guncelle(userID, id, func(n *domain.Note) { n.Body = body })
 }

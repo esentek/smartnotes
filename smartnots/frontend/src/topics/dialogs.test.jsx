@@ -1,8 +1,6 @@
-// ROL:     DRIVING ADAPTER
-//          Konu başlığı ekleme, adlandırma, taşıma ve silme akışlarının
-//          testleri. Sunucu taklit ediliyor; sınanan şey istemcinin
-//          sunucuya ne gönderdiği ve reddi nasıl gösterdiği.
-// KALIP:   -
+// Konu başlığı ekleme, adlandırma, taşıma ve silme akışlarının
+// testleri. Sunucu taklit ediliyor; sınanan şey istemcinin sunucuya ne
+// gönderdiği ve reddi nasıl gösterdiği.
 
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -38,13 +36,7 @@ describe("Konu Başlığı Ekle penceresi", () => {
     // İlk sürümde konu başlığı ve not aynı pencerede sorulduğu için kullanıcı
     // hangisini oluşturduğunu karıştırıyordu; iki iş ayrıldı.
     installFetch(() => ok({}));
-    render(
-      <AddTopicDialog
-        flat={AGAC}
-        onClose={vi.fn()}
-        onDone={vi.fn()}
-      />,
-    );
+    render(<AddTopicDialog flat={AGAC} onClose={vi.fn()} onDone={vi.fn()} />);
 
     expect(screen.getByLabelText("Başlık adı")).toBeTruthy();
     expect(screen.getByText("Üst başlık")).toBeTruthy();
@@ -117,13 +109,7 @@ describe("Konu Başlığı Ekle penceresi", () => {
     const user = userEvent.setup();
     const { calls } = installFetch(() => ok({}));
 
-    render(
-      <AddTopicDialog
-        flat={AGAC}
-        onClose={vi.fn()}
-        onDone={vi.fn()}
-      />,
-    );
+    render(<AddTopicDialog flat={AGAC} onClose={vi.fn()} onDone={vi.fn()} />);
 
     await user.type(screen.getByLabelText("Başlık adı"), "   ");
     await user.click(screen.getByText("Kaydet"));
@@ -159,13 +145,7 @@ describe("Konu Başlığı Ekle penceresi", () => {
     const user = userEvent.setup();
     const { calls } = installFetch(() => ok({ id: "yeni" }));
 
-    render(
-      <AddTopicDialog
-        flat={AGAC}
-        onClose={vi.fn()}
-        onDone={vi.fn()}
-      />,
-    );
+    render(<AddTopicDialog flat={AGAC} onClose={vi.fn()} onDone={vi.fn()} />);
 
     await user.type(screen.getByLabelText("Başlık adı"), "  Go  ");
     await user.click(screen.getByText("Kaydet"));
@@ -200,7 +180,9 @@ describe("Konu Başlığı Ekle penceresi", () => {
     await user.click(screen.getByText("Kaydet"));
 
     expect(
-      await screen.findByText("bu adda bir konu başlığı aynı üst başlıkta zaten var"),
+      await screen.findByText(
+        "bu adda bir konu başlığı aynı üst başlıkta zaten var",
+      ),
     ).toBeTruthy();
 
     // Pencere hâlâ açık ve yazılan ad duruyor.
@@ -360,9 +342,7 @@ describe("Taşıma penceresi", () => {
       />,
     );
 
-    expect(
-      screen.getByText(/Alt başlıkları de birlikte taşınır/),
-    ).toBeTruthy();
+    expect(screen.getByText(/Alt başlıkları de birlikte taşınır/)).toBeTruthy();
   });
 
   it("seçilen hedefi gönderir", async () => {
@@ -657,4 +637,3 @@ describe("panel akışı", () => {
     expect(screen.getByText("Spor")).toBeTruthy();
   });
 });
-

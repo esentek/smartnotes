@@ -1,53 +1,97 @@
-// ROL:     -
-//          Kenar çubuğu genişliğinin sınırları ve saklanması. Saf
-//          fonksiyonlar; React bilmiyor.
-// KALIP:   -
+// Rayların genişliği ve açık/kapalı durumu: sınırlar ve saklanması. Saf
+// fonksiyonlar; React bilmiyor.
 
-// Sınırlar. Alt sınır olmasaydı kullanıcı kenar çubuğunu sıfıra indirip
-// ağacı kaybedebilirdi; üst sınır olmasaydı ekranın tamamını kaplatabilirdi.
-export const MIN_WIDTH = 200;
-export const MAX_WIDTH = 480;
-export const DEFAULT_WIDTH = 240;
+// İKİ RAY VAR: solda konu ağacı, sağda etiketler. Dosya önce tek raya
+// göre yazılmıştı (tek anahtar, tek sınır kümesi); ikinci ray için
+// parametreli hâle geldi (06-zengin-metin design → karar 8).
+//
+// Ayarlar BURADA tanımlı, çağıranda değil: anahtar ve sınırlar birlikte
+// gezmezse biri değişip diğeri kalır ve saklanan değer sınırların
+// dışında kalabilir.
 
-const KEY = "smartnots.sidebarWidth";
+// AGAC, sol konu ağacı rayı.
+export const AGAC = {
+  key: "smartnots.sidebarWidth",
+  collapseKey: "smartnots.sidebarCollapsed",
+  min: 200,
+  max: 480,
+  def: 240,
+};
 
-// clampWidth, genişliği sınırların içine çeker.
-export function clampWidth(value) {
+// ETIKET, sağ etiket rayı. Sınırları daha dar: etiketler kısa kelimeler,
+// 480 piksel boşa gidiyor.
+export const ETIKET = {
+  key: "smartnots.tagsWidth",
+  collapseKey: "smartnots.tagsCollapsed",
+  min: 160,
+  max: 360,
+  def: 220,
+};
+
+// clampWidth, genişliği o rayın sınırlarının içine çeker.
+//
+// Alt sınır olmasaydı kullanıcı rayı sıfıra indirip içeriğini
+// kaybedebilirdi; üst sınır olmasaydı ekranın tamamını kaplatabilirdi.
+export function clampWidth(ayar, value) {
   const n = Math.round(Number(value));
-  if (!Number.isFinite(n)) return DEFAULT_WIDTH;
-  if (n < MIN_WIDTH) return MIN_WIDTH;
-  if (n > MAX_WIDTH) return MAX_WIDTH;
+  if (!Number.isFinite(n)) return ayar.def;
+  if (n < ayar.min) return ayar.min;
+  if (n > ayar.max) return ayar.max;
   return n;
 }
 
 // readWidth, saklanan genişliği okur.
 //
-// Genişlik `localStorage`'a yazılıyor ama ağacın açık/kapalı durumu
-// YAZILMIYOR (design → karar 9 ve 18). Fark şu: açık/kapalı durumu
-// kullanıcının verisine bağlı — silinen başlıkların kimlikleri birikir ve
-// aynı hesap başka bilgisayarda farklı görünür. Genişlik ise gerçekten o
-// tarayıcıya ait bir tercih; tek bir sayı, eskiyen bir kimlik tutmuyor.
+// Genişlik tarayıcı deposuna yazılıyor ama ağacın açık/kapalı durumu
+// YAZILMIYOR (03-topic-tree design → karar 9 ve 18). Fark şu: açık/kapalı
+// durumu kullanıcının verisine bağlı — silinen başlıkların kimlikleri
+// birikir ve aynı hesap başka bilgisayarda farklı görünür. Genişlik ise
+// gerçekten o tarayıcıya ait bir tercih; tek bir sayı, eskiyen bir
+// kimlik tutmuyor.
 //
-// Bozuk ya da eksik değer yok sayılıyor: kullanıcı `localStorage`'ı elle
-// kurcalamış olabilir ve bu yüzden uygulama açılmamazlık etmemeli.
-export function readWidth() {
+// Bozuk ya da eksik değer yok sayılıyor: kullanıcı depoyu elle kurcalamış
+// olabilir ve bu yüzden uygulama açılmamazlık etmemeli.
+export function readWidth(ayar) {
   try {
-    const raw = window.localStorage.getItem(KEY);
-    if (raw === null) return DEFAULT_WIDTH;
+    const raw = window.localStorage.getItem(ayar.key);
+    if (raw === null) return ayar.def;
     const n = Number(raw);
-    if (!Number.isFinite(n)) return DEFAULT_WIDTH;
-    return clampWidth(n);
+    if (!Number.isFinite(n)) return ayar.def;
+    return clampWidth(ayar, n);
   } catch {
-    // localStorage kapalı olabilir (gizli sekme, katı gizlilik ayarı).
-    return DEFAULT_WIDTH;
+    // Depo kapalı olabilir (gizli sekme, katı gizlilik ayarı).
+    return ayar.def;
   }
 }
 
 // writeWidth, genişliği saklar. Saklanamazsa sessizce geçiyor: genişlik
 // tercihi uğruna bir işlem kesilmemeli.
-export function writeWidth(value) {
+export function writeWidth(ayar, value) {
   try {
-    window.localStorage.setItem(KEY, String(clampWidth(value)));
+    window.localStorage.setItem(ayar.key, String(clampWidth(ayar, value)));
+  } catch {
+    // yok sayılıyor
+  }
+}
+
+// readCollapsed, rayın kapalı olup olmadığını okur.
+//
+// Genişlikle AYNI cinsten bir tercih: tek bir değer, eskiyen bir kimlik
+// tutmuyor, o tarayıcıya ait. Ağacın hangi düğümlerinin açık olduğu ise
+// HÂLÂ saklanmıyor — orada silinen başlıkların kimlikleri birikirdi
+// (03-topic-tree design → karar 9).
+export function readCollapsed(ayar) {
+  try {
+    return window.localStorage.getItem(ayar.collapseKey) === "1";
+  } catch {
+    return false;
+  }
+}
+
+// writeCollapsed, kapalılık durumunu saklar.
+export function writeCollapsed(ayar, kapali) {
+  try {
+    window.localStorage.setItem(ayar.collapseKey, kapali ? "1" : "0");
   } catch {
     // yok sayılıyor
   }

@@ -42,11 +42,12 @@ kök | *(boş `ParentID`)* | Ayrı bir tip değil; üst başlığı olmayan konu
 not | `Note` | Bir konu başlığı altında duran kayıt |
 not adı | `Note.Title` | Kullanıcının yazdığı ad |
 kaynak linki | `Note.SourceURL` | Yalnızca künye. İçeriği çekilmez |
-gövde | `Note.Body` | Kullanıcının yapıştırdığı düz metin |
+gövde | `Note.Body` | Kullanıcının yapıştırdığı **biçimli belge** (ADR-0032) |
+biçim | `Mark` | Metin parçasına takılan kalın, renk, boyut gibi nitelik |
+beyaz liste | — | Sunucunun tanıdığı düğüm ve biçim tipleri. Dışındakiler atılır |
 okuma statüsü | `ReadingStatus` | Dört sabit değerden biri |
-açıklama | `Annotation` | Gövdedeki bir aralığa bağlı kayıt |
-seçim | `Annotation.Start` + `Length` | Gövdedeki karakter aralığı |
-seçilen metin | `SelectedText` | Aralığın o anki metni. Hizalama için saklanır |
+açıklama | `Annotation` | Gövdedeki bir seçime bağlı kayıt |
+seçim | editörün işareti | Gövdede boyanan parça. Metne **yapışık** yaşıyor; karakter aralığı olarak saklanmıyor (ADR-0032) |
 halka | `Turn` | Açıklama ipliğinin bir parçası |
 iplik | `Annotation.Turns` | Halkaların sıralı listesi |
 etiket | `Tag` | Açıklamaya takılan ad. Ayrı koleksiyon yok, gömülü |

@@ -42,6 +42,7 @@ Biçim ve disiplin [ADR-0001](0001-adr-sablonu.md) içinde. Yeni karar yazarken
 | [0029](0029-oturum-jwt-ve-doner-yenileme.md) | Oturum: JWT ve döner yenileme | 15 dk JWT erişim + 15 gün dönen yenileme, `HttpOnly` çerez |
 | [0030](0030-acik-kayit-ve-eposta-dogrulama.md) | Açık kayıt ve e-posta doğrulama | Herkese açık kayıt, altı haneli kod, `dev` / `smtp` modu |
 | [0031](0031-konu-basligi-terimi.md) | Konu başlığı / Topic terimi | "dizin" → konu başlığı, `Heading` → `Topic`; karar değil ad değişiyor |
+| [0032](0032-zengin-metin-govde.md) | Zengin metin gövde ve beyaz liste | Gövde biçimli belge; editör TipTap; beyaz liste sunucuda ve Go tipinin kendisi |
 
 ## Durum
 

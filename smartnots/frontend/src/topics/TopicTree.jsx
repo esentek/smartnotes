@@ -1,7 +1,5 @@
-// ROL:     DRIVING ADAPTER
-//          Konu ağacının görünümü. Sunucudan gelen DÜZ listeyi ağaç
-//          olarak çiziyor; iç içe yapıyı topics/tree.js kuruyor.
-// KALIP:   -
+// Konu ağacının görünümü. Sunucudan gelen DÜZ listeyi ağaç olarak
+// çiziyor; iç içe yapıyı topics/tree.js kuruyor.
 
 import { useState } from "react";
 
@@ -64,7 +62,9 @@ export function TopicTree({
   }
 
   function menuAc(id, kind) {
-    setMenu((prev) => (prev && prev.id === id && prev.kind === kind ? null : { id, kind }));
+    setMenu((prev) =>
+      prev && prev.id === id && prev.kind === kind ? null : { id, kind },
+    );
   }
 
   if (rows.length === 0) {
@@ -296,7 +296,9 @@ function StatusList({ statuses, depth, topicId, counts, selected, onPick }) {
       {statuses.map((st) => {
         const sayi = countOf(counts, topicId, st.value);
         const secili =
-          selected && selected.topicId === topicId && selected.status === st.value;
+          selected &&
+          selected.topicId === topicId &&
+          selected.status === st.value;
 
         return (
           <li key={st.value}>

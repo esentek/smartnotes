@@ -1,7 +1,5 @@
-// ROL:     -
-//          Ağaç kurma fonksiyonlarının testleri. Saf fonksiyonlar, ağ ve
-//          DOM yok.
-// KALIP:   -
+// Ağaç kurma fonksiyonlarının testleri. Saf fonksiyonlar, ağ ve DOM
+// yok.
 
 import { describe, expect, it } from "vitest";
 
@@ -70,7 +68,11 @@ describe("buildTree", () => {
       { id: "3", parentId: "", name: "Cihaz" },
     ]);
 
-    expect(tree.map((n) => n.name)).toEqual(["Cihaz", "Çağrışım", "Konu başlığı"]);
+    expect(tree.map((n) => n.name)).toEqual([
+      "Cihaz",
+      "Çağrışım",
+      "Konu başlığı",
+    ]);
   });
 
   it("gelen nesneleri değiştirmez", () => {

@@ -1,6 +1,4 @@
-// ROL:     DRIVING ADAPTER
-//          Yeniden adlandırma penceresi.
-// KALIP:   -
+// Yeniden adlandırma penceresi.
 
 import { useState } from "react";
 

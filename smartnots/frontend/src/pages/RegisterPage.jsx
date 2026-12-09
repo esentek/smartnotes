@@ -1,7 +1,5 @@
-// ROL:     DRIVING ADAPTER
-//          Kayıt sayfası. İki adımlı akış: önce doğrulama kodu istenir,
-//          sonra kodla birlikte kayıt tamamlanır (ADR-0030).
-// KALIP:   -
+// Kayıt sayfası. İki adımlı akış: önce doğrulama kodu istenir, sonra
+// kodla birlikte kayıt tamamlanır (ADR-0030).
 
 import { useState } from "react";
 import { Link, Navigate } from "react-router-dom";
@@ -64,12 +62,12 @@ export function RegisterPage() {
       if (yanit?.devCode) {
         setBildirim(
           `Geliştirme modu: e-posta gönderilmedi. Doğrulama kodunu ` +
-            `${yanit.devCode} olarak girin.`
+            `${yanit.devCode} olarak girin.`,
         );
       } else {
         setBildirim(
           "Doğrulama kodu e-posta adresinize gönderildi. " +
-            "Gelen kutunuzu kontrol edin."
+            "Gelen kutunuzu kontrol edin.",
         );
       }
     } catch (ex) {
@@ -90,9 +88,7 @@ export function RegisterPage() {
       return;
     }
     if (form.password.length < MIN_SIFRE || form.password.length > MAX_SIFRE) {
-      setHata(
-        `Şifre en az ${MIN_SIFRE}, en çok ${MAX_SIFRE} karakter olmalı.`
-      );
+      setHata(`Şifre en az ${MIN_SIFRE}, en çok ${MAX_SIFRE} karakter olmalı.`);
       return;
     }
     if (!form.code.trim()) {

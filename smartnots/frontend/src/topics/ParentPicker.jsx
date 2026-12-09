@@ -1,7 +1,5 @@
-// ROL:     DRIVING ADAPTER
-//          Üst başlık seçicisi. Konu başlığı ekleme ve taşıma pencerelerinin
-//          paylaştığı parça.
-// KALIP:   -
+// Üst başlık seçicisi. Konu başlığı ekleme ve taşıma pencerelerinin
+// paylaştığı parça.
 
 import { pickerRows } from "./tree.js";
 

@@ -1,6 +1,4 @@
-// ROL:     -
-//          Sunucudaki sınırların istemci karşılığı.
-// KALIP:   -
+// Sunucudaki sınırların istemci karşılığı.
 
 // MAX_BODY, gövdenin en fazla kaç karakter olabileceği.
 //

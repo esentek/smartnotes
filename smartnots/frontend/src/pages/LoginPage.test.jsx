@@ -1,6 +1,4 @@
-// ROL:     DRIVING ADAPTER
-//          pages/LoginPage.jsx testleri.
-// KALIP:   -
+// pages/LoginPage.jsx testleri.
 
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -33,12 +31,12 @@ async function kur(handler) {
           <Route path="/" element={<p>Ana sayfa</p>} />
         </Routes>
       </AuthProvider>
-    </MemoryRouter>
+    </MemoryRouter>,
   );
 
   await screen.findByText("Giriş yap");
   await waitFor(() =>
-    expect(mock.calls.some((c) => c.path.endsWith("/me"))).toBe(true)
+    expect(mock.calls.some((c) => c.path.endsWith("/me"))).toBe(true),
   );
   return mock;
 }
@@ -59,8 +57,10 @@ describe("giriş sayfası", () => {
     const user = userEvent.setup();
     await kur((path) =>
       path.endsWith("/auth/login")
-        ? ok({ user: { id: "1", email: "omer@example.com", displayName: "Ömer" } })
-        : ok(null)
+        ? ok({
+            user: { id: "1", email: "omer@example.com", displayName: "Ömer" },
+          })
+        : ok(null),
     );
 
     await user.type(screen.getByLabelText("E-posta"), "omer@example.com");
@@ -84,7 +84,7 @@ describe("giriş sayfası", () => {
               message: "e-posta ya da şifre hatalı",
             },
           }
-        : ok(null)
+        : ok(null),
     );
 
     await user.type(screen.getByLabelText("E-posta"), "omer@example.com");
@@ -100,7 +100,9 @@ describe("giriş sayfası", () => {
   it("şifre alanı metin olarak görünmez", async () => {
     await kur(() => ok(null));
 
-    expect(screen.getByLabelText("Şifre").getAttribute("type")).toBe("password");
+    expect(screen.getByLabelText("Şifre").getAttribute("type")).toBe(
+      "password",
+    );
   });
 
   it("kayıt sayfasına bağlantı taşır", async () => {
@@ -119,7 +121,8 @@ describe("giriş sayfası", () => {
 
     let meSayisi = 0;
     installFetch((path) => {
-      if (path.endsWith("/auth/refresh")) return unauthorized("auth.refresh_invalid");
+      if (path.endsWith("/auth/refresh"))
+        return unauthorized("auth.refresh_invalid");
       if (path.endsWith("/me")) {
         meSayisi++;
         return meSayisi === 1
@@ -133,7 +136,9 @@ describe("giriş sayfası", () => {
       return (
         <button
           onClick={() =>
-            import("../api/auth.js").then(({ auth }) => auth.me().catch(() => {}))
+            import("../api/auth.js").then(({ auth }) =>
+              auth.me().catch(() => {}),
+            )
           }
         >
           İşlem yap
@@ -156,7 +161,7 @@ describe("giriş sayfası", () => {
             <Route path="/login" element={<LoginPage />} />
           </Routes>
         </AuthProvider>
-      </MemoryRouter>
+      </MemoryRouter>,
     );
 
     await screen.findByText("İşlem yap");

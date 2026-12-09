@@ -1,8 +1,5 @@
-// ROL:     DRIVING ADAPTER
-//          Konu başlığı uçlarının istemci tarafı. Her çağrı api/client.js
-//          üzerinden geçiyor; oturum yenileme ve 401 davranışı orada
-//          (ADR-0022).
-// KALIP:   -
+// Konu başlığı uçlarının istemci tarafı. Her çağrı api/client.js
+// üzerinden geçiyor; oturum yenileme ve 401 davranışı orada (ADR-0022).
 
 import { request } from "./client.js";
 

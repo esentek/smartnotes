@@ -1,6 +1,4 @@
-// ROL:     DRIVING ADAPTER
-//          AuthProvider'ın taşıdığı durumu okuma yolu.
-// KALIP:   -
+// AuthProvider'ın taşıdığı durumu okuma yolu.
 
 import { useContext } from "react";
 

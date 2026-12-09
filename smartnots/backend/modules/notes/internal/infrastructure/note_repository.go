@@ -34,9 +34,31 @@ type noteDocument struct {
 	TopicID   string        `bson:"topicId"`
 	Title     string        `bson:"title"`
 	SourceURL string        `bson:"sourceUrl"`
-	Body      string        `bson:"body"`
 	Status    string        `bson:"status"`
 	UpdatedAt time.Time     `bson:"updatedAt"`
+
+	// Body HAM OKUNUYOR çünkü İKİ BİÇİMİ de taşıyabiliyor: 06 öncesinde
+	// yazılmış kayıtlarda dize, sonrasında belge (06-zengin-metin design
+	// → karar 5).
+	//
+	// Göç mekanizması yok ve Mongo şemasız; açılışta hepsini
+	// dönüştürmek, açılışı veri bütünlüğünden sorumlu hâle getirirdi.
+	// Bunun yerine okuma iki biçimi de kabul ediyor, yazma HER ZAMAN
+	// belge yazıyor — kullanıcı bir nota ilk dokunduğunda o not
+	// dönüşüyor.
+	Body bson.RawValue `bson:"body"`
+}
+
+// noteWrite, yazma biçimi. Okumadan AYRI, çünkü yazarken gövde her
+// zaman belge; ham değer yalnız okuma tarafının derdi.
+type noteWrite struct {
+	UserID    string          `bson:"userId"`
+	TopicID   string          `bson:"topicId"`
+	Title     string          `bson:"title"`
+	SourceURL string          `bson:"sourceUrl"`
+	Body      domain.Document `bson:"body"`
+	Status    string          `bson:"status"`
+	UpdatedAt time.Time       `bson:"updatedAt"`
 }
 
 func (d noteDocument) toDomain() domain.Note {
@@ -46,8 +68,38 @@ func (d noteDocument) toDomain() domain.Note {
 		TopicID:   d.TopicID,
 		Title:     d.Title,
 		SourceURL: d.SourceURL,
-		Body:      d.Body,
+		Body:      d.govde(),
 		Status:    domain.ReadingStatus(d.Status),
+	}
+}
+
+// govde, ham `body` alanını belgeye çevirir.
+//
+// Çözülemeyen değer BOŞ BELGEYE düşüyor, hata değil: tek bir bozuk
+// kayıt yüzünden listenin tamamının okunamaması, kullanıcının bütün
+// notlarını kaybetmesi gibi görünürdü.
+func (d noteDocument) govde() domain.Document {
+	switch d.Body.Type {
+	case bson.TypeString:
+		s, ok := d.Body.StringValueOK()
+		if !ok {
+			return domain.EmptyDocument()
+		}
+		return domain.DocumentFromText(s)
+
+	case bson.TypeEmbeddedDocument:
+		var doc domain.Document
+		if err := d.Body.Unmarshal(&doc); err != nil {
+			return domain.EmptyDocument()
+		}
+		if doc.Type == "" {
+			return domain.EmptyDocument()
+		}
+		return doc
+
+	default:
+		// Alan hiç yok ya da beklenmeyen bir tipte.
+		return domain.EmptyDocument()
 	}
 }
 
@@ -75,7 +127,7 @@ func NewNoteRepository(db *mongo.Database) *NoteRepository {
 func (r *NoteRepository) Create(
 	ctx context.Context, n domain.Note,
 ) (string, error) {
-	res, err := r.col.InsertOne(ctx, noteDocument{
+	res, err := r.col.InsertOne(ctx, noteWrite{
 		UserID:    n.UserID,
 		TopicID:   n.TopicID,
 		Title:     n.Title,
@@ -216,7 +268,7 @@ func (r *NoteRepository) UpdateTitle(
 
 // UpdateBody, notun gövdesini değiştirir.
 func (r *NoteRepository) UpdateBody(
-	ctx context.Context, userID, id, body string,
+	ctx context.Context, userID, id string, body domain.Document,
 ) error {
 	return r.set(ctx, userID, id, bson.M{"body": body}, "not gövdesi")
 }

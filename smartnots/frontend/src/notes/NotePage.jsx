@@ -1,16 +1,18 @@
-// ROL:     DRIVING ADAPTER
-//          Not sayfası: ad, kaynak linki, işlemler menüsü ve doğrudan
-//          yazılabilir gövde.
-// KALIP:   -
+// Not sayfası: ad, kaynak linki, işlemler menüsü ve doğrudan
+// yazılabilir gövde.
 
 import { useEffect, useRef, useState } from "react";
 
 import { notes as notesApi } from "../api/notes.js";
 import { ParentPicker } from "../topics/ParentPicker.jsx";
 import { Sheet } from "../ui/Sheet.jsx";
-import { btn, field, ghost, kolon, olcu } from "../ui.js";
+import { btn, field, ghost, kolon } from "../ui.js";
+import { BOS_BELGE, ayniMi, plainText } from "./document.js";
 import { MAX_BODY } from "./limits.js";
+import { BodyEditor } from "./BodyEditor.jsx";
+import { EditorToolbar } from "./EditorToolbar.jsx";
 import { NoteActions } from "./NoteActions.jsx";
+import { TagRail } from "./TagRail.jsx";
 
 // GOVDE_TIPI, gövdenin tipografisi.
 //
@@ -43,18 +45,19 @@ const OTO_KAYIT_MS = 1200;
 export function NotePage({ noteId, flat, statuses, onChanged }) {
   const [note, setNote] = useState(null);
   const [err, setErr] = useState("");
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(BOS_BELGE);
+
+  // editor, araç çubuğunun da gördüğü editör örneği. Araçlar künyenin
+  // SAĞINDA, yani editör bileşeninin dışında duruyor.
+  const [editor, setEditor] = useState(null);
   const [kayit, setKayit] = useState("");
   const [dialog, setDialog] = useState(null);
 
   // zamanlayici, bekleyen oto-kayıt. sonYazilan, sunucuya en son giden
   // metin: aynı metni iki kere göndermemek için.
   const zamanlayici = useRef(null);
-  const sonYazilan = useRef("");
+  const sonYazilan = useRef(BOS_BELGE);
   const canli = useRef(true);
-
-  // alanRef, yazı kutusu. Yüksekliği içeriğe göre elle ayarlanıyor.
-  const alanRef = useRef(null);
 
   // Kutu İÇERİĞE GÖRE büyüyor: yüksekliği sıfırlanıp `scrollHeight`
   // kadar veriliyor. Sabit yükseklikteyken kutu kendi içinde kayıyordu
@@ -62,12 +65,6 @@ export function NotePage({ noteId, flat, statuses, onChanged }) {
   //
   // `auto` ataması ZORUNLU: olmadan yükseklik yalnız büyür, satır
   // silindiğinde küçülmezdi.
-  useEffect(() => {
-    const el = alanRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = el.scrollHeight + "px";
-  }, [draft, note?.id]);
 
   useEffect(() => {
     canli.current = true;
@@ -88,8 +85,8 @@ export function NotePage({ noteId, flat, statuses, onChanged }) {
       .then((n) => {
         if (iptal) return;
         setNote(n);
-        setDraft(n?.body || "");
-        sonYazilan.current = n?.body || "";
+        setDraft(n?.body || BOS_BELGE);
+        sonYazilan.current = n?.body || BOS_BELGE;
       })
       .catch((ex) => {
         if (!iptal) setErr(ex.message);
@@ -108,7 +105,7 @@ export function NotePage({ noteId, flat, statuses, onChanged }) {
   // `id` PARAMETRE olarak geliyor, kapanıştan okunmuyor: bekleyen bir
   // kayıt varken kullanıcı başka nota geçerse metin doğru nota gitmeli.
   async function govdeKaydet(id, metin, listeyiTazele) {
-    if (metin === sonYazilan.current) return;
+    if (ayniMi(metin, sonYazilan.current)) return;
 
     setKayit("kaydediliyor");
     try {
@@ -137,7 +134,7 @@ export function NotePage({ noteId, flat, statuses, onChanged }) {
     setErr("");
 
     if (zamanlayici.current) clearTimeout(zamanlayici.current);
-    if (metin.length > MAX_BODY) return;
+    if (plainText(metin).length > MAX_BODY) return;
 
     const id = noteId;
     zamanlayici.current = setTimeout(() => {
@@ -152,7 +149,7 @@ export function NotePage({ noteId, flat, statuses, onChanged }) {
   // kurtuluyor.
   function govdeBirakildi() {
     if (zamanlayici.current) clearTimeout(zamanlayici.current);
-    if (draft.length > MAX_BODY) return;
+    if (plainText(draft).length > MAX_BODY) return;
     govdeKaydet(noteId, draft, true);
   }
 
@@ -178,46 +175,29 @@ export function NotePage({ noteId, flat, statuses, onChanged }) {
     return <p className="text-muted">Yükleniyor…</p>;
   }
 
-  const asim = draft.length > MAX_BODY;
+  // Sınır METİN İÇERİĞİ üzerinden sayılıyor, belgenin ağırlığı değil:
+  // kullanıcı yazdığını sayabiliyor, JSON'un ağırlığını sayamıyor.
+  // Kural sunucudakiyle aynı.
+  const govdeMetni = plainText(draft);
+  const asim = govdeMetni.length > MAX_BODY;
 
   return (
     <div>
       {/* ÜÇ BANT: künye / çizgi / gövde.
           Çizgi yatay boşluğun DIŞINDA, yani raylın kenarından sayfanın
-          sonuna kadar uzuyor — makalenin header'ı o. Sağ yarısı 06'da
-          biçimlendirme araçlarına ayrılacak; bugün boş, çünkü çalışmayan
+          sonuna kadar uzuyor — makalenin header'ı o.
+
+          Künye kendi içinde İKİYE bölünüyor: solda ad, kaynak ve işlemler
+          menüsü; dikey ayırıcıdan sonra sağda biçim araçları. Araçlar
+          grup 7'de geliyor, o yüzden sağ bölme şimdilik boş — çalışmayan
           bir araç çubuğu çizmek olmayan bir özelliği varmış gibi
           gösterirdi. */}
-      <div className={kolon + " pt-10 pb-5"}>
-        <div className={olcu}>
-          {/* Not adı İÇERİK yazı tipinde: okunan şey içerik, arayüz
-              etiketi değil. */}
-          <h1 className="font-content text-3xl tracking-tight">{note.title}</h1>
-
-          {note.sourceUrl && (
-            // Kaynak TAM ADRESİYLE duruyor — kısaltma yalnız listede.
-            // Önünde "Kaynak:" yazıyor: çıplak bir adres satırı neye ait
-            // olduğunu söylemiyordu.
-            //
-            // rel="noopener": bu olmadan açılan sayfa window.opener
-            // üzerinden bizi başka bir adrese yönlendirebilir.
-            <p className="mt-1.5 text-xs text-muted">
-              Kaynak:{" "}
-              <a
-                className="break-all hover:text-accent hover:underline"
-                href={note.sourceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {note.sourceUrl}
-              </a>
-            </p>
-          )}
-
-          {/* İşlemler menüsü adın ve kaynağın ALTINDA, solda. Sağda
-              dururken künyeyi ikiye bölüyordu; burada künyenin kendi
-              işlem satırı oluyor. */}
-          <div className="mt-3">
+      <div className={kolon + " flex items-stretch pb-3 pt-5"}>
+        <div className="min-w-0 flex-1 pr-5">
+          {/* MENÜ ADIN SOLUNDA, AYNI SATIRDA. Altında dururken künyeye
+              üçüncü bir satır yüksekliği ekliyordu; künye gereğinden
+              yüksek duruyordu. */}
+          <div className="flex items-center gap-2.5">
             <NoteActions
               note={note}
               statuses={statuses}
@@ -227,40 +207,94 @@ export function NotePage({ noteId, flat, statuses, onChanged }) {
               onMove={() => setDialog("move")}
               onDelete={() => setDialog("delete")}
             />
+
+            {/* Not adı İÇERİK yazı tipinde: okunan şey içerik, arayüz
+                etiketi değil. */}
+            <h1 className="min-w-0 font-content text-2xl leading-snug tracking-tight">
+              {note.title}
+            </h1>
           </div>
+
+          {note.sourceUrl && (
+            // Kaynak TAM ADRESİYLE duruyor — kısaltma yalnız listede.
+            // Önünde "Kaynak:" yazıyor: çıplak bir adres satırı neye ait
+            // olduğunu söylemiyordu.
+            //
+            // rel="noopener": bu olmadan açılan sayfa window.opener
+            // üzerinden bizi başka bir adrese yönlendirebilir.
+            <p className="mt-1 text-xs text-muted">
+              Kaynak:{" "}
+              <a
+                className="hover:text-accent hover:underline"
+                href={note.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {note.sourceUrl}
+              </a>
+            </p>
+          )}
+        </div>
+
+        {/* Dikey ayırıcı KENDİ ELEMANI ve künye ORTASINDA: iki bölme de
+            `flex-1`, yani çizgi tam yarıda duruyor.
+
+            `items-stretch` sayesinde BOYDAN uzuyor. Önce araç bölmesinin
+            sol kenarlığıydı ve sabit yüksekliği vardı; kısa bir parça
+            olarak duruyordu ve başlık uzayınca künyeyle birlikte
+            büyümüyordu.
+
+            Başlık uzadığında alta taşıyor ve künye yükseliyor — çizgi de
+            onunla uzuyor. Başlık çizgiyi GEÇEMİYOR, çünkü sol bölme
+            `flex-1` ile yarıda sınırlı. */}
+        <div className="hidden w-px shrink-0 bg-line lg:block" />
+
+        {/* Biçim araçları bölmesi. Araç çubuğu editör örneğini
+            görmek zorunda, o yüzden editör `onEditor` ile onu yukarı
+            veriyor — gövde bandında, araçlar künyede. */}
+        <div
+          className="hidden min-w-0 flex-1 pl-5 lg:block"
+          data-alan="bicim-araclari"
+        >
+          <EditorToolbar editor={editor} />
         </div>
       </div>
 
       <div className="border-t border-line" />
 
-      <div className={kolon + " py-8"}>
-        <div className={olcu}>
+      {/* GÖVDE BANDI: solda gövde, sağda etiket rayı.
+
+          `olcu` YOK: gövde sol konu ağacı ile sağ etiket rayının
+          arasındaki alanın tamamını kaplıyor (design → karar 7).
+
+          Liste sayfasında `olcu` KALIYOR: liste kısa satırlardan oluşuyor
+          ve tam genişlikte germek onları okunmaz yapardı.
+
+          Bedeli bilinerek alındı: geniş monitörde satır uzunluğu artıyor
+          (1920'de ~170 karakter). Geri dönüş tek sabitle.
+
+          Etiket rayı BU BANTTA, künyede değil: künyenin sağı biçim
+          araçlarına ayrıldı ve ray oradan geçseydi ikisi üst üste
+          binerdi. */}
+      <div className="flex items-stretch">
+        <div className={kolon + " min-w-0 flex-1 py-8"}>
           {err && <p className="mb-3 text-sm leading-6 text-red-700">{err}</p>}
 
-          {/* GÖVDE: çerçevesiz, zeminsiz, sayfanın kendisi.
-              Kutu İÇERİĞE GÖRE BÜYÜYOR ve `overflow-hidden` taşıyor:
-              sabit yükseklikteyken içerik taşınca kutu kendi içinde
-              kayıyordu, sayfa durup metin kutunun içinde akıyordu. Şimdi
-              sayfa kayıyor — Word'de ya da telefon not uygulamasında
-              olduğu gibi.
+          {/* GÖVDE: çerçevesiz, zeminsiz, sayfanın kendisi. Yüksekliği
+              içeriğe göre büyüyor — kutunun kendi kaydırma çubuğu yok,
+              SAYFA kayıyor (05-not-yuzeyi design → karar 15).
 
-              `min-h` boş notta imlecin geniş bir alanda yanıp sönmesi
-              için: tıklanacak küçük bir kutu değil. */}
-          <textarea
-            ref={alanRef}
-            className={
-              "w-full resize-none overflow-hidden border-0 bg-transparent " +
-              "p-0 outline-none min-h-[60vh] placeholder:text-muted/60 " +
-              GOVDE_TIPI
-            }
-            value={draft}
-            onChange={(e) => govdeDegisti(e.target.value)}
-            onBlur={govdeBirakildi}
-            aria-label="Gövde"
-            placeholder="Makaleyi buraya yapıştır…"
-            autoFocus={!note.body}
-            spellCheck={false}
-          />
+              `textarea` DEĞİL: bir yazı kutusunun içine renk, kalınlık
+              ve liste konamıyor. Editör aynı duyguyu koruyor —
+              "düzenle" adımı yok, tıkla ve yaz. */}
+          <div className={GOVDE_TIPI} onBlur={govdeBirakildi}>
+            <BodyEditor
+              belge={draft}
+              onDegisti={govdeDegisti}
+              onEditor={setEditor}
+              yerTutucu="Makaleyi buraya yapıştır…"
+            />
+          </div>
 
           {/* Kayıt durumu: kullanıcı kaydet düğmesine basmadığı için
               yazdığının gittiğini başka bir yerden görmesi gerekiyor.
@@ -276,11 +310,13 @@ export function NotePage({ noteId, flat, statuses, onChanged }) {
             {asim && (
               <span className="text-red-700">
                 Gövde en fazla {MAX_BODY.toLocaleString("tr")} karakter olabilir
-                — şu an {draft.length.toLocaleString("tr")}. Kaydedilmiyor.
+                — şu an {govdeMetni.length.toLocaleString("tr")}. Kaydedilmiyor.
               </span>
             )}
           </p>
         </div>
+
+        <TagRail />
       </div>
 
       {dialog === "rename" && (

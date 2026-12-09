@@ -1,7 +1,5 @@
-// ROL:     DRIVING ADAPTER
-//          Ana sayfa: konu ağacı, not listesi ve not ekranı. Kimlik
-//          kısmı buradan KALKTI — o iş auth/ ve pages/ altında (ADR-0029).
-// KALIP:   -
+// Ana sayfa: konu ağacı, not listesi ve not ekranı. Kimlik kısmı
+// buradan KALKTI — o iş auth/ ve pages/ altında (ADR-0029).
 
 import { useEffect, useState } from "react";
 
@@ -14,8 +12,15 @@ import { NotePage } from "./notes/NotePage.jsx";
 import { AddNoteDialog } from "./notes/AddNoteDialog.jsx";
 import { AddTopicDialog } from "./topics/AddTopicDialog.jsx";
 import { TopicsPanel } from "./topics/TopicsPanel.jsx";
+import { RailToggle } from "./ui/RailToggle.jsx";
 import { ResizeHandle } from "./ui/ResizeHandle.jsx";
-import { readWidth, writeWidth } from "./ui/sidebarWidth.js";
+import {
+  AGAC,
+  readCollapsed,
+  readWidth,
+  writeCollapsed,
+  writeWidth,
+} from "./ui/sidebarWidth.js";
 import { btn, ghost, kolon } from "./ui.js";
 
 // ETİKET VE PAYLAŞIM BÖLÜMLERİ BURADA YOK. İlk sürümden kalan etiket
@@ -52,7 +57,17 @@ export default function Desk() {
 
   // Kenar çubuğu genişliği: kullanıcı sürükleyerek değiştiriyor ve
   // seçimi tarayıcıda saklanıyor (03-topic-tree design → karar 18).
-  const [sidebarW, setSidebarW] = useState(readWidth);
+  const [sidebarW, setSidebarW] = useState(() => readWidth(AGAC));
+
+  // Ağacın katlanmışlığı: genişlikle aynı cinsten bir tercih, aynı yerde
+  // saklanıyor.
+  const [agacKapali, setAgacKapali] = useState(() => readCollapsed(AGAC));
+
+  function agaciKatla() {
+    const yeni = !agacKapali;
+    setAgacKapali(yeni);
+    writeCollapsed(AGAC, yeni);
+  }
 
   // yenile, ağacı ve sayıları yeniden çeker.
   //
@@ -129,7 +144,7 @@ export default function Desk() {
 
   return (
     <div className="h-screen flex flex-col bg-paper">
-      <header className="flex items-center gap-2 px-3 py-2.5 border-b border-line bg-gradient-to-r from-white via-white to-card/70 backdrop-blur">
+      <header className="flex items-center gap-2 px-3 py-2.5 border-b border-line/60 bg-gradient-to-r from-white via-white to-card/70 backdrop-blur">
         <button
           className={ghost + " lg:hidden"}
           onClick={() => setDrawer("tree")}
@@ -145,25 +160,57 @@ export default function Desk() {
         </div>
       </header>
 
-      <div className="flex flex-1 min-h-0">
+      {/* YÜZEN KARTLAR. Önce her yüzey kenardan kenara bir dikdörtgendi
+          ve aralarını sert 1 piksellik çizgiler ayırıyordu — sert ve
+          durağan duruyordu.
+
+          Şimdi ağaç ve not yüzeyi `paper` üstünde duran iki yuvarlak
+          kart. Ayıran şey çizgi değil aradaki boşluk ve kartın kendi
+          gölgesi; göz çizgi saymak yerine yüzey görüyor. */}
+      <div className="flex min-h-0 flex-1 gap-2 p-2 lg:gap-2.5 lg:p-3">
         {/* Genişlik sabit değil: konu adları uzun olabiliyor ve girinti
-            her seviyede yer yiyor (03-topic-tree design → karar 18). */}
-        {/* Ray zemini `rail`: not yüzeyi BEYAZ oldu ve ağaç onunla
-            karışmasın. `card` kullanılmıyor — o not satırlarının zemini,
-            ikisi aynı olsaydı ağaçla liste aynı görünürdü. */}
+            her seviyede yer yiyor (03-topic-tree design → karar 18).
+
+            KAPALIYKEN kart ince bir şeride iniyor ve ızgara düğmesi
+            orada kalıyor. Tamamen kaybolsaydı ağacı geri açmanın yolu
+            başka bir yere taşınırdı — aynı işin iki ayrı yeri olurdu.
+
+            Kart UNMOUNT EDİLMİYOR, yalnız genişliği değişiyor: ayrı
+            elemanlar arasında geçiş yapılsaydı genişlik animasyonu
+            çalışmaz, kart birden zıplardı. İçerik yine de değişiyor,
+            yani kapalı rayda ağaç çizilmiyor. */}
         <aside
-          className="hidden lg:flex shrink-0 flex-col border-r border-line bg-rail p-3 overflow-auto"
-          style={{ width: sidebarW + "px" }}
+          className={
+            "hidden shrink-0 flex-col overflow-hidden rounded-2xl bg-rail " +
+            "transition-[width] duration-200 ease-out lg:flex " +
+            (agacKapali ? "p-1.5" : "p-3")
+          }
+          style={{ width: (agacKapali ? 52 : sidebarW) + "px" }}
         >
-          <Sidebar {...sideProps} />
+          {agacKapali ? (
+            <RailToggle
+              kapali
+              onToggle={agaciKatla}
+              label="Konu ağacını göster"
+            />
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+              <Sidebar {...sideProps} onKatla={agaciKatla} />
+            </div>
+          )}
         </aside>
-        <div className="hidden lg:flex">
-          <ResizeHandle
-            width={sidebarW}
-            onChange={setSidebarW}
-            onCommit={writeWidth}
-          />
-        </div>
+
+        {!agacKapali && (
+          <div className="hidden lg:flex">
+            <ResizeHandle
+              width={sidebarW}
+              onChange={setSidebarW}
+              ayar={AGAC}
+              label="Konu ağacı genişliği"
+              onCommit={(w) => writeWidth(AGAC, w)}
+            />
+          </div>
+        )}
 
         {/* Not yüzeyi BEYAZ. Sayfa zemini (`paper`) artık yalnız raylda
             ve kenarlarda görünüyor; okunan alan kâğıt gibi duruyor.
@@ -172,7 +219,7 @@ export default function Desk() {
             künye çizgisi boşluğun dışına taşıyor, tek bir sarmalayıcı onu
             kenarlardan kırpardı. İki sayfa `ui.js`'teki `kolon` ve `olcu`
             sabitlerini paylaşıyor (05-not-yuzeyi design → karar 7). */}
-        <main className="flex-1 min-w-0 overflow-auto bg-white">
+        <main className="min-w-0 flex-1 overflow-auto rounded-2xl bg-white shadow-sm ring-1 ring-line/50">
           {noteId ? (
             <NotePage
               noteId={noteId}
@@ -267,36 +314,50 @@ function Sidebar({
   onReload,
   onNeedTopic,
   onOpenCreate,
+  onKatla,
 }) {
   const [menu, setMenu] = useState(false);
 
   return (
     <>
-      <div className="relative mb-3">
-        <button className={btn + " w-full"} onClick={() => setMenu(!menu)}>
-          Başlık / Not ekle
-        </button>
-        {menu && (
-          <div className="absolute z-20 mt-1 w-full rounded-2xl border border-line bg-white shadow-lg py-1">
-            <button
-              className="w-full text-left px-4 py-2.5 text-sm hover:bg-mist"
-              onClick={() => {
-                setMenu(false);
-                onOpenCreate("topic");
-              }}
-            >
-              Konu Başlığı Ekle
-            </button>
-            <button
-              className="w-full text-left px-4 py-2.5 text-sm hover:bg-mist"
-              onClick={() => {
-                setMenu(false);
-                onOpenCreate("note");
-              }}
-            >
-              Not Ekle
-            </button>
-          </div>
+      {/* Izgara düğmesi ekleme düğmesinin YANINDA, kenar çubuğunun en
+          üstünde. `onKatla` verilmediğinde çizilmiyor: çekmece
+          görünümünde katlamanın anlamı yok, orası zaten kapanıyor. */}
+      <div className="mb-3 flex items-center gap-2">
+        <div className="relative min-w-0 flex-1">
+          <button className={btn + " w-full"} onClick={() => setMenu(!menu)}>
+            Başlık / Not ekle
+          </button>
+          {menu && (
+            <div className="absolute z-20 mt-1 w-full rounded-2xl border border-line bg-white shadow-lg py-1">
+              <button
+                className="w-full text-left px-4 py-2.5 text-sm hover:bg-mist"
+                onClick={() => {
+                  setMenu(false);
+                  onOpenCreate("topic");
+                }}
+              >
+                Konu Başlığı Ekle
+              </button>
+              <button
+                className="w-full text-left px-4 py-2.5 text-sm hover:bg-mist"
+                onClick={() => {
+                  setMenu(false);
+                  onOpenCreate("note");
+                }}
+              >
+                Not Ekle
+              </button>
+            </div>
+          )}
+        </div>
+
+        {onKatla && (
+          <RailToggle
+            kapali={false}
+            onToggle={onKatla}
+            label="Konu ağacını gizle"
+          />
         )}
       </div>
 

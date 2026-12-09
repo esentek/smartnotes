@@ -1,8 +1,6 @@
-// ROL:     DRIVING ADAPTER
-//          Bütün pencerelerin paylaştığı kabuk. Desk.jsx içinde
-//          tanımlıydı; konu başlığı pencereleri de aynı kabuğu kullandığı için
-//          ortak bir yere taşındı.
-// KALIP:   -
+// Bütün pencerelerin paylaştığı kabuk. Desk.jsx içinde tanımlıydı; konu
+// başlığı pencereleri de aynı kabuğu kullandığı için ortak bir yere
+// taşındı.
 
 // Sheet, ekranın üzerine açılan pencere.
 //

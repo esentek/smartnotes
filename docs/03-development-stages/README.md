@@ -30,7 +30,8 @@ docs/03-development-stages/
   02-identity/       change: 02-identity
   03-konu-agaci/     change: 03-topic-tree
   04-not/            change: 04-reading-notes
-  05-yuzey/          change: 05-not-yuzeyi   (henüz arşivlenmedi)
+  05-yuzey/          change: 05-not-yuzeyi
+  06-zengin-metin/   change: 06-zengin-metin   (henüz arşivlenmedi)
 ```
 
 ## Aşamalar
@@ -44,21 +45,56 @@ docs/03-development-stages/
 03 | [Konu ağacı](03-konu-agaci/03-konu-agaci.md) | 2026-12-08 | İç içe konu başlıkları, taşıma, alt ağaç, dört statü, Notlar düğümü, terim değişikliği |
 04 | [Not](04-not/04-not.md) | 2026-12-08 | Not kaydı, gövde, statü, taşıma, sayılar, not listesi ve not sayfası |
 05 | [Not yüzeyi](05-yuzey/05-yuzey.md) | 2026-12-09 | Serin palet ve dört yüzey, içerik/arayüz yazı tipi ayrımı, satırın üç hâli, üç nokta menüsü, doğrudan yazılabilir gövde ve oto-kayıt, kaynak linki ucu |
+06 | [Zengin metin](06-zengin-metin/06-zengin-metin.md) | 2026-12-09 | Gövde biçimli belgeye döndü, TipTap editörü, 19 araçlı çubuk, sunucuda beyaz liste, katlanabilir raylar, etiket rayı kabuğu |
 
 ## Sırada
-
-**06 — zengin metin gövde.** Yapıştırılan metnin yazı tipi, boyutu, rengi
-ve arka planı seçimle değiştirilebilsin. Gövdenin saklanan biçimi dizeden
-belgeye dönüyor; editör seçimi (Lexical / TipTap), sunucu tarafında beyaz
-liste doğrulaması ve yeni bir ADR gerekiyor.
 
 **07 — açıklama** (`inline-annotations`). Gövdedeki bir seçime bağlanan
 açıklama ipliği: akışın kalbi. Tasarımı
 `docs/01-project-design/01-kullanici-akislari` bölüm 5'te yazılı.
 
-Sıra niçin böyle: editör kütüphanelerinde işaretler metne **yapışık**
-yaşıyor, yani açıklamanın aralık tabanlı saklanması ve `Realign` planı
-düşüyor. Zengin metin kararı verilmeden açıklamanın spec'i yazılsa iki
-kere yazılmış olurdu. Ayrıntısı
-[05-yuzey](05-yuzey/05-yuzey.md#sırada-ne-var-zengin-metin-06ya-gitti)
-içinde.
+Aralık tabanlı saklama ve `Realign` planı **düştü** (ADR-0032): editörde
+işaretler metne yapışık yaşıyor ve gövde düzenlenince kendiliğinden
+kayıyor. Geriye kalan tek kırılgan nokta, metni tamamen silinen
+açıklamanın ne olacağı.
+
+## Daha sonra — kararı verilmiş, sırası gelmemiş
+
+**Görsel ve video ekleme.** Karar: **dosya deposu** kurulacak.
+
+```
+AKIS      metni yapistir  ->  ayrica resmi sag tik kopyala  ->  yapistir
+          sayfa kopyasindan resim GELMEYECEK (Word de oyle)
+SAKLAMA   sunucunun diskinde, konteynerin icinde DEGIL
+          (konteyner her derlemede silinir -> bind mount)
+DUZEN     rastgele degil, klasorlenmis
+```
+
+Reddedilen iki yol: **hotlink** (her not açılışında kaynak siteye istek
+gider, gizli defter iddiası zayıflar) ve **belgeye gömme** (oto-kayıt
+belgenin tamamını gönderiyor; içinde 5 MB resim varsa her kayıtta 5 MB
+gider).
+
+Açılırken tartışılacak: **not başlığını klasör adı yapmak tehlikeli** —
+başlık değişiyor, içinde `/` ve `..` olabiliyor, aynı ad iki kere
+konabiliyor. Kullanıcı girdisinden dosya yolu üretmek yol aşımı açığının
+klasik kapısı. Bu, ürün tanımındaki *"Video ve resim yüklenmez"* maddesini
+de değiştiriyor; yeni ADR gerekiyor.
+
+**Notun bölümleri.** Uzun bir notun içinde bölüm listesi, tıklayınca o
+bölüme gitme. Yarısı zaten var: başlık seviyeleri (H1–H3) 06'da eklendi,
+bölüm listesi onlardan **türetilir** — ayrıca veri tutmaya gerek yok.
+
+**Durum adreste yok.** Bütün uygulama tek bir yolda yaşıyor
+(`Route path="/"` → `Desk`); hangi başlığın, hangi statünün, hangi notun
+açık olduğu yalnız React durumunda duruyor. Üç belirtisi var:
+
+```
+sayfa yenilenince    ana ekrana donuyor, bastan gezinmek gerekiyor
+geri dugmesi         bir adim geri gitmiyor, UYGULAMADAN CIKIYOR
+baglanti paylasma    herkesin adresi ayni, hangi not oldugunu tasimiyor
+```
+
+Çözüm küçük ve arka uca dokunmuyor: `/t/<başlıkId>/<statü>` ve
+`/n/<notId>` yolları açılır, `Desk`'teki üç durum adresten okunur.
+`react-router-dom` zaten kurulu.

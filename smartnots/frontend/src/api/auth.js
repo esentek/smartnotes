@@ -1,6 +1,4 @@
-// ROL:     DRIVING ADAPTER
-//          Kimlik uçlarının istemci tarafı.
-// KALIP:   -
+// Kimlik uçlarının istemci tarafı.
 
 import { request } from "./client.js";
 

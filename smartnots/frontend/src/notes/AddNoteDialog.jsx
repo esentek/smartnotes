@@ -1,6 +1,4 @@
-// ROL:     DRIVING ADAPTER
-//          Not Ekle penceresi. Ad, kaynak linki ve üst başlığı soruyor.
-// KALIP:   -
+// Not Ekle penceresi. Ad, kaynak linki ve üst başlığı soruyor.
 
 import { useState } from "react";
 

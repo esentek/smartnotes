@@ -69,7 +69,7 @@ type NoteRepository interface {
 	UpdateSourceURL(ctx context.Context, userID, id, sourceURL string) error
 
 	// UpdateBody, notun gövdesini değiştirir.
-	UpdateBody(ctx context.Context, userID, id, body string) error
+	UpdateBody(ctx context.Context, userID, id string, body domain.Document) error
 
 	// UpdateStatus, notun okuma statüsünü değiştirir.
 	UpdateStatus(

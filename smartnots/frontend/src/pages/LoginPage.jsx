@@ -1,7 +1,5 @@
-// ROL:     DRIVING ADAPTER
-//          Giriş sayfası. Kayıt ayrı bir sayfada (spec → "Kayıt ve giriş
-//          ayrı sayfalardır").
-// KALIP:   -
+// Giriş sayfası. Kayıt ayrı bir sayfada (spec → "Kayıt ve giriş ayrı
+// sayfalardır").
 
 import { useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
@@ -93,7 +91,11 @@ export function LoginPage() {
           </p>
         )}
 
-        <button type="submit" className={btn + " w-full"} disabled={gonderiliyor}>
+        <button
+          type="submit"
+          className={btn + " w-full"}
+          disabled={gonderiliyor}
+        >
           {gonderiliyor ? "Giriliyor…" : "Giriş yap"}
         </button>
 

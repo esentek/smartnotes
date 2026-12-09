@@ -1,6 +1,4 @@
-// ROL:     COMPOSITION
-//          Her test dosyasından önce koşan kurulum.
-// KALIP:   -
+// Her test dosyasından önce koşan kurulum.
 
 import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";

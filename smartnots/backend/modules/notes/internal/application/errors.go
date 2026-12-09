@@ -142,6 +142,16 @@ func ErrBodyTooLong() error {
 		"Gövde en fazla 100.000 karakter olabilir. Notu bölmen gerekiyor.")
 }
 
+// ErrBodyNotADocument, gövde belge biçiminde gelmedi.
+//
+// Tanınmayan düğüm ve işaretler ATILIYOR, reddedilmiyor; bu hata yalnız
+// gelen şeyin kökünün belge olmadığı hâl için — yani bir biçim
+// sorunu değil, yanlış türde bir gövde.
+func ErrBodyNotADocument() error {
+	return apperr.Invalid("note.body_invalid",
+		"Gövde beklenen biçimde gelmedi. Sayfayı yenileyip tekrar dene.")
+}
+
 // ErrSourceURLInvalid, kaynak linki kabul edilmeyen bir şema taşıyor.
 func ErrSourceURLInvalid() error {
 	return apperr.Invalid("note.source_url_invalid",
@@ -165,6 +175,8 @@ func FromNoteDomainError(err error) error {
 		return ErrTitleInvalid("Not adı boş olamaz.")
 	case errors.Is(err, domain.ErrTitleTooLong):
 		return ErrTitleInvalid("Not adı en fazla 200 karakter olabilir.")
+	case errors.Is(err, domain.ErrBodyNotADocument):
+		return ErrBodyNotADocument()
 	case errors.Is(err, domain.ErrBodyTooLong):
 		return ErrBodyTooLong()
 	case errors.Is(err, domain.ErrSourceURLScheme):

@@ -1,7 +1,5 @@
-// ROL:     -
-//          Sunucudan gelen düz sayı listesini ağacın soracağı biçime
-//          çeviren saf fonksiyon. Ağ, React, tarayıcı — hiçbirini bilmiyor.
-// KALIP:   -
+// Sunucudan gelen düz sayı listesini ağacın soracağı biçime çeviren saf
+// fonksiyon. Ağ, React, tarayıcı — hiçbirini bilmiyor.
 
 // countIndex, sayı listesini "başlık + statü -> sayı" haritasına çevirir.
 //

@@ -1,7 +1,5 @@
-// ROL:     DRIVING ADAPTER
-//          Sunucuya giden her isteğin tek geçtiği yer. Oturum sönmesini
-//          karşılayan dal burada (ADR-0029, design → karar 12).
-// KALIP:   Proxy (GoF, yapısal)
+// Sunucuya giden her isteğin tek geçtiği yer. Oturum sönmesini
+// karşılayan dal burada (ADR-0029, design → karar 12).
 
 // Bu dosya JETONA HİÇ DOKUNMUYOR ve dokunamaz: jeton HttpOnly çerezde,
 // JavaScript onu okuyamıyor. Tek yaptığı isteğe `credentials: "include"`

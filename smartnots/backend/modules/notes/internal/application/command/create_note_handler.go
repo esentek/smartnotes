@@ -86,7 +86,7 @@ func (h *CreateNoteHandler) Handle(
 		TopicID:   req.TopicID,
 		Title:     title,
 		SourceURL: sourceURL,
-		Body:      "",
+		Body:      domain.EmptyDocument(),
 		Status:    domain.StatusToRead,
 	}
 

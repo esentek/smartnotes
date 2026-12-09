@@ -1,8 +1,6 @@
-// ROL:     COMPOSITION
-//          İstemci güvenlik kurallarını BÜTÜN kaynak ağacı üzerinde
-//          koşturan test. Arka uçtaki modules/arch_test.go'nun istemci
-//          karşılığı (ADR-0021, ADR-0027).
-// KALIP:   -
+// İstemci güvenlik kurallarını BÜTÜN kaynak ağacı üzerinde koşturan
+// test. Arka uçtaki modules/arch_test.go'nun istemci karşılığı
+// (ADR-0021, ADR-0027).
 
 // Bu test kuralları metin üzerinde arıyor. Kaba bir yöntem ama etkili:
 // ilk sürümdeki iki gerçek açığın ikisi de "kimse yazmaz" varsayımıyla
@@ -91,13 +89,25 @@ describe("kaynak ağacı taraması", () => {
 
     const metin = oku(dosya);
 
-    expect(/token|jeton|session|oturum|password|şifre|email|auth/i.test(metin)).toBe(
-      false,
-    );
+    expect(
+      /token|jeton|session|oturum|password|şifre|email|auth/i.test(metin),
+    ).toBe(false);
 
-    // Tek bir anahtar kullanıyor.
+    // Kullandığı anahtarlar TEK TEK sayılı. Desen değil liste: üçüncü
+    // bir anahtar eklenirse bu test kırmızıya düşsün ve biri bakmak
+    // zorunda kalsın.
+    //
+    // İkincisi 06-zengin-metin'de girdi (sağ etiket rayının genişliği).
+    // Deseni `[a-zA-Z.]+` ile serbest bırakmak da bir seçenekti —
+    // reddedildi: o zaman "smartnots." ile başlayan her şey sessizce
+    // geçerdi ve bu testin tek işi tam olarak sessiz geçişi engellemek.
     const anahtarlar = metin.match(/"smartnots\.[a-zA-Z.]+"/g) || [];
-    expect([...new Set(anahtarlar)]).toEqual(['"smartnots.sidebarWidth"']);
+    expect([...new Set(anahtarlar)].sort()).toEqual([
+      '"smartnots.sidebarCollapsed"',
+      '"smartnots.sidebarWidth"',
+      '"smartnots.tagsCollapsed"',
+      '"smartnots.tagsWidth"',
+    ]);
   });
 
   it("eski getToken / setToken fonksiyonları kaldırılmıştır", () => {
@@ -111,7 +121,9 @@ describe("kaynak ağacı taraması", () => {
   it("Authorization başlığı istemciden elle eklenmez", () => {
     // Tarayıcı çerezi kendisi ekliyor. Başlık yolu tarayıcı DIŞI
     // istemciler için duruyor; web istemcisi onu kullanmıyor.
-    const ihlaller = dosyalar.filter((d) => /Authorization|Bearer /.test(oku(d)));
+    const ihlaller = dosyalar.filter((d) =>
+      /Authorization|Bearer /.test(oku(d)),
+    );
 
     expect(ihlaller.map(kisaYol)).toEqual([]);
   });
@@ -123,8 +135,7 @@ describe("kaynak ağacı taraması", () => {
     // yerde karşılar").
     const izinli = "src/api/client.js";
     const ihlaller = dosyalar.filter(
-      (d) =>
-        oku(d).includes("fetch(") && !kisaYol(d).endsWith(izinli)
+      (d) => oku(d).includes("fetch(") && !kisaYol(d).endsWith(izinli),
     );
 
     expect(ihlaller.map(kisaYol)).toEqual([]);

@@ -72,22 +72,38 @@ Bu kesişmeler kod yazarken sorun çıkaran yerler; baştan yazılı olsun.
 
 ### Gövde düzenleme × açıklama konumu
 
-Açıklama, gövdedeki bir **karakter aralığına** bağlıdır (başlangıç + uzunluk).
-Gövde düzenlenince bu aralıklar kayar.
+**Bu kesişme ADR-0032 ile ortadan kalktı.**
+
+Önceki plan şuydu: açıklama gövdedeki bir **karakter aralığına** bağlanır
+(başlangıç + uzunluk), gövde düzenlenince aralıklar kayar ve her
+değişiklikte yeniden hizalanır. Hizalanamayan açıklama için onay istenir.
 
 ```
-  ÖNCE:  "Aggregate bir tutarlılık sınırıdır"
-                     start=10, length=11  -> "tutarlılık"
-
-  Başa kelime eklendi:
-  SONRA: "Bir Aggregate bir tutarlılık sınırıdır"
-                         start=14 olmalı  -> kaydırma gerekir
+  ESKI PLAN
+  ONCE:  "Aggregate bir tutarlilik siniridir"
+                     start=10, length=11  -> "tutarlilik"
+  Basa kelime eklendi:
+  SONRA: "Bir Aggregate bir tutarlilik siniridir"
+                         start=14 olmali  -> kaydirma gerekiyordu
 ```
 
-Çözüm: gövde her değiştiğinde açıklama aralıkları yeniden hizalanır. Hizalanamayan
-(metni tamamen silinmiş) açıklama için onay istenir.
+Gövde artık biçimli bir belge ve editörün (TipTap/ProseMirror) **işaret**
+sistemi var. İşaretler metne **yapışık** yaşıyor: başa kelime eklendiğinde
+işaret metinle birlikte kendiliğinden kayıyor.
 
-Bu, `reading-notes` ile `inline-annotations` arasındaki en kırılgan bağ.
+```
+  SIMDI
+  aciklama = metne yapisik bir isaret
+  govde duzenlenince isaret KENDILIGINDEN kayiyor
+  -> yeniden hizalama kodu YOK
+```
+
+İki şey bundan düştü: aralık tabanlı saklama ve `Realign`. Eski arka uçtan
+taşınacaklar listesinde duran `Realign` artık taşınmayacak.
+
+Geriye kalan tek kırılgan nokta: **metni tamamen silinen açıklama.**
+İşaret metinle birlikte gittiğinde açıklamanın bağı kopuyor; o hâlde ne
+yapılacağı `inline-annotations` fazında karara bağlanacak.
 
 ### Konu başlığı taşıma × etiket kapsamı
 

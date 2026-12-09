@@ -87,8 +87,12 @@ type NoteResponse struct {
 	TopicID   string `json:"topicId"`
 	Title     string `json:"title"`
 	SourceURL string `json:"sourceUrl"`
-	Body      string `json:"body"`
-	Status    string `json:"status"`
+
+	// Body, BİÇİMLİ BELGE — düz dize değil. 06-zengin-metin ile gövde
+	// kalın, renk, liste gibi biçimleri taşıyor ve bunlar metnin içine
+	// gömülü işaretler olarak değil yapının kendisinde duruyor.
+	Body   domain.Document `json:"body"`
+	Status string          `json:"status"`
 }
 
 // NoteListResponse, not listesi.

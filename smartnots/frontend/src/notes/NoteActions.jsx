@@ -1,7 +1,4 @@
-// ROL:     DRIVING ADAPTER
-//          Not sayfasındaki işlemler menüsü: üç noktaya tıklanınca açılan
-//          liste.
-// KALIP:   -
+// Not sayfasındaki işlemler menüsü: üç noktaya tıklanınca açılan liste.
 
 import { useEffect, useRef, useState } from "react";
 

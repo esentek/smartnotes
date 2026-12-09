@@ -1,7 +1,5 @@
-// ROL:     DRIVING ADAPTER
-//          Konu başlığı Ekle penceresi. Adı her zaman sorar; üst başlığı yalnız
-//          bağlam yoksa sorar.
-// KALIP:   -
+// Konu başlığı Ekle penceresi. Adı her zaman sorar; üst başlığı yalnız
+// bağlam yoksa sorar.
 
 import { useState } from "react";
 
@@ -66,7 +64,9 @@ export function AddTopicDialog({ flat, fixedParentId, onClose, onDone }) {
       <form onSubmit={submit} className="space-y-3">
         {bagliMi && (
           <p className="text-sm text-stone-600">
-            <span className="font-medium">{topicPath(flat, fixedParentId)}</span>{" "}
+            <span className="font-medium">
+              {topicPath(flat, fixedParentId)}
+            </span>{" "}
             altına eklenecek
           </p>
         )}

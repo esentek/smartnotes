@@ -87,7 +87,15 @@ modules/<module>/
 
 ## Dosya başlığı kuralı
 
-Her kod dosyasının başında, `package` satırından önce:
+**Yalnızca Go tarafında.** Hexagonal eşlemesi arka ucun mimarisi; istemci
+dosyalarında `ROL` / `KALIP` başlığı yazılmaz. ADR-0023 zaten Go'dan
+bahsediyor (`package` satırı, Go yolları) — istemciye alışkanlıkla
+taşınmıştı, 2026-12-09'da geri alındı.
+
+İstemci dosyalarının başında yalnız **ne işe yaradığını** söyleyen düz bir
+yorum durur, rol etiketi değil.
+
+Go tarafında her kod dosyasının başında, `package` satırından önce:
 
 ```go
 // ROL:     DRIVEN ADAPTER

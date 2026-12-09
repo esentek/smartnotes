@@ -12,16 +12,20 @@ import (
 )
 
 // UpdateBodyRequest, gövde güncelleme isteği.
+//
+// Body BİÇİMLİ BELGE, düz dize değil (06-zengin-metin).
 type UpdateBodyRequest struct {
-	ID   string `uri:"id"`
-	Body string `json:"body"`
+	ID   string          `uri:"id"`
+	Body domain.Document `json:"body"`
 }
 
 // UpdateBodyHandler, notun gövdesini değiştirir.
 //
-// Gövde DÜZ METİN olarak saklanıyor; biçimlendirme işaretlemesi
-// yorumlanmıyor (03-sozluk). İstemci yapıştırılan HTML'i düz metne
-// indirgiyor ve çizerken de işaretleme yorumlamıyor (ADR-0021).
+// Gövde BİÇİMLİ BELGE olarak saklanıyor (06-zengin-metin). Belge
+// sunucuda beyaz listeye göre temizleniyor: tanınmayan düğüm ve işaret
+// tipleri atılıyor, geri kalanı saklanıyor. İstemcinin gönderdiğine
+// GÜVENİLMİYOR — belge ileride paylaşım yoluyla başka bir hesabın
+// tarayıcısında çizilecek (ADR-0021).
 type UpdateBodyHandler struct {
 	notes application.NoteRepository
 }
@@ -39,7 +43,7 @@ func (h *UpdateBodyHandler) Handle(
 		return nil, err
 	}
 
-	body, err := domain.ValidateBody(req.Body)
+	body, err := domain.ValidateDocument(req.Body)
 	if err != nil {
 		return nil, application.FromNoteDomainError(err)
 	}

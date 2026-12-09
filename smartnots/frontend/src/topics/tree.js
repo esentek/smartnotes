@@ -1,7 +1,5 @@
-// ROL:     -
-//          Sunucudan gelen düz konu başlığı listesini ağaca çeviren saf
-//          fonksiyon. Ağ çağrısı, React, tarayıcı — hiçbirini bilmiyor.
-// KALIP:   -
+// Sunucudan gelen düz konu başlığı listesini ağaca çeviren saf
+// fonksiyon. Ağ çağrısı, React, tarayıcı — hiçbirini bilmiyor.
 
 // buildTree, düz listeyi iç içe ağaca çevirir.
 //

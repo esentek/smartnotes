@@ -70,7 +70,7 @@ type Note struct {
 	TopicID   string
 	Title     string
 	SourceURL string
-	Body      string
+	Body      Document
 	Status    ReadingStatus
 }
 
@@ -96,7 +96,11 @@ func ValidateTitle(title string) (string, error) {
 	return normalized, nil
 }
 
-// ValidateBody, gövdeyi doğrular.
+// ValidateBody, DÜZ METİN gövdeyi doğrular.
+//
+// 06-zengin-metin ile gövde belgeye döndü; bu fonksiyon YALNIZ eski
+// kayıtların okunduğu yolda kullanılıyor (design → karar 5). Yeni yazma
+// yolu `ValidateDocument` çağırıyor.
 //
 // Boş gövde geçerli: not boş gövdeyle açılıyor, kullanıcı makaleyi sonra
 // yapıştırıyor.

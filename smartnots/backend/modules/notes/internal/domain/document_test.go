@@ -1,0 +1,413 @@
+// ROL:     DOMAIN
+//          document.go testleri: beyaz liste, nitelik denetimi, metin
+//          sayımı ve eski düz metnin dönüşümü.
+// KALIP:   -
+
+package domain_test
+
+import (
+	"strings"
+	"testing"
+
+	"smartnots/modules/notes/internal/domain"
+)
+
+// metin, tek paragraflı bir belge kurar.
+func metin(s string, marks ...domain.Mark) domain.Document {
+	return domain.Document{
+		Type: "doc",
+		Content: []domain.Node{{
+			Type:    "paragraph",
+			Content: []domain.Node{{Type: "text", Text: s, Marks: marks}},
+		}},
+	}
+}
+
+// ilkIsaretler, ilk metin düğümünün işaretlerini döndürür.
+func ilkIsaretler(t *testing.T, d domain.Document) []domain.Mark {
+	t.Helper()
+	if len(d.Content) == 0 || len(d.Content[0].Content) == 0 {
+		return nil
+	}
+	return d.Content[0].Content[0].Marks
+}
+
+func TestRootMustBeADocument(t *testing.T) {
+	_, err := domain.SanitizeDocument(domain.Document{Type: "paragraph"})
+	if err == nil {
+		t.Fatal("kökü doc olmayan belge kabul edildi")
+	}
+}
+
+func TestKnownNodesSurvive(t *testing.T) {
+	for _, tip := range []string{"paragraph", "bulletList", "orderedList", "listItem"} {
+		d := domain.Document{Type: "doc", Content: []domain.Node{{Type: tip}}}
+		got, err := domain.SanitizeDocument(d)
+		if err != nil {
+			t.Fatalf("%s: beklenmeyen hata: %v", tip, err)
+		}
+		if len(got.Content) != 1 || got.Content[0].Type != tip {
+			t.Errorf("%s düğümü atıldı", tip)
+		}
+	}
+}
+
+func TestUnknownNodeIsDroppedButItsTextSurvives(t *testing.T) {
+	// Tanınmayan bir sarmalayıcı yüzünden içindeki metnin de gitmesi,
+	// kullanıcının yazdığını kaybetmek olurdu.
+	d := domain.Document{Type: "doc", Content: []domain.Node{{
+		Type: "table",
+		Content: []domain.Node{{
+			Type:    "paragraph",
+			Content: []domain.Node{{Type: "text", Text: "kurtarilmali"}},
+		}},
+	}}}
+
+	got, err := domain.SanitizeDocument(d)
+	if err != nil {
+		t.Fatalf("beklenmeyen hata: %v", err)
+	}
+	if strings.Contains(metinciktisi(got), "table") {
+		t.Error("tanınmayan düğüm kaldı")
+	}
+	if !strings.Contains(domain.PlainText(got), "kurtarilmali") {
+		t.Error("tanınmayan düğümün içindeki metin kayboldu")
+	}
+}
+
+func metinciktisi(d domain.Document) string {
+	var tipler []string
+	var gez func([]domain.Node)
+	gez = func(ns []domain.Node) {
+		for _, n := range ns {
+			tipler = append(tipler, n.Type)
+			gez(n.Content)
+		}
+	}
+	gez(d.Content)
+	return strings.Join(tipler, ",")
+}
+
+func TestKnownMarksSurvive(t *testing.T) {
+	for _, tip := range []string{"bold", "italic", "underline", "strike"} {
+		got, err := domain.SanitizeDocument(metin("a", domain.Mark{Type: tip}))
+		if err != nil {
+			t.Fatalf("%s: %v", tip, err)
+		}
+		if len(ilkIsaretler(t, got)) != 1 {
+			t.Errorf("%s işareti atıldı", tip)
+		}
+	}
+}
+
+func TestUnknownMarkIsDropped(t *testing.T) {
+	got, err := domain.SanitizeDocument(metin("a", domain.Mark{Type: "superscript"}))
+	if err != nil {
+		t.Fatalf("beklenmeyen hata: %v", err)
+	}
+	if len(ilkIsaretler(t, got)) != 0 {
+		t.Error("tanınmayan işaret kaldı")
+	}
+	if domain.PlainText(got) != "a\n" {
+		t.Errorf("metin bozuldu: %q", domain.PlainText(got))
+	}
+}
+
+func TestOnlyHexColoursAreAccepted(t *testing.T) {
+	// Serbest CSS rengi kabul edilseydi url(), expression() ve var()
+	// aynı kapıdan girerdi.
+	kotu := []string{
+		"url(javascript:alert(1))",
+		"expression(alert(1))",
+		"var(--x)",
+		"red",
+		"#fff",
+		"#1234567",
+		"#zzzzzz",
+		"",
+	}
+	for _, renk := range kotu {
+		d := metin("a", domain.Mark{
+			Type:  "textStyle",
+			Attrs: domain.MarkAttrs{Color: renk},
+		})
+		got, _ := domain.SanitizeDocument(d)
+		if len(ilkIsaretler(t, got)) != 0 {
+			t.Errorf("%q rengi kabul edildi", renk)
+		}
+	}
+
+	iyi, _ := domain.SanitizeDocument(metin("a", domain.Mark{
+		Type:  "textStyle",
+		Attrs: domain.MarkAttrs{Color: "#0e7490"},
+	}))
+	if len(ilkIsaretler(t, iyi)) != 1 {
+		t.Error("geçerli altılık renk atıldı")
+	}
+}
+
+func TestFontFamilyAndSizeAreWhitelisted(t *testing.T) {
+	d := metin("a", domain.Mark{
+		Type: "textStyle",
+		Attrs: domain.MarkAttrs{
+			FontFamily: "Comic Sans MS",
+			FontSize:   "calc(100px)",
+		},
+	})
+	got, _ := domain.SanitizeDocument(d)
+	if len(ilkIsaretler(t, got)) != 0 {
+		t.Error("listede olmayan yazı tipi/boyutu kabul edildi")
+	}
+
+	iyi, _ := domain.SanitizeDocument(metin("a", domain.Mark{
+		Type:  "textStyle",
+		Attrs: domain.MarkAttrs{FontFamily: "Georgia, serif", FontSize: "18px"},
+	}))
+	if len(ilkIsaretler(t, iyi)) != 1 {
+		t.Error("izinli yazı tipi atıldı")
+	}
+}
+
+func TestDangerousLinkSchemesAreDropped(t *testing.T) {
+	for _, href := range []string{
+		"javascript:alert(1)",
+		"data:text/html,<script>",
+		"file:///etc/passwd",
+		"ftp://example.com/a",
+		"",
+	} {
+		d := metin("a", domain.Mark{
+			Type:  "link",
+			Attrs: domain.MarkAttrs{Href: href},
+		})
+		got, _ := domain.SanitizeDocument(d)
+		if len(ilkIsaretler(t, got)) != 0 {
+			t.Errorf("%q bağlantısı kabul edildi", href)
+		}
+	}
+
+	iyi, _ := domain.SanitizeDocument(metin("a", domain.Mark{
+		Type:  "link",
+		Attrs: domain.MarkAttrs{Href: "https://example.com/a"},
+	}))
+	if len(ilkIsaretler(t, iyi)) != 1 {
+		t.Error("https bağlantısı atıldı")
+	}
+}
+
+func TestPlainTextIgnoresFormatting(t *testing.T) {
+	d := metin("Aggregate", domain.Mark{Type: "bold"}, domain.Mark{
+		Type:  "textStyle",
+		Attrs: domain.MarkAttrs{Color: "#0e7490", FontSize: "24px"},
+	})
+
+	if got := strings.TrimSpace(domain.PlainText(d)); got != "Aggregate" {
+		t.Errorf("metin %q", got)
+	}
+}
+
+func TestLimitCountsTextNotFormatting(t *testing.T) {
+	// Biçim yoğun ama metni kısa bir belge kabul edilmeli: kullanıcı
+	// yazdığını sayabiliyor, belgenin ağırlığını sayamıyor.
+	govde := make([]domain.Node, 0, 500)
+	for i := 0; i < 500; i++ {
+		govde = append(govde, domain.Node{
+			Type: "paragraph",
+			Content: []domain.Node{{
+				Type: "text",
+				Text: "x",
+				Marks: []domain.Mark{
+					{Type: "bold"},
+					{Type: "italic"},
+					{Type: "underline"},
+					{Type: "textStyle", Attrs: domain.MarkAttrs{Color: "#0e7490"}},
+				},
+			}},
+		})
+	}
+
+	if _, err := domain.ValidateDocument(domain.Document{Type: "doc", Content: govde}); err != nil {
+		t.Fatalf("biçim yoğun ama kısa belge reddedildi: %v", err)
+	}
+}
+
+func TestOversizedTextIsRejected(t *testing.T) {
+	d := metin(strings.Repeat("a", domain.MaxBodyRunes+1))
+
+	if _, err := domain.ValidateDocument(d); err == nil {
+		t.Fatal("sınırı aşan gövde kabul edildi")
+	}
+}
+
+func TestEmptyDocumentIsAccepted(t *testing.T) {
+	if _, err := domain.ValidateDocument(domain.EmptyDocument()); err != nil {
+		t.Fatalf("boş gövde reddedildi: %v", err)
+	}
+}
+
+func TestPlainTextRoundTripsThroughDocument(t *testing.T) {
+	// 06 öncesinde gövdeler dize olarak saklanıyordu; okuma yolu
+	// ikisini de kabul ediyor.
+	d := domain.DocumentFromText("ilk satır\n\nüçüncü satır")
+
+	got := domain.PlainText(d)
+	for _, bekle := range []string{"ilk satır", "üçüncü satır"} {
+		if !strings.Contains(got, bekle) {
+			t.Errorf("%q kayboldu: %q", bekle, got)
+		}
+	}
+}
+
+func TestEmptyTextBecomesEmptyDocument(t *testing.T) {
+	d := domain.DocumentFromText("")
+
+	if d.Type != "doc" || len(d.Content) != 0 {
+		t.Errorf("boş metin boş belgeye dönüşmedi: %+v", d)
+	}
+}
+
+func TestFontSizeIsARangeNotAList(t *testing.T) {
+	// Boyut sabit listeden aralığa döndü: liste her genişlediğinde
+	// sunucu ve istemci birlikte değişmek zorundaydı.
+	for _, iyi := range []string{"8px", "13px", "17px", "48px", "96px"} {
+		got, _ := domain.SanitizeDocument(metin("a", domain.Mark{
+			Type:  "textStyle",
+			Attrs: domain.MarkAttrs{FontSize: iyi},
+		}))
+		if len(ilkIsaretler(t, got)) != 1 {
+			t.Errorf("%s reddedildi", iyi)
+		}
+	}
+}
+
+func TestFontSizeOutOfRangeOrWrongUnitIsDropped(t *testing.T) {
+	kotu := []string{
+		"7px",            // alt sınırın altı
+		"97px",           // üst sınırın üstü
+		"2em",            // göreli birim: metni devasa yapmaya açık
+		"150%",           // aynı
+		"calc(10px * 9)", // serbest CSS kapısı
+		"var(--x)",
+		"16",   // birimsiz
+		"-5px", // eksi
+		"px",
+		"",
+	}
+	for _, s := range kotu {
+		got, _ := domain.SanitizeDocument(metin("a", domain.Mark{
+			Type:  "textStyle",
+			Attrs: domain.MarkAttrs{FontSize: s},
+		}))
+		if len(ilkIsaretler(t, got)) != 0 {
+			t.Errorf("%q boyutu kabul edildi", s)
+		}
+	}
+}
+
+func TestHeadingLevelIsBounded(t *testing.T) {
+	// Seviyesi geçersiz başlık DÜŞMÜYOR, birinciye iniyor: başlık
+	// olduğu bilgisi seviyesinden daha değerli.
+	for _, gelen := range []int{0, -3, 4, 99} {
+		d := domain.Document{Type: "doc", Content: []domain.Node{{
+			Type:  "heading",
+			Attrs: &domain.NodeAttrs{Level: gelen},
+		}}}
+		got, _ := domain.SanitizeDocument(d)
+		if len(got.Content) != 1 || got.Content[0].Type != "heading" {
+			t.Fatalf("%d: başlık düştü", gelen)
+		}
+		if nitelik(got.Content[0]).Level != 1 {
+			t.Errorf("%d: seviye %d", gelen, nitelik(got.Content[0]).Level)
+		}
+	}
+
+	for _, iyi := range []int{1, 2, 3} {
+		d := domain.Document{Type: "doc", Content: []domain.Node{{
+			Type:  "heading",
+			Attrs: &domain.NodeAttrs{Level: iyi},
+		}}}
+		got, _ := domain.SanitizeDocument(d)
+		if nitelik(got.Content[0]).Level != iyi {
+			t.Errorf("%d seviyesi bozuldu: %d", iyi, nitelik(got.Content[0]).Level)
+		}
+	}
+}
+
+func TestCodeAndQuoteSurvive(t *testing.T) {
+	// Teknik makale yapıştırılıyor: kod bloğu ve alıntı paragrafa
+	// düşerse yapının kendisi kayboluyor.
+	for _, tip := range []string{"codeBlock", "blockquote", "taskList", "taskItem"} {
+		d := domain.Document{Type: "doc", Content: []domain.Node{{Type: tip}}}
+		got, _ := domain.SanitizeDocument(d)
+		if len(got.Content) != 1 || got.Content[0].Type != tip {
+			t.Errorf("%s atıldı", tip)
+		}
+	}
+}
+
+func TestInlineCodeMarkSurvives(t *testing.T) {
+	got, _ := domain.SanitizeDocument(metin("x", domain.Mark{Type: "code"}))
+	if len(ilkIsaretler(t, got)) != 1 {
+		t.Error("satır içi kod işareti atıldı")
+	}
+}
+
+func TestInvalidAlignmentIsDroppedButNodeStays(t *testing.T) {
+	d := domain.Document{Type: "doc", Content: []domain.Node{{
+		Type:    "paragraph",
+		Attrs:   &domain.NodeAttrs{TextAlign: "url(javascript:1)"},
+		Content: []domain.Node{{Type: "text", Text: "metin"}},
+	}}}
+
+	got, _ := domain.SanitizeDocument(d)
+	if nitelik(got.Content[0]).TextAlign != "" {
+		t.Errorf("geçersiz hizalama kabul edildi: %q", nitelik(got.Content[0]).TextAlign)
+	}
+	if domain.PlainText(got) != "metin\n" {
+		t.Errorf("metin kayboldu: %q", domain.PlainText(got))
+	}
+}
+
+func TestTaskItemKeepsItsCheckedState(t *testing.T) {
+	dogru := true
+	d := domain.Document{Type: "doc", Content: []domain.Node{{
+		Type:  "taskItem",
+		Attrs: &domain.NodeAttrs{Checked: &dogru},
+	}}}
+
+	got, _ := domain.SanitizeDocument(d)
+	c := nitelik(got.Content[0]).Checked
+	if c == nil || !*c {
+		t.Errorf("işaretli madde işaretsize döndü: %+v", c)
+	}
+}
+
+// nitelik, düğümün niteliklerini nil'e dayanıklı biçimde döndürür.
+//
+// `Attrs` İŞARETÇİ: niteliği olmayan düğüm `nil` taşıyor, yoksa her
+// düğüm boş bir `attrs` nesnesi gezdirirdi.
+func nitelik(n domain.Node) domain.NodeAttrs {
+	if n.Attrs == nil {
+		return domain.NodeAttrs{}
+	}
+	return *n.Attrs
+}
+
+func TestNodesWithoutAttrsCarryNothing(t *testing.T) {
+	// `attrs` İŞARETÇİ olmasaydı niteliksiz her düğüm `"attrs":{}`
+	// taşırdı. Beş bin metin düğümlü bir notta bu, her kayıtta ve her
+	// okumada onlarca kilobaytlık saf gürültü — oto-kayıt belgenin
+	// tamamını gönderdiği için bedeli sürekli ödenirdi.
+	got, err := domain.SanitizeDocument(metin("sade metin"))
+	if err != nil {
+		t.Fatalf("beklenmeyen hata: %v", err)
+	}
+
+	p := got.Content[0]
+	if p.Attrs != nil {
+		t.Errorf("paragraf boş nitelik taşıyor: %+v", *p.Attrs)
+	}
+	if p.Content[0].Attrs != nil {
+		t.Errorf("metin düğümü boş nitelik taşıyor: %+v", *p.Content[0].Attrs)
+	}
+}

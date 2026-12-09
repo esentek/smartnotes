@@ -1,7 +1,5 @@
-// ROL:     DRIVING ADAPTER
-//          Konu ağacı ve üzerindeki işlemleri bir arada tutan kapsayıcı.
-//          Desk.jsx bu bileşeni tek parça olarak kullanıyor.
-// KALIP:   -
+// Konu ağacı ve üzerindeki işlemleri bir arada tutan kapsayıcı.
+// Desk.jsx bu bileşeni tek parça olarak kullanıyor.
 
 import { useState } from "react";
 
