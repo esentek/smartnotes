@@ -118,15 +118,19 @@ func (f *fakeNoteStore) UpdateTitle(context.Context, string, string, string) err
 }
 
 func (f *fakeNoteStore) UpdateBody(
-	context.Context, string, string, domain.Document,
+	context.Context, string, string, domain.Document, []string,
 ) error {
 	return errYazma
 }
 
-func (f *fakeNoteStore) UpdateSourceURL(
-	context.Context, string, string, string,
-) error {
-	return errYazma
+func (f *fakeNoteStore) AddSource(
+	_ context.Context, _, _ string, s domain.Source,
+) (domain.Source, error) {
+	return s, nil
+}
+
+func (f *fakeNoteStore) RemoveSource(_ context.Context, _, _, _ string) error {
+	return nil
 }
 
 func (f *fakeNoteStore) UpdateStatus(
@@ -407,4 +411,39 @@ func TestNoteQueriesRequireASession(t *testing.T) {
 
 	_, err = e.count.Handle(bos, &query.CountNotesRequest{})
 	wantCode(t, err, "auth.no_session")
+}
+
+// Açıklama yazma metotları: bu paket YALNIZ OKUYOR, hepsi hata dönüyor.
+// Bir sorgu handler'ı yazma metodunu çağırırsa test kırmızıya düşsün.
+
+func (f *fakeNoteStore) AddAnnotation(
+	context.Context, string, string, string,
+) (string, error) {
+	return "", errYazma
+}
+
+func (f *fakeNoteStore) AddTurn(
+	context.Context, string, string, string, domain.Document,
+) (string, error) {
+	return "", errYazma
+}
+
+func (f *fakeNoteStore) UpdateTurn(
+	context.Context, string, string, string, string, domain.Document,
+) error {
+	return errYazma
+}
+
+func (f *fakeNoteStore) DeleteTurn(
+	context.Context, string, string, string, string,
+) error {
+	return errYazma
+}
+
+func (f *fakeNoteStore) AddTag(_ context.Context, _, _, _, _ string) error {
+	return nil
+}
+
+func (f *fakeNoteStore) RemoveTag(_ context.Context, _, _, _, _ string) error {
+	return nil
 }

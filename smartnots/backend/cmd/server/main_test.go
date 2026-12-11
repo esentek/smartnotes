@@ -328,3 +328,48 @@ func expiredToken(t *testing.T) string {
 	}
 	return signed
 }
+
+func TestSearchEndpointIsBehindTheGuard(t *testing.T) {
+	// Arama ucu 09'da açıldı ve defterin BÜTÜN metnini okuyor: korumasız
+	// kalması, bir hesabın notlarının jetonsuz aranabilmesi demek olurdu.
+	//
+	// Koruma listesi yok, önek kuralı var: /api/v1 altındaki her şey
+	// /auth dışında jeton istiyor. Bu test o kuralın arama ucunu da
+	// kapsadığının nöbetçisi.
+	//
+	// Ayırt edici işaret auth.session_expired: bu kodu YALNIZCA
+	// middleware üretebiliyor. Handler jetona hiç bakmıyor, dolayısıyla
+	// kod geliyorsa koruma gerçekten koşmuş demektir.
+	_, app := newTestModule(t, defaultOptions())
+
+	r := httptest.NewRequest(http.MethodGet,
+		"/api/v1/notes/search?q=aggregate&mode=body", nil)
+	r.AddCookie(&http.Cookie{Name: "snt_access", Value: expiredToken(t)})
+
+	res, err := app.Test(r)
+	if err != nil {
+		t.Fatalf("istek başarısız: %v", err)
+	}
+
+	govde := make([]byte, 512)
+	n, _ := res.Body.Read(govde)
+	_ = res.Body.Close()
+	cevap := string(govde[:n])
+
+	if !strings.Contains(cevap, "auth.session_expired") {
+		t.Errorf("arama ucu korumanın dışında — yanıt: %s", cevap)
+	}
+}
+
+func TestSearchWithoutASessionIsRefused(t *testing.T) {
+	_, app := newTestModule(t, defaultOptions())
+
+	res, err := app.Test(httptest.NewRequest(http.MethodGet,
+		"/api/v1/notes/search?q=aggregate&mode=body", nil))
+	if err != nil {
+		t.Fatalf("istek başarısız: %v", err)
+	}
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("arama oturumsuz %d döndü, beklenen 401", res.StatusCode)
+	}
+}

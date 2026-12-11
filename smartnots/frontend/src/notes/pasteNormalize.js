@@ -3,7 +3,11 @@
 
 import { Fragment, Slice } from "@tiptap/pm/model";
 
-import { boyutNormalle, renkNormalle } from "./editorSchema.js";
+import {
+  ACIKLAMA_ISARETI,
+  boyutNormalle,
+  renkNormalle,
+} from "./editorSchema.js";
 
 // YAPISTIRMA YUZUNDEN VAR.
 //
@@ -45,6 +49,24 @@ function dugum(n) {
 
 function isaret(m) {
   if (!m || typeof m !== "object") return m;
+
+  // AÇIKLAMA İŞARETİ DÜŞÜYOR, metin geliyor (07 design → karar 9).
+  //
+  // İşaret bir açıklama KAYDINA bağlı ve o kayıt yapıştırılan metinle
+  // birlikte gelmiyor. İki ayrı şekilde bozardı:
+  //
+  //   başka nota yapıştırma    o notta o kimlikli açıklama yok;
+  //                            sunucu işareti gövde kaydında siliyor
+  //                            (gövde kazanır) — yani çizgi bir
+  //                            kaydedişe kadar duruyor, sonra gidiyor
+  //
+  //   aynı nota yapıştırma     aynı kimlik İKİ ayrı aralıkta görünüyor;
+  //                            sunucu bunu bölünmüş açıklama sayıp
+  //                            kaydı reddediyor (ErrAnnotationSplit)
+  //
+  // İkisi de kullanıcıya "yazdığım kayboldu" ya da "kaydedilemiyor"
+  // olarak görünürdü. Burada düşürmek ikisini de kaynakta kesiyor.
+  if (m.type === ACIKLAMA_ISARETI) return null;
 
   if (m.type === "textStyle") {
     const attrs = {

@@ -1,0 +1,488 @@
+// Etiket arayüzünün testleri.
+//
+// Sınanan şey DAVRANIŞ: hangi uç çağrılıyor, ikon ne gösteriyor, adres
+// ne taşıyor. Konum ve çizim jsdom'da ölçülemiyor (bak test/setup.js);
+// o kontroller insanda.
+
+import { Editor } from "@tiptap/core";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { installFetch, ok } from "../test/fetchMock.js";
+import { isaretTuru } from "./annotations.js";
+import { ACIKLAMA_ISARETI, eklentiler } from "./editorSchema.js";
+import { AnnotationBubble } from "./AnnotationBubble.jsx";
+import { TagBox } from "./TagBox.jsx";
+import { TagResult } from "./TagResult.jsx";
+import { ThreadView } from "./ThreadView.jsx";
+
+const A1 = "6512a1b2c3d4e5f6a7b8c9d0";
+
+let editor = null;
+let kutu = null;
+
+afterEach(() => {
+  if (editor) editor.destroy();
+  editor = null;
+  if (kutu) kutu.remove();
+  kutu = null;
+});
+
+function kur(content) {
+  kutu = document.createElement("div");
+  document.body.appendChild(kutu);
+  editor = new Editor({ element: kutu, extensions: eklentiler(), content });
+  return editor;
+}
+
+const KAYIT = (ek = {}) => ({
+  id: A1,
+  selectedText: "Aggregate bir sınırdır",
+  turns: [],
+  tags: [],
+  ...ek,
+});
+
+describe("seçim balonu", () => {
+  it("İKİ düğme var: açıklama ve etiket", async () => {
+    const e = kur("<p>bir iki uc</p>");
+    render(<AnnotationBubble editor={e} noteId="n1" annotations={[]} />);
+
+    act(() => e.commands.setTextSelection({ from: 1, to: 4 }));
+
+    expect(await screen.findByText("Açıklama ekle")).toBeTruthy();
+    expect(screen.getByText("Etiket ekle")).toBeTruthy();
+  });
+
+  it("İKİSİ DE AYNI kaydı açıyor", async () => {
+    // Etiketli cümle ayrı bir kayıt değil: açıklaması olmayan bir
+    // açıklama (08 design → karar 1).
+    const user = userEvent.setup();
+    const e = kur("<p>bir iki uc</p>");
+
+    const { calls } = installFetch((path) => {
+      if (path.endsWith("/annotations")) {
+        return ok({ id: "n1", annotations: [KAYIT()] });
+      }
+      return ok({});
+    });
+
+    render(<AnnotationBubble editor={e} noteId="n1" annotations={[]} />);
+    act(() => e.commands.setTextSelection({ from: 1, to: 4 }));
+
+    await user.click(await screen.findByText("Etiket ekle"));
+
+    const istek = calls.find((c) => c.path.endsWith("/annotations"));
+    expect(istek.init.method).toBe("POST");
+
+    // Gövdeye de AYNI işaret konuyor.
+    await waitFor(() => {
+      expect(e.getHTML()).toContain('data-annotation-id="' + A1 + '"');
+    });
+  });
+
+  it("hangi düğmeye basıldığı YUKARI bildiriliyor", async () => {
+    // Balon ipliği kendi açmıyor; hangi işin istendiğini söylüyor ve
+    // BodyEditor ipliği o işe hazır açıyor (08 design → karar 4).
+    const user = userEvent.setup();
+    const e = kur("<p>bir iki uc</p>");
+    const onEklendi = vi.fn();
+
+    installFetch(() => ok({ id: "n1", annotations: [KAYIT()] }));
+
+    render(
+      <AnnotationBubble
+        editor={e}
+        noteId="n1"
+        annotations={[]}
+        onEklendi={onEklendi}
+      />,
+    );
+    act(() => e.commands.setTextSelection({ from: 1, to: 4 }));
+
+    await user.click(await screen.findByText("Etiket ekle"));
+
+    await waitFor(() => expect(onEklendi).toHaveBeenCalled());
+    expect(onEklendi.mock.calls[0][2]).toEqual({ etiket: true });
+  });
+
+  it("açıklama düğmesi etiket İSTEMİYOR", async () => {
+    const user = userEvent.setup();
+    const e = kur("<p>bir iki uc</p>");
+    const onEklendi = vi.fn();
+
+    installFetch(() => ok({ id: "n1", annotations: [KAYIT()] }));
+
+    render(
+      <AnnotationBubble
+        editor={e}
+        noteId="n1"
+        annotations={[]}
+        onEklendi={onEklendi}
+      />,
+    );
+    act(() => e.commands.setTextSelection({ from: 1, to: 4 }));
+
+    await user.click(await screen.findByText("Açıklama ekle"));
+
+    await waitFor(() => expect(onEklendi).toHaveBeenCalled());
+    expect(onEklendi.mock.calls[0][2]).toEqual({ etiket: false });
+  });
+});
+
+describe("iplikte etiket", () => {
+  const ciz = (aciklama) =>
+    render(
+      <ThreadView
+        aciklama={aciklama}
+        noteId="n1"
+        onKapat={vi.fn()}
+        onKaldir={vi.fn()}
+        onDegisti={vi.fn()}
+      />,
+    );
+
+  it("etiketler #'li gösteriliyor", () => {
+    ciz(KAYIT({ tags: ["aggregate", "ddd"] }));
+
+    expect(screen.getByText("#aggregate")).toBeTruthy();
+    expect(screen.getByText("#ddd")).toBeTruthy();
+  });
+
+  it("etiket ekleme kutusu açılıyor ve uca GİDİYOR", async () => {
+    const user = userEvent.setup();
+    const { calls } = installFetch((path) => {
+      if (path.endsWith("/tags")) return ok({ tags: [] });
+      return ok({ id: "n1", annotations: [KAYIT({ tags: ["yeni"] })] });
+    });
+
+    ciz(KAYIT());
+
+    await user.click(screen.getByText("Etiket ekle"));
+    await user.type(await screen.findByLabelText("Etiket adı"), "yeni");
+    await user.click(screen.getByText("Ekle"));
+
+    const istek = calls.find(
+      (c) => c.init?.method === "POST" && c.path.includes("/tags"),
+    );
+    expect(JSON.parse(istek.init.body)).toEqual({ tag: "yeni" });
+  });
+
+  it("etiket kaldırma uca GİDİYOR", async () => {
+    const user = userEvent.setup();
+    const { calls } = installFetch(() => ok({ id: "n1", annotations: [KAYIT()] }));
+
+    ciz(KAYIT({ tags: ["aggregate"] }));
+
+    await user.click(screen.getByLabelText("aggregate etiketini kaldır"));
+
+    const istek = calls.find((c) => c.init?.method === "DELETE");
+    expect(istek.path).toContain("/tags/aggregate");
+  });
+});
+
+describe("etiket kutusu", () => {
+  it("var olan etiketleri ÖNERİYOR", async () => {
+    // Büyük/küçük harf bu projede AYRIM sayılıyor; öneri listesi
+    // yazım hatasını doğduğu anda engelliyor (08 design → karar 9).
+    installFetch(() =>
+      ok({ tags: [{ tag: "aggregate", count: 3 }, { tag: "ddd", count: 1 }] }),
+    );
+
+    render(<TagBox mevcut={[]} onEkle={vi.fn()} onKapat={vi.fn()} />);
+
+    expect(await screen.findByText("#aggregate")).toBeTruthy();
+  });
+
+  it("yazdıkça SÜZÜYOR", async () => {
+    const user = userEvent.setup();
+    installFetch(() =>
+      ok({ tags: [{ tag: "aggregate", count: 3 }, { tag: "ddd", count: 1 }] }),
+    );
+
+    render(<TagBox mevcut={[]} onEkle={vi.fn()} onKapat={vi.fn()} />);
+    await screen.findByText("#aggregate");
+
+    await user.type(screen.getByLabelText("Etiket adı"), "agg");
+
+    expect(screen.queryByText("#ddd")).toBeNull();
+    expect(screen.getByText("#aggregate")).toBeTruthy();
+  });
+
+  it("ZATEN TAKILI olan önerilmiyor", async () => {
+    // Tıklandığında hiçbir şey olmayacak bir öneri, kullanıcıyı boş
+    // yere uğraştırır.
+    //
+    // ÖNCE VERİNİN GELMESİ BEKLENİYOR, sonra yokluk ölçülüyor. İlk
+    // hâli doğrudan yokluğu arıyordu ve daha liste gelmeden geçiyordu:
+    // süzgeç tamamen kaldırıldığında bile test yeşil kalıyordu.
+    installFetch(() =>
+      ok({
+        tags: [
+          { tag: "aggregate", count: 3 },
+          { tag: "baska", count: 1 },
+        ],
+      }),
+    );
+
+    render(
+      <TagBox mevcut={["aggregate"]} onEkle={vi.fn()} onKapat={vi.fn()} />,
+    );
+
+    expect(await screen.findByText("#baska")).toBeTruthy();
+    expect(screen.queryByText("#aggregate")).toBeNull();
+  });
+
+  it("öneriye tıklamak o adı ekliyor", async () => {
+    const user = userEvent.setup();
+    const onEkle = vi.fn();
+    installFetch(() => ok({ tags: [{ tag: "aggregate", count: 3 }] }));
+
+    render(<TagBox mevcut={[]} onEkle={onEkle} onKapat={vi.fn()} />);
+
+    await user.click(await screen.findByText("#aggregate"));
+
+    expect(onEkle).toHaveBeenCalledWith("aggregate");
+  });
+
+  it("öneri gelmese de yazmaya ENGEL olmuyor", async () => {
+    const user = userEvent.setup();
+    const onEkle = vi.fn();
+    installFetch(() => ({ status: 500, body: null }));
+
+    render(<TagBox mevcut={[]} onEkle={onEkle} onKapat={vi.fn()} />);
+
+    await user.type(screen.getByLabelText("Etiket adı"), "yepyeni");
+    await user.click(screen.getByText("Ekle"));
+
+    expect(onEkle).toHaveBeenCalledWith("yepyeni");
+  });
+});
+
+describe("etiket sonucu", () => {
+  const ESLESME = {
+    noteId: "n9",
+    noteTitle: "DDD nedir",
+    annotation: {
+      id: A1,
+      selectedText: "Aggregate bir sınırdır",
+      tags: ["aggregate"],
+      turns: [
+        {
+          id: "t1",
+          payload: {
+            type: "doc",
+            content: [
+              { type: "paragraph", content: [{ type: "text", text: "yazdığım" }] },
+            ],
+          },
+        },
+      ],
+    },
+  };
+
+  it("eşleşmenin ÜÇ şeyi birlikte görünüyor", async () => {
+    installFetch(() => ok({ tag: "aggregate", matches: [ESLESME] }));
+
+    render(
+      <TagResult tag="aggregate" onKapat={vi.fn()} onNotaGit={vi.fn()} />,
+    );
+
+    expect(await screen.findByText(/Aggregate bir sınırdır/)).toBeTruthy();
+    expect(screen.getByText(/yazdığım/)).toBeTruthy();
+    expect(screen.getByText(/DDD nedir/)).toBeTruthy();
+  });
+
+  it("kaynak nota gitmek yukarı bildiriliyor", async () => {
+    const user = userEvent.setup();
+    const onNotaGit = vi.fn();
+    installFetch(() => ok({ tag: "aggregate", matches: [ESLESME] }));
+
+    render(
+      <TagResult tag="aggregate" onKapat={vi.fn()} onNotaGit={onNotaGit} />,
+    );
+
+    await user.click(await screen.findByText(/DDD nedir/));
+
+    expect(onNotaGit).toHaveBeenCalledWith("n9");
+  });
+
+  it("YALNIZ ETİKETLİ eşleşme de görünüyor", async () => {
+    installFetch(() =>
+      ok({
+        tag: "aggregate",
+        matches: [{ ...ESLESME, annotation: { ...ESLESME.annotation, turns: [] } }],
+      }),
+    );
+
+    render(
+      <TagResult tag="aggregate" onKapat={vi.fn()} onNotaGit={vi.fn()} />,
+    );
+
+    expect(await screen.findByText(/yalnız etiketlenmiş/)).toBeTruthy();
+  });
+
+  it("boş sonuç HATA DİLİ kullanmıyor", async () => {
+    // Etiket ayrı bir kayıt değil, bir ad: "yok" diyebilmek için var
+    // olan adların listesini tutmak gerekirdi.
+    installFetch(() => ok({ tag: "yok", matches: [] }));
+
+    const { container } = render(
+      <TagResult tag="yok" onKapat={vi.fn()} onNotaGit={vi.fn()} />,
+    );
+
+    expect(await screen.findByText(/bağlı bir şey kalmamış/)).toBeTruthy();
+    expect(container.querySelector(".text-red-700")).toBeNull();
+  });
+
+  it("ESC kapatıyor", async () => {
+    const user = userEvent.setup();
+    const onKapat = vi.fn();
+    installFetch(() => ok({ tag: "aggregate", matches: [] }));
+
+    render(
+      <TagResult tag="aggregate" onKapat={onKapat} onNotaGit={vi.fn()} />,
+    );
+    await screen.findByText(/bağlı bir şey kalmamış/);
+
+    await user.keyboard("{Escape}");
+
+    expect(onKapat).toHaveBeenCalled();
+  });
+});
+
+describe("işaret ikonu", () => {
+  it("yazısı olan AÇIKLAMA ile yalnız ETİKETLİ cümle ayırt ediliyor", () => {
+    // 08 design → karar 2. İkon ne taşıdığına bakıyor.
+    //
+    // GERÇEK işlev çağrılıyor. İlk hâlinde kural testin içinde
+    // yeniden yazılmıştı; öyle bir test kodu değil kendini sınar ve
+    // kod bozulduğunda yeşil kalır.
+    expect(isaretTuru({ turns: [{ id: "t1" }], tags: [] })).toBe("yazi");
+    expect(isaretTuru({ turns: [], tags: ["aggregate"] })).toBe("etiket");
+
+    // İKİSİ BİRDEN varsa yazı kazanıyor: etiket zaten kutunun içinde
+    // görünüyor, yazı ise ancak açılınca.
+    expect(isaretTuru({ turns: [{ id: "t1" }], tags: ["aggregate"] })).toBe(
+      "yazi",
+    );
+
+    // Kaydı HENÜZ GELMEMİŞ işaret: açıklama yeni açılmış olabilir.
+    expect(isaretTuru(undefined)).toBe("yazi");
+  });
+});
+
+describe("iplik hangi işe hazır açılıyor", () => {
+  // `baslangic`, balondaki düğmenin söylediği niyet. Kutu kapalı
+  // açılıp aynı kararı ikinci kere sorduruyordu (08 düzeltme).
+  const ciz = (baslangic, ek = {}) =>
+    render(
+      <ThreadView
+        aciklama={KAYIT(ek)}
+        noteId="n1"
+        baslangic={baslangic}
+        onKapat={vi.fn()}
+        onKaldir={vi.fn()}
+        onDegisti={vi.fn()}
+      />,
+    );
+
+  it("açıklama için açılınca YAZI KUTUSU hazır geliyor", async () => {
+    ciz("aciklama");
+
+    // Yeni halkanın kendi aria etiketi var; "Vazgeç" de yalnız yeni
+    // halkada duruyor.
+    expect(await screen.findByLabelText("Açıklama 1")).toBeTruthy();
+    expect(screen.getByText("Vazgeç")).toBeTruthy();
+  });
+
+  it("etiket için açılınca ETİKET KUTUSU hazır geliyor", async () => {
+    installFetch(() => ok({ tags: [] }));
+
+    ciz("etiket");
+
+    expect(await screen.findByLabelText("Etiket adı")).toBeTruthy();
+  });
+
+  it("işarete tıklanarak açılınca HİÇBİRİ açılmıyor", () => {
+    ciz(null);
+
+    expect(screen.queryByLabelText("Etiket adı")).toBeNull();
+    expect(screen.queryByText("Vazgeç")).toBeNull();
+  });
+});
+
+describe("iplikte sıra", () => {
+  it("ETİKETLER açıklamaların ÜSTÜNDE duruyor", () => {
+    // Etiket cümleye ait, tek tek yazılara değil. En altta duruyordu
+    // ve son açıklamanın eki gibi okunuyordu (08 düzeltme).
+    render(
+      <ThreadView
+        aciklama={KAYIT({
+          tags: ["aggregate"],
+          turns: [{ id: "t1", payload: null }],
+        })}
+        noteId="n1"
+        onKapat={vi.fn()}
+        onKaldir={vi.fn()}
+        onDegisti={vi.fn()}
+      />,
+    );
+
+    const etiketBasligi = screen.getByText("Etiketler");
+    const ilkYazi = screen.getByText("Açıklama 1");
+
+    // DOCUMENT_POSITION_FOLLOWING: ikincisi birincisinden SONRA.
+    expect(
+      etiketBasligi.compareDocumentPosition(ilkYazi) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+});
+
+describe("kaldırma uyarısı", () => {
+  const ciz = async (ek) => {
+    const user = userEvent.setup();
+    render(
+      <ThreadView
+        aciklama={KAYIT(ek)}
+        noteId="n1"
+        onKapat={vi.fn()}
+        onKaldir={vi.fn()}
+        onDegisti={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByText("Kaldır"));
+  };
+
+  it("YALNIZ ETİKET varsa etiketlerin gideceğini söylüyor", async () => {
+    // Eski metin "bu açıklama kaldırılacak" diyordu: giden şey
+    // etiketlerdi ve kullanıcı bunu onaydan sonra öğreniyordu.
+    await ciz({ tags: ["aggregate", "ddd"] });
+
+    expect(screen.getByText(/2 etiket var/)).toBeTruthy();
+    expect(screen.getByText(/etiketler de gidecek/)).toBeTruthy();
+  });
+
+  it("İKİSİ BİRDEN varsa ikisini de sayıyor", async () => {
+    await ciz({ tags: ["aggregate"], turns: [{ id: "t1", payload: null }] });
+
+    expect(screen.getByText(/1 açıklama ve 1 etiket var/)).toBeTruthy();
+  });
+
+  it("YALNIZ YAZI varsa etiketten söz etmiyor", async () => {
+    await ciz({ turns: [{ id: "t1", payload: null }] });
+
+    expect(screen.getByText(/1 açıklama var/)).toBeTruthy();
+    expect(screen.queryByText(/etiket/)).toBeNull();
+  });
+
+  it("etiketin BAŞKA NOTLARDA kalacağı yazıyor", async () => {
+    // Kullanıcının asıl korkusu buydu: "etiketler gidecek" cümlesi
+    // tek başına "o etiket defterden siliniyor" gibi okunuyor.
+    await ciz({ tags: ["aggregate"] });
+
+    expect(screen.getByText(/başka notlardaki/)).toBeTruthy();
+  });
+});

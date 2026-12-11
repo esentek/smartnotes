@@ -5,20 +5,32 @@ import { useEffect, useRef, useState } from "react";
 
 import { notes as notesApi } from "../api/notes.js";
 import { ParentPicker } from "../topics/ParentPicker.jsx";
+import { BosEkran } from "../ui/BosEkran.jsx";
 import { Sheet } from "../ui/Sheet.jsx";
 import { btn, field, ghost, kolon } from "../ui.js";
-import { BOS_BELGE, ayniMi, plainText } from "./document.js";
+import {
+  BOS_BELGE,
+  ayniMi,
+  plainText,
+  resimleriSatirIciYap,
+} from "./document.js";
 import { MAX_BODY } from "./limits.js";
+import { noteContents } from "./noteContents.js";
 import { BodyEditor } from "./BodyEditor.jsx";
 import { EditorToolbar } from "./EditorToolbar.jsx";
 import { NoteActions } from "./NoteActions.jsx";
+import { SourcesSection } from "./SourcesSection.jsx";
 import { TagRail } from "./TagRail.jsx";
 
 // GOVDE_TIPI, gövdenin tipografisi.
 //
-// Serif ve 1.7 satır aralığı: Georgia'nın gövde harfleri yüksek, 2.0
-// aralık satırları birbirinden koparıyordu.
-const GOVDE_TIPI = "font-content text-[1.0625rem] leading-[1.7]";
+// 19px / 1.8. Önce 17px / 1.7 idi ve ekranda SIKIŞIK duruyordu:
+// okunacak bir sayfadan çok bir form alanı gibi. Uzun metin okunan
+// bir defterde yazının kendisi arayüzden büyük olmak zorunda.
+//
+// Literata bu boyda tasarlandı: gövde harfleri yüksek, 1.8 aralık
+// satırları ayırıyor ama koparmıyor.
+const GOVDE_TIPI = "font-content text-[1.1875rem] leading-[1.8]";
 
 // OTO_KAYIT_MS, yazma durduktan sonra kaydetmeye kadar beklenen süre.
 //
@@ -42,9 +54,13 @@ const OTO_KAYIT_MS = 1200;
 //
 // Notu kendisi çekiyor: Desk'in her not için ayrı durum tutması
 // gerekmiyor ve sayfa açıldığında güncel hâli geliyor.
-export function NotePage({ noteId, flat, statuses, onChanged }) {
+export function NotePage({ noteId, flat, statuses, onChanged, onEtiket }) {
   const [note, setNote] = useState(null);
   const [err, setErr] = useState("");
+
+  // yok, "adresteki kimlik bu kullanıcıda karşılık bulmadı" demek.
+  // `err`'den AYRI tutuluyor: err ekrana yazılıyor, bu yazılmıyor.
+  const [yok, setYok] = useState(false);
   const [draft, setDraft] = useState(BOS_BELGE);
 
   // editor, araç çubuğunun da gördüğü editör örneği. Araçlar künyenin
@@ -78,6 +94,7 @@ export function NotePage({ noteId, flat, statuses, onChanged }) {
 
     setNote(null);
     setErr("");
+    setYok(false);
     setKayit("");
 
     notesApi
@@ -85,11 +102,26 @@ export function NotePage({ noteId, flat, statuses, onChanged }) {
       .then((n) => {
         if (iptal) return;
         setNote(n);
-        setDraft(n?.body || BOS_BELGE);
-        sonYazilan.current = n?.body || BOS_BELGE;
+
+        // ESKİ KAYITLARDAKİ BLOK RESİMLER paragrafa alınıyor.
+        // Alınmazsa editör onları şemaya uymadığı için sessizce
+        // atar ve kullanıcı resimlerinin kaybolduğunu görür.
+        const govde = resimleriSatirIciYap(n?.body || BOS_BELGE);
+
+        setDraft(govde);
+        sonYazilan.current = govde;
       })
       .catch((ex) => {
-        if (!iptal) setErr(ex.message);
+        if (iptal) return;
+
+        // 404 HATA SAYILMIYOR, boş ekrana düşüyor. Sunucu "yok" ile
+        // "senin değil" ayrımını yapmıyor; istemci de yapmamalı, yoksa
+        // ayrım ekrana taşınır (ADR-0012).
+        //
+        // Başka durum kodları GÖSTERİLİYOR: sunucu çökmüşse ya da ağ
+        // kopmuşsa kullanıcı bunu bilmeli, yoksa notu boş sanır.
+        if (ex?.status === 404) setYok(true);
+        else setErr(ex.message);
       });
 
     // Not değişirken eski istek dönerse yeni notun üstüne yazmasın.
@@ -164,10 +196,15 @@ export function NotePage({ noteId, flat, statuses, onChanged }) {
     }
   }
 
+  // Seçim yapılmamış ekranın AYNISI. Ayrı bir ekran olsaydı, uydurma bir
+  // kimlikle gelen kullanıcı "bu adres bir şeye denk geldi mi" sorusunun
+  // cevabını ekranın şeklinden okurdu.
+  if (yok) return <BosEkran />;
+
   if (err && !note) {
     return (
-      <div>
-        <p className="text-red-700 text-sm leading-6">{err}</p>
+      <div className={kolon + " py-10"}>
+        <p className="text-sm leading-6 text-red-700">{err}</p>
       </div>
     );
   }
@@ -203,37 +240,17 @@ export function NotePage({ noteId, flat, statuses, onChanged }) {
               statuses={statuses}
               onPickStatus={statuDegistir}
               onRename={() => setDialog("rename")}
-              onEditSource={() => setDialog("source")}
               onMove={() => setDialog("move")}
               onDelete={() => setDialog("delete")}
             />
 
             {/* Not adı İÇERİK yazı tipinde: okunan şey içerik, arayüz
                 etiketi değil. */}
-            <h1 className="min-w-0 font-content text-2xl leading-snug tracking-tight">
+            <h1 className="min-w-0 font-content text-[1.875rem] font-medium leading-tight tracking-[-0.015em]">
               {note.title}
             </h1>
           </div>
 
-          {note.sourceUrl && (
-            // Kaynak TAM ADRESİYLE duruyor — kısaltma yalnız listede.
-            // Önünde "Kaynak:" yazıyor: çıplak bir adres satırı neye ait
-            // olduğunu söylemiyordu.
-            //
-            // rel="noopener": bu olmadan açılan sayfa window.opener
-            // üzerinden bizi başka bir adrese yönlendirebilir.
-            <p className="mt-1 text-xs text-muted">
-              Kaynak:{" "}
-              <a
-                className="hover:text-accent hover:underline"
-                href={note.sourceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {note.sourceUrl}
-              </a>
-            </p>
-          )}
         </div>
 
         {/* Dikey ayırıcı KENDİ ELEMANI ve künye ORTASINDA: iki bölme de
@@ -293,7 +310,11 @@ export function NotePage({ noteId, flat, statuses, onChanged }) {
               onDegisti={govdeDegisti}
               onEditor={setEditor}
               yerTutucu="Makaleyi buraya yapıştır…"
+              noteId={noteId}
+              aciklamalar={note.annotations}
+              onAciklamaDegisti={setNote}
             />
+
           </div>
 
           {/* Kayıt durumu: kullanıcı kaydet düğmesine basmadığı için
@@ -314,25 +335,25 @@ export function NotePage({ noteId, flat, statuses, onChanged }) {
               </span>
             )}
           </p>
+
+          {/* KAYNAKLAR GÖVDENİN ALTINDA (07 design → karar 19).
+              Künyede duramıyor: künyenin sağı biçim araçlarına
+              ayrıldı ve üç dört kaynak orayı okunmaz yapardı. */}
+          <SourcesSection
+            noteId={noteId}
+            sources={note.sources}
+            onDegisti={setNote}
+          />
         </div>
 
-        <TagRail />
+        {/* RAY NOTUN AÇIKLAMALARINDAN besleniyor: hangi etiketlerin
+            bu notta olduğunu oradan biliyor. Sayılar ise defterin
+            tamamından (08 design → karar 7). */}
+        <TagRail aciklamalar={note.annotations} onEtiket={onEtiket} />
       </div>
 
       {dialog === "rename" && (
         <RenameNoteDialog
-          note={note}
-          onClose={() => setDialog(null)}
-          onDone={async (n) => {
-            setNote(n);
-            setDialog(null);
-            await onChanged();
-          }}
-        />
-      )}
-
-      {dialog === "source" && (
-        <EditSourceDialog
           note={note}
           onClose={() => setDialog(null)}
           onDone={async (n) => {
@@ -359,6 +380,10 @@ export function NotePage({ noteId, flat, statuses, onChanged }) {
       {dialog === "delete" && (
         <DeleteNoteDialog
           note={note}
+          // GÖVDE EKRANDAKİ HÂLİYLE gidiyor, `note.body` değil:
+          // kullanıcı az önce bir resim yapıştırmış ve oto-kayıt
+          // henüz gitmemiş olabilir. Onay, gördüğü şeyi saymalı.
+          govde={draft}
           onClose={() => setDialog(null)}
           onDone={async () => {
             setDialog(null);
@@ -367,60 +392,6 @@ export function NotePage({ noteId, flat, statuses, onChanged }) {
         />
       )}
     </div>
-  );
-}
-
-// EditSourceDialog, notun kaynak linkini değiştirir.
-//
-// Şema listesini SUNUCU doğruluyor (`http`/`https`); buradaki tek kontrol
-// boşlukların kırpılması. İstemcide ikinci bir şema listesi tutmak, iki
-// listenin zamanla ayrı düşmesi demek olurdu.
-function EditSourceDialog({ note, onClose, onDone }) {
-  const [value, setValue] = useState(note.sourceUrl || "");
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function submit(e) {
-    e.preventDefault();
-    setErr("");
-    setBusy(true);
-    try {
-      await onDone(await notesApi.updateSource(note.id, value.trim()));
-    } catch (ex) {
-      setErr(ex.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Sheet title="Kaynak Linkini Düzenle" onClose={onClose}>
-      <form onSubmit={submit} className="space-y-3">
-        <input
-          className={field}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          aria-label="Kaynak linki"
-          placeholder="https://..."
-          autoFocus
-        />
-        {/* Linkin ne İŞE YARAMADIĞI yazılı: kullanıcı sunucunun o adresi
-            okuduğunu sanıp "içeriği çekmiyor mu" diye bekliyor. */}
-        <p className="text-xs leading-5 text-muted">
-          Link yalnızca künye olarak saklanıyor; sunucu o adrese istek atmıyor
-          ve içeriğini çekmiyor. Boş bırakırsan kaynak kaldırılır.
-        </p>
-        {err && <p className="text-sm text-red-700">{err}</p>}
-        <div className="flex justify-end gap-2 pt-1">
-          <button type="button" className={ghost} onClick={onClose}>
-            Vazgeç
-          </button>
-          <button className={btn} disabled={busy}>
-            Kaydet
-          </button>
-        </div>
-      </form>
-    </Sheet>
   );
 }
 
@@ -528,9 +499,14 @@ function MoveNoteDialog({ flat, note, onClose, onDone }) {
 //
 // Onay uygulama içi pencerede ve red aynı pencerede kalıyor — konu
 // başlığı silmedeki kalıbın aynısı (03-topic-tree, karar 14).
-function DeleteNoteDialog({ note, onClose, onDone }) {
+function DeleteNoteDialog({ note, govde, onClose, onDone }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+
+  // icerik, notun NE TAŞIDIĞI. Onayın asıl işi bunu söylemek:
+  // "silinecek" cümlesi tek başına neyin gittiğini anlatmıyordu ve
+  // çöp kutusu yok (ADR-0010) — öğrenmenin ikinci bir şansı yok.
+  const icerik = noteContents(note, govde);
 
   async function sil() {
     setErr("");
@@ -556,10 +532,82 @@ function DeleteNoteDialog({ note, onClose, onDone }) {
             <p className="text-sm text-red-700 leading-6">{err}</p>
           </div>
         ) : (
-          <div className="space-y-1">
+          <div className="space-y-3">
             <p className="text-sm text-stone-700 leading-6">
               <span className="font-medium">“{note.title}”</span> silinecek.
             </p>
+
+            {/* DÖKÜM YALNIZ DOLU NOTTA.
+                Boş bir notu silmekte kaybedilen bir şey yok; orada da
+                uzun bir uyarı çıkarmak, gerçek uyarıyı da
+                değersizleştirirdi — her seferinde aynı kutuyu gören
+                kullanıcı okumayı bırakıyor. */}
+            {!icerik.empty && (
+              <div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+                <p className="font-label text-[0.75rem] font-semibold uppercase tracking-[0.11em] text-amber-900/70">
+                  Bu notta ne var
+                </p>
+
+                <ul className="space-y-1 text-sm leading-6 text-amber-900">
+                  {icerik.annotations > 0 && (
+                    <li>
+                      <span className="font-medium">
+                        {icerik.annotations} açıklama
+                      </span>
+                      {icerik.turns > 0 &&
+                        ` — içinde ${icerik.turns} yazı`}
+                    </li>
+                  )}
+
+                  {icerik.images > 0 && (
+                    <li>
+                      <span className="font-medium">
+                        {icerik.images} resim
+                      </span>
+                    </li>
+                  )}
+
+                  {icerik.sources > 0 && (
+                    <li>
+                      <span className="font-medium">
+                        {icerik.sources} kaynak bağlantısı
+                      </span>
+                    </li>
+                  )}
+
+                  {/* ETİKETLER SAYILMIYOR, ADLARIYLA YAZILIYOR.
+                      "2 etiket" bir şey anlatmıyor; `#aggregate`
+                      görünce kullanıcı o notun defterdeki yerini
+                      hatırlıyor ve kararı ona göre veriyor. */}
+                  {icerik.tags.length > 0 && (
+                    <li>
+                      <span className="font-medium">
+                        {icerik.tags.length} etiket
+                      </span>
+                      <span className="ml-1.5 inline-flex flex-wrap gap-1.5 align-middle">
+                        {icerik.tags.map((e) => (
+                          <span
+                            key={e}
+                            className="rounded-lg border border-amber-300/70 bg-white/70 px-2 py-0.5 font-label text-[0.8125rem] font-medium"
+                          >
+                            #{e}
+                          </span>
+                        ))}
+                      </span>
+                    </li>
+                  )}
+                </ul>
+
+                {icerik.tags.length > 0 && (
+                  <p className="text-sm leading-6 text-amber-900/80">
+                    Bu etiketlerden gelen bağlar kopuyor. Etiketlerin
+                    kendisi duruyor: aynı adlar başka notlardaki
+                    cümlelerde varsa orada kalıyor.
+                  </p>
+                )}
+              </div>
+            )}
+
             <p className="text-sm text-stone-500 leading-6">
               Bu işlem geri alınamaz: çöp kutusu yok.
             </p>

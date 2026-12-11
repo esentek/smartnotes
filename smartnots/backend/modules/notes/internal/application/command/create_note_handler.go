@@ -7,6 +7,7 @@ package command
 
 import (
 	"context"
+	"strings"
 
 	"smartnots/modules/notes/internal/application"
 	"smartnots/modules/notes/internal/domain"
@@ -72,9 +73,18 @@ func (h *CreateNoteHandler) Handle(
 		return nil, application.FromNoteDomainError(err)
 	}
 
-	sourceURL, err := domain.ValidateSourceURL(req.SourceURL)
-	if err != nil {
-		return nil, application.FromNoteDomainError(err)
+	// Not açılırken TEK kaynak veriliyor ve listenin ilk öğesi
+	// oluyor. İstek hâlâ `sourceUrl` taşıyor: not açma penceresinde
+	// tek bir alan var ve orada liste yönetmek, en sık yapılan işi
+	// ağırlaştırırdı. Gerisi kaynaklar bölümünden ekleniyor.
+	var sources []domain.Source
+
+	if strings.TrimSpace(req.SourceURL) != "" {
+		s, err := domain.ValidateSource(req.SourceURL, "")
+		if err != nil {
+			return nil, application.FromNoteDomainError(err)
+		}
+		sources = []domain.Source{s}
 	}
 
 	if err := h.requireTopic(ctx, userID, req.TopicID); err != nil {
@@ -82,12 +92,12 @@ func (h *CreateNoteHandler) Handle(
 	}
 
 	note := domain.Note{
-		UserID:    userID,
-		TopicID:   req.TopicID,
-		Title:     title,
-		SourceURL: sourceURL,
-		Body:      domain.EmptyDocument(),
-		Status:    domain.StatusToRead,
+		UserID:  userID,
+		TopicID: req.TopicID,
+		Title:   title,
+		Sources: sources,
+		Body:    domain.EmptyDocument(),
+		Status:  domain.StatusToRead,
 	}
 
 	id, err := h.notes.Create(ctx, note)

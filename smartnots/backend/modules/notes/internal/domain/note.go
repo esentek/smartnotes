@@ -65,13 +65,29 @@ var (
 // kurallarıyla ilgisi yok. Ata zinciri (Topic.Path) de aynı sebeple
 // yanıtın dışında tutulmuştu.
 type Note struct {
-	ID        string
-	UserID    string
-	TopicID   string
-	Title     string
-	SourceURL string
-	Body      Document
-	Status    ReadingStatus
+	ID      string
+	UserID  string
+	TopicID string
+	Title   string
+	// Sources, notun beslendiği adresler.
+	//
+	// Tek alanlı `SourceURL` BURADA YOK: bir not birden çok kaynaktan
+	// besleniyor ve iki yerde aynı bilgiyi tutmak ikisinin zamanla ayrı
+	// düşmesi demekti (07 design → karar 18). Eski kayıtlar okunurken
+	// listeye çevriliyor.
+	Sources []Source
+	Body    Document
+	Status  ReadingStatus
+
+	// Annotations, notun açıklamaları. Notun İÇİNDE yaşıyorlar
+	// (ADR-0011): ayrı koleksiyon yok, çünkü not açıldığında hepsi
+	// birlikte okunuyor, not silinince birlikte gidiyor ve gövdeyle
+	// birlikte değişiyorlar.
+	//
+	// Gövdeyle BAĞLARI işaretler üzerinden: her açıklamanın kimliği
+	// gövdedeki bir `annotation` işaretinin `id` niteliğinde duruyor.
+	// İkisi ayrı düştüğünde gövde kazanıyor (07 design → karar 10).
+	Annotations []Annotation
 }
 
 // ValidateTitle, not adının biçimini doğrular ve saklanacak hâlini döner.

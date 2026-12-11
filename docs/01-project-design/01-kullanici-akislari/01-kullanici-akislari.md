@@ -171,19 +171,24 @@ Dil anlatımı zorunlu değildir; kullanıcı istemezse hiç kullanmaz.
 Etiket **nota değil, seçime** takılır. Bir açıklamaya birden fazla etiket
 takılabilir.
 
+Etiket **evrensel**: kapsamı defterin tamamıdır, bir konu başlığının alt
+ağacı değil. Etiketin işi zaten uzaktaki iki cümleyi birleştirmek;
+kapsamı bir dala sıkıştırmak tam o bağı keserdi.
+
 ```
-  Kullanıcı "Yazılım" konu başlığını seçer
+  Kullanıcı bir cümleye "Aggregate" etiketini takar
             |
             v
-  SAĞ LİSTE: o konu başlığı VE bütün alt başlıklarınındeki
-             notların açıklama etiketleri toplanır
-             dört statüdeki notlar dahil
+  SAĞ RAY (not sayfasında, iki görünüm):
+             "Bu notun etiketleri"  -- bu notta geçenler
+             "Tüm etiketler"        -- defterdeki hepsi
+             sayılar her iki görünümde de DEFTERİN TAMAMINDAN
             |
             v
   Kullanıcı "Aggregate" etiketine tıklar
             |
             v
-  SONUÇ SAYFASI: o kapsamdaki her eşleşme
+  SONUÇ SAYFASI: defterdeki her eşleşme
     ┌──────────────────────────────────────────┐
     │ işaretli cümle                           │
     │ açıklama ipliğinin TAMAMI                │
@@ -191,11 +196,21 @@ takılabilir.
     └──────────────────────────────────────────┘
 ```
 
-Aynı yazımdaki etiket adı tek etiket sayılır. İki ayrı notta "Aggregate" yazılmışsa
-listede bir kez görünür, sonuç sayfası iki cümleyi birlikte listeler.
+Sonuç sayfasının kendi adresi var: `/e/<etiket>`. Yenilenince aynı yerde
+kalır.
 
-Üst başlık seçildiğinde alt başlıklarının etiketleri birleşir; uç konu başlığı seçildiğinde
-kardeş konu başlıklarının etiketleri listede olmaz.
+Aynı yazımdaki etiket adı tek etiket sayılır. İki ayrı notta "Aggregate"
+yazılmışsa listede bir kez görünür, sonuç sayfası iki cümleyi birlikte
+listeler.
+
+**Büyük/küçük harf ayrımdır:** "Aggregate" ile "aggregate" iki ayrı
+etikettir. Birleştirmek Türkçe'de elle harf eşlemesi gerektiriyor ve o
+eşleme her metinde sessiz hata riski demek. Hata doğduğu yerde
+engelleniyor: etiket yazarken var olanlar öneriliyor.
+
+Bir cümleye **yalnız etiket** de takılabilir — yazacak bir şey yokken
+yazmaya zorlamamak için. Böyle bir cümle gövdede işaretli görünür ve
+yanında `#` çıkar; yazısı olan açıklamanın yanındaki işaret `(i)`'dir.
 
 ## 8. Statü yönetimi
 

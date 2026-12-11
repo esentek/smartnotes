@@ -50,3 +50,38 @@ export function bosMu(doc) {
 export function ayniMi(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
+
+// resimleriSatirIciYap, eski kayıtlardaki BLOK resimleri paragrafın
+// içine alır.
+//
+// NİÇİN VAR: resim önce blok bir düğümdü ve belgenin doğrudan çocuğu
+// olarak saklandı. Satır içi hâline geçince o kayıtlar şemaya uymuyor —
+// editör onları sessizce ATIYOR ve kullanıcı resimlerinin kaybolduğunu
+// görüyor.
+//
+// Göç mekanizması yok (ADR-0010), o yüzden dönüşüm OKUMA yolunda:
+// belge editöre verilmeden önce geçiyor. İlk oto-kayıtla yeni biçim
+// yazılıyor ve kayıt kendiliğinden düzeliyor.
+//
+// Eski resmin kendi hizası VARSA paragrafa taşınıyor: ortalanmış bir
+// resim ortalanmış kalıyor.
+export function resimleriSatirIciYap(doc) {
+  if (!doc || doc.type !== "doc" || !Array.isArray(doc.content)) return doc;
+
+  let degisti = false;
+
+  const icerik = doc.content.map((n) => {
+    if (!n || n.type !== "image") return n;
+    degisti = true;
+
+    const { textAlign, ...kalan } = n.attrs || {};
+
+    return {
+      type: "paragraph",
+      ...(textAlign ? { attrs: { textAlign } } : {}),
+      content: [{ ...n, attrs: kalan }],
+    };
+  });
+
+  return degisti ? { ...doc, content: icerik } : doc;
+}

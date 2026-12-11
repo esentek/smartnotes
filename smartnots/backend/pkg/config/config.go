@@ -67,6 +67,7 @@ type Config struct {
 	Database Database `mapstructure:"database"`
 	Log      Log      `mapstructure:"log"`
 	Auth     Auth     `mapstructure:"auth"`
+	Files    Files    `mapstructure:"files"`
 	Secrets  Secrets  `mapstructure:"-"`
 }
 
@@ -155,6 +156,23 @@ type Auth struct {
 //
 // config.yaml'dan OKUNMUYOR çünkü o dosya sürüm kontrolüne giriyor. Yalnız
 // ortam değişkeninden (.env dosyasından) geliyor (ADR-0017).
+// Files, resim deposunun ayarları (ADR-0033).
+type Files struct {
+	// Root, dosyaların yazıldığı kök klasör.
+	//
+	// BOŞ OLABİLİR ve uygulama yine açılır: resim kullanmayan bir
+	// kurulumu, kullanmadığı bir ayar yüzünden kapatmak yanlış olurdu.
+	// Boşken yükleme ucu açık bir hata döndürüyor.
+	//
+	// Konteynerin İÇİNDE olmamalı: konteyner her derlemede siliniyor,
+	// içerideki dosyalar da giderdi. docker-compose bind mount ile
+	// dışarı bağlıyor.
+	Root string `mapstructure:"root"`
+
+	// MaxBytes, tek bir dosyanın boyut sınırı.
+	MaxBytes int64 `mapstructure:"max_bytes"`
+}
+
 type Secrets struct {
 	// MongoURI, veritabanı bağlantı dizgisi. Şifre içeriyor; log'a yazılmaz.
 	MongoURI string
@@ -187,6 +205,9 @@ const (
 	keyAuthDevCode                 = "auth.dev_code"
 	keyAuthCookieSecure            = "auth.cookie_secure"
 	keyAuthBcryptCost              = "auth.bcrypt_cost"
+
+	keyFilesRoot     = "files.root"
+	keyFilesMaxBytes = "files.max_bytes"
 
 	// Sırların config.yaml'da karşılığı yok, dolayısıyla varsayılanı da yok.
 	// Bu yüzden AutomaticEnv onları görmüyor ve adlarıyla açıkça bağlanıyorlar.
@@ -228,6 +249,11 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault(keyAuthDevCode, "")
 	v.SetDefault(keyAuthCookieSecure, false)
 	v.SetDefault(keyAuthBcryptCost, 10)
+
+	// Kök BOŞ DİZGE ile kaydediliyor: değer vermiyor, yalnız anahtarı
+	// viper'a tanıtıyor (yukarıdaki tuzak).
+	v.SetDefault(keyFilesRoot, "")
+	v.SetDefault(keyFilesMaxBytes, 10*1024*1024)
 
 	// Değer değil, yalnız anahtar kaydı — yukarıdaki nota bakın.
 	v.SetDefault(keyDatabaseName, "")
@@ -365,6 +391,15 @@ func (c Config) validate() error {
 		problems = append(problems, fmt.Errorf(
 			"%s geçersiz: %q (debug, info, warn, error olabilir)",
 			keyLogLevel, c.Log.Level))
+	}
+
+	// files.root BOŞ OLABİLİR — bak: Files.Root. Sınır ise anlamlı
+	// olmak zorunda: sıfır sınır her yüklemeyi reddederdi ve sebebi
+	// ekranda "dosya çok büyük" diye görünürdü.
+	if c.Files.MaxBytes <= 0 {
+		problems = append(problems, fmt.Errorf(
+			"%s sıfır ya da negatif olamaz (örnek: 10485760)",
+			keyFilesMaxBytes))
 	}
 
 	problems = append(problems, c.validateAuth()...)

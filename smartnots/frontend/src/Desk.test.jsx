@@ -2,6 +2,7 @@
 
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AuthContext } from "./auth/AuthProvider.jsx";
@@ -25,7 +26,13 @@ function ciz() {
         status: "authenticated",
       }}
     >
-      <Desk />
+      {/* Desk ARTIK ADRESİ OKUYOR: hangi listenin, hangi notun açık
+          olduğu `useParams`'tan geliyor (07 design → karar 2). Router'sız
+          çizilemez. Buradaki testler yerleşime bakıyor, o yüzden kök
+          adres yeterli; adres testleri routes.test.jsx'te. */}
+      <MemoryRouter initialEntries={["/"]}>
+        <Desk />
+      </MemoryRouter>
     </AuthContext.Provider>,
   );
 }
@@ -49,6 +56,21 @@ describe("Konu ağacı rayı", () => {
     await user.click(await screen.findByLabelText("Konu ağacını gizle"));
 
     expect(screen.queryByText("Başlık / Not ekle")).toBeNull();
+  });
+
+  it("şerit kendi yığın bağlamını yükseltiyor", () => {
+    // NE ÖLÇÜYOR: yalnız sınıfın yerinde durduğunu. jsdom hiçbir şey
+    // boyamıyor, yığın sırası ölçülemiyor.
+    //
+    // YİNE DE DURUYOR: arama kutusunun açılır listesi şeridin dışına
+    // taşıyor ve bu sınıf silinince not yüzeyi listenin önüne geçiyor
+    // — yazılar iç içe giriyor. Gözle görülene kadar fark edilmeyen,
+    // hiçbir başka testin dokunmadığı bir kırılma.
+    const { container } = ciz();
+    const serit = container.querySelector("header");
+
+    expect(serit.className).toContain("z-30");
+    expect(serit.className).toContain("relative");
   });
 
   it("kapalıyken ızgara DURUYOR ve geri açıyor", async () => {

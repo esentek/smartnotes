@@ -1,6 +1,8 @@
 // Not sayfasının sağındaki etiket rayı.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+import { tags as tagsApi } from "../api/tags.js";
 
 import { RailToggle } from "../ui/RailToggle.jsx";
 import { ResizeHandle } from "../ui/ResizeHandle.jsx";
@@ -28,9 +30,54 @@ import {
 // Genişliği ve açık/kapalı durumu KENDİ tutuyor, Desk'ten gelmiyor: ray
 // yalnız not sayfasında var ve durumu yukarı taşımak Desk'e kullanmadığı
 // alanlar eklemek olurdu.
-export function TagRail() {
+// GORUNUMLER, rayın iki görünümü (08 design → karar 7).
+const GORUNUMLER = [
+  { deger: "not", ad: "Bu notun etiketleri" },
+  { deger: "hepsi", ad: "Tüm etiketler" },
+];
+
+export function TagRail({ aciklamalar, onEtiket }) {
   const [genislik, setGenislik] = useState(() => readWidth(ETIKET));
   const [kapali, setKapali] = useState(() => readCollapsed(ETIKET));
+
+  const [gorunum, setGorunum] = useState("not");
+
+  // hepsi, hesaptaki bütün etiketler ve sayıları.
+  //
+  // "Bu notun etiketleri" görünümünde de LAZIM: orada gösterilen sayı
+  // nottaki değil TOPLAM eşleşme sayısı — kullanıcının merak ettiği
+  // şey "bu etikete tıklarsam kaç şey göreceğim"
+  // (08 design → karar 7).
+  const [hepsi, setHepsi] = useState([]);
+
+  useEffect(() => {
+    let iptal = false;
+
+    tagsApi
+      .list()
+      .then((r) => {
+        if (!iptal) setHepsi(r?.tags || []);
+      })
+      .catch(() => {
+        // Ray boş kalıyor. Hata dili kullanılmıyor: etiketi olmayan
+        // bir defter de geçerli bir defter.
+      });
+
+    return () => {
+      iptal = true;
+    };
+    // `aciklamalar` değişince tazeleniyor: etiket eklendiğinde
+    // sayılar da değişiyor.
+  }, [aciklamalar]);
+
+  // nottakiler, açık olan nottaki etiket adları.
+  const nottakiler = new Set();
+  for (const a of aciklamalar || []) {
+    for (const e of a.tags || []) nottakiler.add(e);
+  }
+
+  const liste =
+    gorunum === "hepsi" ? hepsi : hepsi.filter((t) => nottakiler.has(t.tag));
 
   function katla() {
     const yeni = !kapali;
@@ -87,13 +134,57 @@ export function TagRail() {
               />
             </div>
 
-            {/* Boş olmak HATA DEĞİL: etiket açıklamaya takılıyor ve
-                açıklama henüz yok. Kırmızı bir uyarı ya da "hata" dili
+            {/* İKİ GÖRÜNÜM. "Tüm etiketler" defterin tamamını
+                gösteriyor: etiket evrensel, konu başlığı ağacından
+                bağımsız (08 design → karar 3, 7). */}
+            <div className="mt-3 flex gap-1 border-t border-line/60 pt-3">
+              {GORUNUMLER.map((g) => (
+                <button
+                  key={g.deger}
+                  type="button"
+                  onClick={() => setGorunum(g.deger)}
+                  aria-pressed={gorunum === g.deger}
+                  className={
+                    "min-w-0 flex-1 truncate rounded-lg px-1.5 py-1 text-[0.6875rem] " +
+                    (gorunum === g.deger
+                      ? "bg-accentSoft text-accent"
+                      : "text-muted hover:bg-card")
+                  }
+                >
+                  {g.ad}
+                </button>
+              ))}
+            </div>
+
+            {/* Boş olmak HATA DEĞİL: etiketi olmayan bir defter de
+                geçerli bir defter. Kırmızı bir uyarı ya da "hata" dili
                 kullanılmıyor. */}
-            <p className="mt-3 border-t border-line/60 pt-3 text-xs leading-5 text-muted">
-              Etiketler açıklamalara takılıyor. Açıklama eklemeye başlayınca
-              buraya düşecek.
-            </p>
+            {liste.length === 0 ? (
+              <p className="mt-3 text-xs leading-5 text-muted">
+                {gorunum === "not"
+                  ? "Bu notta etiket yok. Bir cümle seçip etiket ekleyebilirsin."
+                  : "Henüz hiç etiket yok."}
+              </p>
+            ) : (
+              <ul className="mt-3 space-y-0.5">
+                {liste.map((t) => (
+                  <li key={t.tag}>
+                    <button
+                      type="button"
+                      onClick={() => onEtiket(t.tag)}
+                      className="flex w-full items-baseline gap-2 rounded-lg px-1.5 py-1 text-left hover:bg-card"
+                    >
+                      <span className="min-w-0 flex-1 truncate text-sm text-mark">
+                        #{t.tag}
+                      </span>
+                      <span className="shrink-0 text-xs text-muted">
+                        {t.count}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </>
         )}
       </aside>

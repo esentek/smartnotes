@@ -16,7 +16,6 @@ export function NoteActions({
   statuses,
   onPickStatus,
   onRename,
-  onEditSource,
   onMove,
   onDelete,
 }) {
@@ -103,7 +102,6 @@ export function NoteActions({
 
           <Ayirici />
           <Oge onClick={() => sec(onRename)}>Yeniden Adlandır</Oge>
-          <Oge onClick={() => sec(onEditSource)}>Linki Düzenle</Oge>
           <Oge onClick={() => sec(onMove)}>Taşı</Oge>
 
           <Ayirici />

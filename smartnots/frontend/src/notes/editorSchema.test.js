@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
+  ACIKLAMA_ISARETI,
   BOYUTLAR,
   BOYUT_ALT,
   BOYUT_UST,
@@ -105,7 +106,7 @@ describe("istemci ve sunucu beyaz listesi", () => {
     // kaybıydı. Kapalı kalanlar bir makalede bilgi taşımayanlar.
     const dugumler = goKumesi("izinliDugumler");
 
-    for (const kapali of ["horizontalRule", "table", "tableRow", "image"]) {
+    for (const kapali of ["horizontalRule", "table", "tableRow"]) {
       expect(dugumler.has(kapali)).toBe(false);
     }
     for (const yeni of [
@@ -114,6 +115,10 @@ describe("istemci ve sunucu beyaz listesi", () => {
       "codeBlock",
       "taskList",
       "taskItem",
+
+      // RESİM ARTIK AÇIK (ADR-0033). Önce bu satır `kapali`
+      // listesindeydi: gövde resim taşıyamıyordu.
+      "image",
     ]) {
       expect(dugumler.has(yeni)).toBe(true);
     }
@@ -126,6 +131,39 @@ describe("istemci ve sunucu beyaz listesi", () => {
     ]) {
       expect(dugumler.has(acik)).toBe(true);
     }
+  });
+
+  it("açıklama işaretinin ADI iki tarafta aynı", () => {
+    // Bu işaret `goKumesi` ile okunamıyor: sunucuda beyaz listeye
+    // tırnaklı bir dize değil `markAnnotation` SABİTİ yazılı — ad üç
+    // yerde geçtiği için orada sabite çıkarılmış.
+    //
+    // O yüzden sabitin DEĞERİ okunuyor. Ad iki tarafta aynı olmazsa
+    // istemcinin koyduğu işaret kayıt sırasında beyaz listeden geçmez
+    // ve sessizce atılır: kullanıcı noktalı çizgiyi görür, kaydedip
+    // yenileyince gitmiş olur.
+    const m = /markAnnotation = "([a-zA-Z]+)"/.exec(GO);
+    expect(m).not.toBeNull();
+    expect(ACIKLAMA_ISARETI).toBe(m[1]);
+  });
+
+  it("açıklama işareti sunucunun beyaz listesinde", () => {
+    // Adın aynı olması yetmiyor; işaretin listede olması da gerekiyor.
+    //
+    // YORUM SATIRLARI AYIKLANIYOR. İlk hâli `toContain` ile arıyordu ve
+    // deneyle görüldü: satır `// markAnnotation: true,` hâline
+    // getirildiğinde — yani işaret beyaz listeden ÇIKARILDIĞINDA — test
+    // yeşil kalıyordu, çünkü yorumun içinde de o metin var.
+    const blok = GO.split("var izinliIsaretler = map[string]bool{")[1];
+    expect(blok).toBeTruthy();
+
+    const satirlar = blok
+      .split("}")[0]
+      .split("\n")
+      .map((t) => t.trim())
+      .filter((t) => t && !t.startsWith("//"));
+
+    expect(satirlar.some((t) => t.startsWith("markAnnotation:"))).toBe(true);
   });
 
   it("sunucunun işaret listesi araç çubuğunu karşılıyor", () => {

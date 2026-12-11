@@ -12,6 +12,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"os/signal"
@@ -34,7 +35,31 @@ import (
 // olmazsa yanlış bir adres verildiğinde uygulama sessizce askıda kalır.
 const connectTimeout = 10 * time.Second
 
+// rebuildTimeout, arama satırlarını baştan üretmek için verilen süre.
+//
+// Açılış süresinden AYRI ve çok daha uzun: komut bütün notları tarıyor.
+// Sınırsız bırakılmadı — veritabanı yanıt vermezse komut sessizce askıda
+// kalırdı.
+const rebuildTimeout = 30 * time.Minute
+
+// rebuildSearch, "sunucuyu açma, arama satırlarını baştan üret ve çık".
+//
+// AYRI BİR BİNARY DEĞİL, aynı binary'ye bir bayrak: ADR-0028 arka ucun
+// TEK çalıştırılabilir dosya olmasını söylüyor. Ayrıca düz metni üreten
+// kod (PlainText, AnnotationSearchText) böylece tek yerde kalıyor —
+// ayrı bir betik onu yeniden yazmak zorunda kalırdı ve iki uygulama
+// zamanla ayrı düşerdi.
+//
+// Çalıştırma:  docker compose run --rm api -rebuild-search
+var rebuildSearch = flag.Bool("rebuild-search", false,
+	"arama satırlarını bütün notlardan baştan üret ve çık")
+
 func main() {
+	// Bayraklar HER ŞEYDEN ÖNCE: ayarlar okunmadan hangi işi yapacağımız
+	// belli olmalı. Docker'da hiç bayrak verilmiyor ve varsayılan hâl
+	// normal sunucu.
+	flag.Parse()
+
 	// Asıl iş run() içinde: defer'lerin çalışması için main'de os.Exit
 	// çağrılmadan önce run'ın dönmesi gerekiyor.
 	if err := run(); err != nil {
@@ -184,6 +209,11 @@ func run() error {
 		Router: apiGroup,
 
 		RequestTimeout: cfg.Server.RequestTimeout,
+
+		// Resim deposu (ADR-0033). Kök BOŞ olabilir: uygulama yine
+		// açılıyor ve yalnız yükleme ucu hata veriyor.
+		FilesRoot:     cfg.Files.Root,
+		FilesMaxBytes: cfg.Files.MaxBytes,
 	})
 	if err != nil {
 		lg.Error("notes-modulu-kurulamadi", zap.Error(err))
@@ -219,6 +249,28 @@ func run() error {
 		return err
 	}
 	lg.Info("indexler-kuruldu", zap.Int("count", count))
+
+	// --- 7b. Bakım yolu ---
+	//
+	// INDEX'LERDEN SONRA, sunucudan ÖNCE: satırlar index'siz bir
+	// koleksiyona yazılsaydı arama onları bulamazdı. Sunucu hiç
+	// açılmıyor — bu komut istek kabul etmek için değil.
+	if *rebuildSearch {
+		rebuildCtx, cancel := context.WithTimeout(
+			context.Background(), rebuildTimeout)
+		defer cancel()
+
+		lg.Info("arama-satirlari-yeniden-kuruluyor")
+
+		yazilan, err := notesModule.RebuildSearch(rebuildCtx)
+		if err != nil {
+			lg.Error("arama-satirlari-kurulamadi", zap.Error(err))
+			return err
+		}
+
+		lg.Info("arama-satirlari-kuruldu", zap.Int("rows", yazilan))
+		return nil
+	}
 
 	// Sunucu goroutine'de dinler; hatası ayrı kanaldan ana akışa taşınır.
 	// Taşınmazsa açılış hatası (adres kullanımda, port izni yok) sessizce

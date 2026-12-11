@@ -137,6 +137,21 @@ Bu proje için özellikle kritik: Türkçede **üç ayrı şeye "başlık"** den
 (ağaçtaki düğüm, notun adı, web sayfasının adı). Kodda üçü ayrı terimdir.
 Sözlüğe bakmadan bu kelimeler kullanılmaz.
 
+**Kullanıcının yazdığı metne `strings.ToLower` uygulanmaz.** Türkçede
+`I/ı` ve `İ/i` ayrı çiftler; Go'nun Unicode varsayılanı bunu bilmiyor ve
+sessizce yanlış cevap veriyor. Harf büyüklüğünü yok sayan karşılaştırma
+veritabanına yaptırılır (`collation {locale: "tr", strength: 2}`).
+`strings.EqualFold` yalnız bir tarafı ASCII sabit olan karşılaştırmada
+kullanılır. Ayrıntı:
+[ADR-0034](docs/02-architecture/adr/tr/0034-turkce-metin-karsilastirma.md).
+
+**Aramada `collation` çalışmaz.** `$text` ve `$regex` ona hata vermeden,
+sessizce yok sayıyor. Aramada katlama metin dizininin dilinden geliyor
+(`default_language: "turkish"`). Yeni bir arama sorgusu yazarken
+collation vermek işe yaramaz — dizinin kendisi doğru dille kurulmuş
+olmalı. Ayrıntı:
+[ADR-0035](docs/02-architecture/adr/tr/0035-arama-karsilastirmasi.md).
+
 ## Kütüphane kuralı
 
 Kütüphane seçiminin ölçütü **alan değil güvenilirliktir**: kaynağı belli,

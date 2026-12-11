@@ -54,6 +54,23 @@ type NodeAttrs struct {
 	Level     int    `json:"level,omitempty" bson:"level,omitempty"`
 	TextAlign string `json:"textAlign,omitempty" bson:"textAlign,omitempty"`
 	Checked   *bool  `json:"checked,omitempty" bson:"checked,omitempty"`
+
+	// Src ve Alt YALNIZ resim düğümünde anlamlı.
+	//
+	// `Width`/`Height`/`Style` YOK: boyut ekranda CSS ile veriliyor.
+	// Nitelik olarak saklamak, kullanıcıya bir yeniden boyutlandırma
+	// arayüzü borcu demekti (07 design → karar 16).
+	Src string `json:"src,omitempty" bson:"src,omitempty"`
+	Alt string `json:"alt,omitempty" bson:"alt,omitempty"`
+
+	// Width, resmin genişliği YÜZDE olarak (10-100).
+	//
+	// PİKSEL DEĞİL YÜZDE: not gövdesinin genişliği ekrana göre
+	// değişiyor. Piksel saklansaydı dar bir ekranda resim kolonu
+	// taşardı ya da geniş ekranda minik kalırdı.
+	//
+	// Yükseklik YOK: oranı tarayıcı koruyor.
+	Width int `json:"width,omitempty" bson:"width,omitempty"`
 }
 
 // Mark, bir metin parçasına takılan biçim.
@@ -69,7 +86,20 @@ type MarkAttrs struct {
 	FontFamily string `json:"fontFamily,omitempty" bson:"fontFamily,omitempty"`
 	FontSize   string `json:"fontSize,omitempty" bson:"fontSize,omitempty"`
 	Href       string `json:"href,omitempty" bson:"href,omitempty"`
+
+	// ID, `annotation` işaretinin bağlı olduğu açıklama kaydı.
+	//
+	// Açıklamanın gövdeyle TEK bağı bu. Eski plan karakter aralığı
+	// saklıyordu ve gövde düzenlenince yeniden hizalama gerekiyordu;
+	// işaret metne yapışık yaşadığı için o kod hiç yazılmadı
+	// (ADR-0032, 07 design → karar 12).
+	ID string `json:"id,omitempty" bson:"id,omitempty"`
 }
+
+// markAnnotation, açıklama işaretinin tip adı. Sabit, çünkü üç yerde
+// geçiyor ve dize olarak tekrarlanırsa birinde yazım hatası sessiz bir
+// davranış değişikliği olur.
+const markAnnotation = "annotation"
 
 // İzinli düğüm tipleri.
 //
@@ -88,6 +118,10 @@ var izinliDugumler = map[string]bool{
 	"bulletList":  true,
 	"orderedList": true,
 	"listItem":    true,
+
+	// RESİM (ADR-0033). `src` serbest adres KABUL ETMİYOR: yalnız
+	// kendi dosya ucumuzun biçimi geçiyor, aşağıya bak.
+	"image": true,
 }
 
 // İzinli işaret tipleri.
@@ -100,11 +134,22 @@ var izinliIsaretler = map[string]bool{
 	"code":      true,
 	"highlight": true,
 	"link":      true,
+
+	// Açıklama işareti. Zemin BOYAMIYOR — zemin `highlight`'ın ve ikisi
+	// aynı şeye benzerse kullanıcı ayırt edemiyor. Metnin altına noktalı
+	// çizgi çiziliyor (07 design → karar 5).
+	markAnnotation: true,
 }
 
 // İzinli yazı tipleri. Sistemde kurulu olanları tarayıcıdan sormak
 // mümkün değil; seçilmiş bir küme sunuluyor ve sunucu da onu tanıyor.
 var izinliYaziTipleri = map[string]bool{
+	// PAKETLE GELEN İKİ AİLE. Diğerleri işletim sisteminde kurulu
+	// geliyor; bu ikisi uygulamanın kendi dosyalarından (`@fontsource`)
+	// iniyor, yani dışarıya istek gitmiyor.
+	"\"Literata Variable\", Georgia, serif":     true,
+	"\"Inter Variable\", system-ui, sans-serif": true,
+
 	"Georgia, serif":                      true,
 	"\"Times New Roman\", serif":          true,
 	"\"Palatino Linotype\", serif":        true,
@@ -191,6 +236,20 @@ func temizDugumler(in []Node) []Node {
 
 	out := make([]Node, 0, len(in))
 	for _, n := range in {
+		// RESİM DÜĞÜMÜ, ADRESİ BİZİM DEĞİLSE TAMAMEN DÜŞÜYOR.
+		//
+		// Diğer düğümlerde çocuklar kurtarılıyor; resmin çocuğu yok ve
+		// adresi olmayan bir resim ekranda kırık bir kutu demek.
+		//
+		// Bu satır beyaz listenin hotlink'e açılmasını engelliyor:
+		// yapıştırılan sayfanın `<img src="https://...">` düğümleri
+		// tam burada ölüyor (07 design → karar 14).
+		if n.Type == "image" {
+			if n.Attrs == nil || FileIDFromSrc(n.Attrs.Src) == "" {
+				continue
+			}
+		}
+
 		if !izinliDugumler[n.Type] {
 			// Düğüm atılıyor ama ÇOCUKLARI KURTARILIYOR: tanınmayan bir
 			// sarmalayıcı yüzünden içindeki metnin de gitmesi,
@@ -275,6 +334,15 @@ func temizNitelikler(tip string, a MarkAttrs) (MarkAttrs, bool) {
 		}
 		return MarkAttrs{Href: href}, true
 
+	case markAnnotation:
+		// Kimliği bozuk bir açıklama işareti ATILIYOR, kimliksiz
+		// bırakılmıyor: kimliksiz işaret noktalı çizgi çizer ama
+		// tıklandığında açacak bir iplik bulamaz.
+		if !ValidAnnotationID(a.ID) {
+			return MarkAttrs{}, false
+		}
+		return MarkAttrs{ID: a.ID}, true
+
 	default:
 		// bold, italic, underline, strike: niteliği yok.
 		return MarkAttrs{}, true
@@ -307,8 +375,20 @@ func gecerliRenk(s string) bool {
 // sayabiliyor, belgenin kendi ağırlığını sayamıyor. Biçim yüzünden
 // "sınırı aştın" demek anlaşılmaz bir ret olurdu (design → karar 4).
 //
-// Saklanmıyor, türetiliyor: saklanan ikinci bir kopya belgeyle zamanla
-// ayrı düşer ve düzeltme yolu olmaz.
+// ARAMA İÇİN SAKLANIYOR (09). Bu yorum önce "saklanmıyor, türetiliyor"
+// diyordu ve sebebi doğruydu: saklanan ikinci bir kopya belgeyle zamanla
+// ayrı düşer. Ama arama o kopya olmadan kurulamıyor — veritabanı
+// belgenin iç içe düğümlerinde bir söz dizisi arayamıyor (ADR-0035).
+//
+// Korkulan şeye karşı üç önlem var:
+//   - Kopya `search` koleksiyonunda, bu fonksiyonun çıktısından
+//     üretiliyor; ikinci bir hesap yolu yok.
+//   - Yazma, gövdenin yazıldığı iki depo metoduna bağlı ve tek bir
+//     tazeleme fonksiyonundan geçiyor.
+//   - Ayrı düşerse `server -rebuild-search` baştan üretiyor.
+//
+// Uzunluk sınırı hâlâ BURADAN sayılıyor: kullanıcı yazdığı metni
+// sayabiliyor, belgenin kendi ağırlığını sayamaz.
 func PlainText(d Document) string {
 	var b strings.Builder
 	yaz(&b, d.Content)
@@ -372,7 +452,21 @@ func DocumentFromText(s string) Document {
 // hiyerarşi orada anlam taşımıyor ve çizimde de ayırt edilemiyor.
 const MaxBaslikSeviyesi = 3
 
+// Resmin genişlik aralığı, yüzde olarak.
+//
+// Alt sınır %10: daha küçüğü tıklanabilir bir hedef olmaktan
+// çıkıyor. Üst sınır %100: gövdenin kolonundan taşan bir resim
+// okuma genişliğini bozuyor.
+const (
+	MinImageWidth = 10
+	MaxImageWidth = 100
+)
+
 // izinliHizalar, metin hizalaması.
+//
+// RESİMDE DE KULLANILIYOR: hizalama zaten her düğüm için
+// doğrulanıyor ve resim için ayrı bir nitelik uydurmak, aynı şeyi
+// iki ayrı yerde doğrulamak olurdu (07 design → karar 16).
 var izinliHizalar = map[string]bool{
 	"left":    true,
 	"center":  true,
@@ -402,6 +496,27 @@ func temizDugumNitelikleri(tip string, a *NodeAttrs) *NodeAttrs {
 			out.Level = a.Level
 		} else {
 			out.Level = 1
+		}
+
+	case "image":
+		// Adres YUKARIDA doğrulandı; buraya ancak geçerliyse geliyor.
+		out.Src = a.Src
+
+		// Genişlik ARALIK dışındaysa nitelik hiç yazılmıyor ve resim
+		// varsayılan boyutta çiziliyor. Kırpmak yerine düşürmek:
+		// aralığın dışında bir değer gönderen istemci zaten bozuk,
+		// onun sayısını "düzeltmek" uydurma bir boyut üretmek olurdu.
+		if a.Width >= MinImageWidth && a.Width <= MaxImageWidth {
+			out.Width = a.Width
+		}
+
+		// Alt metin kullanıcının yazdığı şey: uzunluğu sınırlanıyor ama
+		// içeriğine karışılmıyor. Çizilirken metin olarak çiziliyor,
+		// yani içindeki işaretler kod olmuyor.
+		if len(a.Alt) > MaxAltRunes {
+			out.Alt = a.Alt[:MaxAltRunes]
+		} else {
+			out.Alt = a.Alt
 		}
 
 	case "taskItem":

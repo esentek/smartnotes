@@ -62,14 +62,35 @@ type NoteRepository interface {
 	// UpdateTitle, notun adını değiştirir.
 	UpdateTitle(ctx context.Context, userID, id, title string) error
 
-	// UpdateSourceURL, notun kaynak linkini değiştirir.
+	// AddSource, nota kaynak ekler ve eklenen kaydı döner.
 	//
-	// Link YALNIZ künye: sunucu o adrese istek atmıyor (ADR-0020).
-	// Değiştirilmesi bu yüzden hiçbir dış çağrıyı tetiklemiyor.
-	UpdateSourceURL(ctx context.Context, userID, id, sourceURL string) error
+	// KİMLİĞİ DEPO ÜRETİYOR: istemci üretseydi aynı kimliği iki kere
+	// gönderebilirdi.
+	//
+	// Eski tek alanlı `sourceUrl` taşıyan bir kayda yazarken o alan
+	// listeye taşınıyor ve temizleniyor (07 design → karar 18).
+	AddSource(ctx context.Context, userID, id string, s domain.Source) (domain.Source, error)
 
-	// UpdateBody, notun gövdesini değiştirir.
-	UpdateBody(ctx context.Context, userID, id string, body domain.Document) error
+	// RemoveSource, kaynağı listeden çıkarır.
+	RemoveSource(ctx context.Context, userID, id, sourceID string) error
+
+	// UpdateBody, notun gövdesini yazar ve işareti kalkan açıklamaları
+	// kayıttan ÇIKARIR.
+	//
+	// İkisi AYNI çağrıda çünkü birbirine bağlı: gövdeden bir işaret
+	// kalkınca karşılığı olan iplik de kalkıyor (07 design → karar 10).
+	// Ayrı çağrılar olsaydı araya bir hata girdiğinde gövde yeni,
+	// açıklamalar eski kalabilirdi — ADR-0011 gömmeyi tam bu yüzden
+	// seçti ve bu projede transaction yok.
+	//
+	// `removedAnnotationIDs` bir SİLME LİSTESİ; kalan açıklamalar
+	// gönderilmiyor. Kalanların tamamı yazılsaydı bir yarış açılırdı:
+	// oto-kayıt 1,2 saniyede bir çalışıyor ve bu çağrının okuduğu diziden
+	// sonra eklenen bir halka, geri yazılan eski diziyle silinirdi.
+	UpdateBody(
+		ctx context.Context, userID, id string,
+		body domain.Document, removedAnnotationIDs []string,
+	) error
 
 	// UpdateStatus, notun okuma statüsünü değiştirir.
 	UpdateStatus(
@@ -84,5 +105,80 @@ type NoteRepository interface {
 	UpdateTopic(ctx context.Context, userID, id, topicID string) error
 
 	// Delete, notu siler.
+	//
+	// Açıklamaları ve halkaları için AYRI silme yok: notun dokümanının
+	// içinde yaşıyorlar, tek `deleteOne` hepsini götürüyor (ADR-0011).
 	Delete(ctx context.Context, userID, id string) error
+
+	// --- Açıklama ---
+	//
+	// AÇIKLAMA SİLME METODU YOK ve bu bilinçli: istemci gövdeden işareti
+	// kaldırıyor, gövde kaydı da karşılığı olmayan ipliği düşürüyor
+	// (07 design → karar 13). Ayrı bir silme metodu iki yere dokunurdu
+	// ve bu projede transaction yok.
+
+	// AddAnnotation, nota yeni bir açıklama kaydı ekler ve ATANAN
+	// kimliği döner.
+	//
+	// Kimliği DEPO üretiyor, `Create` ile aynı kalıpta: biçimi
+	// veritabanının kimlik biçimi ve domain onu bilmiyor (ADR-0005).
+	// İstemci üretseydi aynı kimliği iki kere gönderebilir ya da başka
+	// bir açıklamanın kimliğini tahmin edebilirdi.
+	//
+	// Gövdedeki işareti İSTEMCİ koyuyor ve ilk oto-kayıtla geliyor. Sıra
+	// bu yönde olmak zorunda: işaretin taşıdığı kimliği sunucu üretiyor,
+	// yani kayıt önce doğmalı.
+	//
+	// Arada kalan pencerede kayıt var, işaret yok. Zararsız: gövde
+	// kaydı işareti olmayan ipliği atar, kullanıcı da yeniden ekler.
+	// Tersi olsaydı (işaret önce) tıklanınca açılmayan bir çizgi
+	// kalırdı.
+	AddAnnotation(
+		ctx context.Context, userID, noteID, selectedText string,
+	) (id string, err error)
+
+	// AddTurn, bir ipliğin SONUNA halka ekler ve atanan kimliği döner.
+	//
+	// Sıra numarasını da depo veriyor: var olan en büyük numaranın bir
+	// fazlası. İstemci veremez, çünkü ipliğin o anki hâlini bilmiyor.
+	AddTurn(
+		ctx context.Context, userID, noteID, annotationID string,
+		payload domain.Document,
+	) (turnID string, err error)
+
+	// UpdateTurn, tek bir halkanın içeriğini değiştirir.
+	//
+	// YALNIZ o halka yazılıyor, iplik yeniden yazılmıyor: aynı anda
+	// başka bir halka eklenirse onu kaybetmemek için.
+	UpdateTurn(
+		ctx context.Context, userID, noteID, annotationID, turnID string,
+		payload domain.Document,
+	) error
+
+	// DeleteTurn, bir ipliğin tek halkasını siler.
+	//
+	// Kalan halkaların `seq` değerleri DEĞİŞMİYOR: bir halkaya verilen
+	// numara ömrü boyunca aynı kalıyor, yoksa açık bir ipliğin
+	// numaraları kullanıcının gözü önünde kayardı.
+	DeleteTurn(
+		ctx context.Context, userID, noteID, annotationID, turnID string,
+	) error
+
+	// AddTag, açıklamaya etiket takar.
+	//
+	// ETİKET AYRI BİR KAYIT DEĞİL, bir ad. Açıklamanın içinde bir dizi
+	// olarak yaşıyor (ADR-0011): ayrı koleksiyon olsaydı her açıklama
+	// okumasında ikinci bir sorgu gerekirdi ve etiketin tek başına bir
+	// ömrü yok — takılı olduğu açıklama gidince o da gidiyor.
+	//
+	// Aynı ad ikinci kere takılamıyor ve bu SESSİZ: kullanıcı zaten
+	// takılı olanı tekrar takmaya çalıştığında hata görmesi gereksiz,
+	// istediği sonuç zaten duruyor.
+	AddTag(ctx context.Context, userID, noteID, annotationID, tag string) error
+
+	// RemoveTag, etiketi açıklamadan çıkarır.
+	//
+	// Aynı adın BAŞKA açıklamalardaki kullanımları etkilenmiyor: etiket
+	// paylaşılan bir kayıt değil, her açıklamada ayrı duran bir ad.
+	RemoveTag(ctx context.Context, userID, noteID, annotationID, tag string) error
 }

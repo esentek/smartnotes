@@ -59,6 +59,19 @@ services:
       # burada ezilebilir olması uçtan uca doğrulama içindir — süreyi
       # saniyelere çekip sessiz yenilemenin çalıştığı görülüyor.
       AUTH_ACCESS_TOKEN_TTL: ${AUTH_ACCESS_TOKEN_TTL:-15m}
+      # Resim deposunun konteyner İÇİNDEKİ yolu (ADR-0033). Aşağıdaki
+      # bind mount bunu makinenin diskine bağlıyor.
+      FILES_ROOT: ${FILES_ROOT:-/var/lib/smartnots/files}
+
+    volumes:
+      # RESİM DEPOSU KONTEYNERİN İÇİNDE DEĞİL.
+      #
+      # Konteyner her derlemede siliniyor; içeride olsaydı yüklenen
+      # resimler de giderdi. Named volume yerine BIND MOUNT: dosyalar
+      # makinede görünür bir klasörde dursun, yedeklenebilsin
+      # (ADR-0033).
+      - ./.data/files:/var/lib/smartnots/files
+
     ports:
       # Yayınlanan port parametreli: bu makinede başka projelerin konteynerleri
       # de 8080'i kullanıyor. Çakışma olursa .env içinde API_PORT değiştirilir;

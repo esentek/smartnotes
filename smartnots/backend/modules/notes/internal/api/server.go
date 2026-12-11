@@ -25,10 +25,21 @@ type Commands struct {
 	CreateNote    *command.CreateNoteHandler
 	RenameNote    *command.RenameNoteHandler
 	UpdateBody    *command.UpdateBodyHandler
-	UpdateSource  *command.UpdateSourceHandler
+	AddSource     *command.AddSourceHandler
+	RemoveSource  *command.RemoveSourceHandler
 	SetNoteStatus *command.SetNoteStatusHandler
 	MoveNote      *command.MoveNoteHandler
 	DeleteNote    *command.DeleteNoteHandler
+
+	UploadImage *command.UploadImageHandler
+
+	AddAnnotation *command.AddAnnotationHandler
+	AddTurn       *command.AddTurnHandler
+	UpdateTurn    *command.UpdateTurnHandler
+	DeleteTurn    *command.DeleteTurnHandler
+
+	AddTag    *command.AddTagHandler
+	RemoveTag *command.RemoveTagHandler
 }
 
 // Queries, yalnız okuyan use case'ler.
@@ -40,6 +51,12 @@ type Queries struct {
 	ListNotes  *query.ListNotesHandler
 	GetNote    *query.GetNoteHandler
 	CountNotes *query.CountNotesHandler
+	GetFile    *query.GetFileHandler
+
+	ListTags *query.ListTagsHandler
+	GetTag   *query.GetTagHandler
+
+	SearchNotes *query.SearchNotesHandler
 }
 
 // Handlers, modülün bütün use case'leri. module.go dolduruyor (ADR-0026).
@@ -110,6 +127,23 @@ func Register(r fiber.Router, opts Options) {
 	notes.Get("/counts",
 		httpserver.Serve(q.CountNotes, fiber.StatusOK, t))
 
+	// ARAMA DA /:id'DEN ÖNCE ve aynı sebeple. İlk yazımda en sona
+	// konmuştu: `/notes/search` adresi `/notes/:id` rotasına takıldı,
+	// "search" bir not kimliği sanıldı ve uç 404 döndü. Birim testleri
+	// bunu yakalamadı — handler doğru çalışıyordu, ona hiç
+	// gelinmiyordu. Uçtan uca kontrol yakaladı; nöbetçisi artık
+	// server_test.go içindeki sıra testi.
+	//
+	// /notes ALTINDA olması bilinçli: aradığı şey notlar — notun adı,
+	// gövdesi ve açıklamaları. Etiket araması buraya girmiyor, var olan
+	// /tags ucunu kullanıyor (09 design → karar 6).
+	//
+	// Söz ve kapsam SORGU DİZİSİNDE, yolda değil: aranan söz serbest
+	// metin ve yolda taşınması adresi kaçışlı karakterlerle
+	// doldururdu.
+	notes.Get("/search",
+		httpserver.Serve(q.SearchNotes, fiber.StatusOK, t))
+
 	// 201: yeni bir kaynak doğuyor ve yanıt onun kimliğini taşıyor.
 	notes.Post("",
 		httpserver.Serve(c.CreateNote, fiber.StatusCreated, t))
@@ -127,11 +161,19 @@ func Register(r fiber.Router, opts Options) {
 	notes.Patch("/:id/body",
 		httpserver.Serve(c.UpdateBody, fiber.StatusOK, t))
 
-	// Kaynak linki de AYRI uç: adın kuralı boş olamamak, linkin kuralı
-	// şema listesi. İkisi tek PATCH içinde olsaydı handler hangi alanın
-	// geldiğine bakıp hangi kuralı uygulayacağına karar ederdi.
-	notes.Patch("/:id/source",
-		httpserver.Serve(c.UpdateSource, fiber.StatusOK, t))
+	// KAYNAKLAR BİR LİSTE, tek alan değil (07 design → karar 18).
+	//
+	// Eski `PATCH /:id/source` ucu KALKTI: tek bir adresi değiştiren
+	// bir uç, listeye eklemeyi ve listeden çıkarmayı anlatamıyor.
+	//
+	// Ekleme notun tamamını döndürüyor çünkü kimliği sunucu üretiyor
+	// ve istemci listeyi yeniden çiziyor.
+	notes.Post("/:id/sources",
+		httpserver.Serve(c.AddSource, fiber.StatusCreated, t))
+
+	// 200, 204 DEĞİL: silindikten sonra kalan liste dönüyor.
+	notes.Delete("/:id/sources/:sourceId",
+		httpserver.Serve(c.RemoveSource, fiber.StatusOK, t))
 
 	notes.Patch("/:id/status",
 		httpserver.Serve(c.SetNoteStatus, fiber.StatusOK, t))
@@ -142,6 +184,81 @@ func Register(r fiber.Router, opts Options) {
 	// 204: silmenin döndürecek bir kaynağı yok.
 	notes.Delete("/:id",
 		httpserver.Serve(c.DeleteNote, fiber.StatusNoContent, t))
+
+	// AÇIKLAMA UÇLARI.
+	//
+	// Hepsi /notes altında ve bu bilinçli: açıklama notun dokümanının
+	// içinde yaşıyor (ADR-0011), yani notundan bağımsız bir kaynak
+	// değil. Kendi köküne (/annotations/:id) konsaydı adres notun
+	// kimliğini taşımaz ve sahiplik her sorguda notu ayrıca aramayı
+	// gerektirirdi.
+	//
+	// AÇIKLAMA SİLME UCU YOK. İstemci gövdeden işareti kaldırıyor,
+	// gövde kaydı da karşılığı olmayan ipliği düşürüyor
+	// (07 design → karar 13). Ayrı bir uç iki yere dokunurdu ve bu
+	// projede transaction yok.
+	notes.Post("/:id/annotations",
+		httpserver.Serve(c.AddAnnotation, fiber.StatusCreated, t))
+
+	notes.Post("/:id/annotations/:annotationId/turns",
+		httpserver.Serve(c.AddTurn, fiber.StatusCreated, t))
+
+	notes.Patch("/:id/annotations/:annotationId/turns/:turnId",
+		httpserver.Serve(c.UpdateTurn, fiber.StatusOK, t))
+
+	// 200, 204 DEĞİL: halka silindikten sonra ipliğin kalan hâli
+	// dönüyor ve istemci onu çiziyor. Not silmede 204 olmasının sebebi
+	// orada dönecek bir kaynağın kalmaması.
+	notes.Delete("/:id/annotations/:annotationId/turns/:turnId",
+		httpserver.Serve(c.DeleteTurn, fiber.StatusOK, t))
+
+	// ETİKET UÇLARI (08 design → karar 1).
+	//
+	// Açıklamanın ALTINDA: etiket açıklamaya takılı ve sahiplik o
+	// açıklamanın notu üzerinden kontrol ediliyor.
+	//
+	// Etiket adı silmede YOLDA geliyor: silinecek şeyi yolun kendisi
+	// gösteriyor ve istek gövdesiz kalıyor. Fiber yoldaki adı
+	// çözüyor, yani boşluklu ve Türkçe harfli adlar da geçiyor.
+	notes.Post("/:id/annotations/:annotationId/tags",
+		httpserver.Serve(c.AddTag, fiber.StatusCreated, t))
+
+	// 200, 204 DEĞİL: silindikten sonra notun kalan hâli dönüyor ve
+	// istemci hem ipliği hem rayı yeniden çiziyor.
+	notes.Delete("/:id/annotations/:annotationId/tags/:tag",
+		httpserver.Serve(c.RemoveTag, fiber.StatusOK, t))
+
+	// RESİM UÇLARI (ADR-0033).
+	//
+	// Yükleme /notes altında: resim bir nota ait ve sahiplik o notun
+	// üzerinden kontrol ediliyor.
+	//
+	// Okuma ise KENDİ KÖKÜNDE (/files/:id). Sebebi: adres gövdenin
+	// içine yazılıyor ve orada notun kimliğini taşımak gereksiz bir
+	// bağ olurdu — resim başka bir nota taşınsa adres bozulurdu.
+	// Sahiplik dosyanın kendi künyesinden okunuyor.
+	//
+	// İkisi de JSON taşımıyor, o yüzden Serve değil ikizlerini
+	// kullanıyorlar.
+	notes.Post("/:id/images",
+		httpserver.ServeUpload(c.UploadImage, "file", fiber.StatusCreated, t))
+
+	// SİLME UCU YOK. Gövdeden kalkan resmin dosyası diskte kalıyor
+	// (öksüz dosya) ve bu bilerek kabul edildi: silme tek yönlü ve
+	// gövde kaydı yarıda kalabiliyor — kullanıcı resmi kesip başka
+	// yere yapıştırdığında dosyayı silmek, yapıştırdığı resmi yok
+	// etmek olurdu (ADR-0033).
+	r.Get("/files/:id", httpserver.ServeBlob(q.GetFile, t))
+
+	// ETİKET OKUMA UÇLARI KENDİ KÖKÜNDE (08 design → karar 3, 8).
+	//
+	// `/notes` altında DEĞİL: etiket evrensel, yani bir notun ya da
+	// konu başlığının altında yaşamıyor. Sonucun adresi de bu kökten
+	// türüyor ve paylaşılabiliyor.
+	r.Get("/tags", httpserver.Serve(q.ListTags, fiber.StatusOK, t))
+
+	// Etiket adı YOLDA. Boşluklu ve Türkçe harfli adlar da geçiyor:
+	r.Get("/tags/:tag", httpserver.Serve(q.GetTag, fiber.StatusOK, t))
 
 	// Dört statü /topics altında DEĞİL: konu başlığına bağlı bir kaynak değil,
 	// uygulamanın sabiti. Konu başlığı kimliği gerektirmediği için ayrı kökte.

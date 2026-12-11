@@ -86,3 +86,19 @@ auth:
   # Şifre özütünün maliyeti. Yükseldikçe kaba kuvvet zorlaşıyor ama giriş
   # ucu yavaşlıyor. Testlerde düşük tutuluyor.
   bcrypt_cost: 10
+
+files:
+  # Resim deposunun kök klasörü (ADR-0033).
+  #
+  # KONTEYNERIN İÇİNDEKİ yol; docker-compose.yml bunu bind mount ile
+  # makinenin diskine bağlıyor. Konteyner her derlemede siliniyor,
+  # bağlanmazsa yüklenen resimler de giderdi.
+  #
+  # Boş bırakılabilir: uygulama yine açılır ama resim yüklenemez.
+  root: /var/lib/smartnots/files
+
+  # Tek bir dosyanın boyut sınırı (bayt). 10 MB.
+  #
+  # Gövdenin kendisi bundan etkilenmiyor: belge yalnız adresi taşıyor,
+  # baytları değil.
+  max_bytes: 10485760

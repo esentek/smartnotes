@@ -83,16 +83,30 @@ func ToReadingStatusListResponse(
 // sahibine dönüyor. UpdatedAt de yok — listeyi sıralayan bir saklama
 // detayı, istemcinin ona göre kod yazmasını istemiyoruz.
 type NoteResponse struct {
-	ID        string `json:"id"`
-	TopicID   string `json:"topicId"`
-	Title     string `json:"title"`
-	SourceURL string `json:"sourceUrl"`
+	ID      string `json:"id"`
+	TopicID string `json:"topicId"`
+	Title   string `json:"title"`
+	// Sources, notun kaynakları.
+	//
+	// Tek alanlı `sourceUrl` KALKTI (07 design → karar 18). Eski
+	// kayıtlar okunurken listeye çevriliyor, yani istemci her zaman
+	// liste görüyor.
+	Sources []domain.Source `json:"sources"`
 
 	// Body, BİÇİMLİ BELGE — düz dize değil. 06-zengin-metin ile gövde
 	// kalın, renk, liste gibi biçimleri taşıyor ve bunlar metnin içine
 	// gömülü işaretler olarak değil yapının kendisinde duruyor.
 	Body   domain.Document `json:"body"`
 	Status string          `json:"status"`
+
+	// Annotations, notun açıklama iplikleri.
+	//
+	// LİSTEDE BOŞ, tek not okumasında dolu. Liste bir özet: yirmi notlu
+	// bir statüde her notun bütün iplikleri gönderilseydi liste
+	// yüklemesi notun kendisinden ağır olurdu. Ayrı bir özet tipi
+	// yazılmadı çünkü fark tek alan; `omitempty` ile liste yanıtında
+	// alan hiç görünmüyor.
+	Annotations []domain.Annotation `json:"annotations,omitempty"`
 }
 
 // NoteListResponse, not listesi.
@@ -117,12 +131,13 @@ type NoteCountListResponse struct {
 // ToNoteResponse, domain tipini yanıt tipine çevirir.
 func ToNoteResponse(n domain.Note) NoteResponse {
 	return NoteResponse{
-		ID:        n.ID,
-		TopicID:   n.TopicID,
-		Title:     n.Title,
-		SourceURL: n.SourceURL,
-		Body:      n.Body,
-		Status:    string(n.Status),
+		ID:          n.ID,
+		TopicID:     n.TopicID,
+		Title:       n.Title,
+		Sources:     n.Sources,
+		Body:        n.Body,
+		Status:      string(n.Status),
+		Annotations: n.Annotations,
 	}
 }
 
@@ -133,7 +148,13 @@ func ToNoteResponse(n domain.Note) NoteResponse {
 func ToNoteListResponse(ns []domain.Note) *NoteListResponse {
 	out := make([]NoteResponse, 0, len(ns))
 	for _, n := range ns {
-		out = append(out, ToNoteResponse(n))
+		r := ToNoteResponse(n)
+
+		// Açıklamalar LİSTEDEN düşüyor. Liste bir özet; iplikler
+		// notun kendisi açıldığında geliyor.
+		r.Annotations = nil
+
+		out = append(out, r)
 	}
 	return &NoteListResponse{Notes: out}
 }
@@ -149,4 +170,112 @@ func ToNoteCountListResponse(cs []NoteCount) *NoteCountListResponse {
 		})
 	}
 	return &NoteCountListResponse{Counts: out}
+}
+
+// ---- Etiket (08) ----
+
+// TagResponse, bir etiket ve eşleşme sayısı.
+type TagResponse struct {
+	Tag   string `json:"tag"`
+	Count int    `json:"count"`
+}
+
+// TagListResponse, etiket listesi.
+//
+// Dizi doğrudan değil bir nesnenin içinde dönüyor (ADR-0022).
+type TagListResponse struct {
+	Tags []TagResponse `json:"tags"`
+}
+
+// ToTagListResponse, domain tipini yanıt tipine çevirir.
+func ToTagListResponse(in []TagCount) TagListResponse {
+	out := make([]TagResponse, 0, len(in))
+	for _, t := range in {
+		out = append(out, TagResponse{Tag: t.Tag, Count: t.Count})
+	}
+	return TagListResponse{Tags: out}
+}
+
+// TagMatchResponse, bir etiketin tek eşleşmesi.
+//
+// Kaynak notun ADI DA var: sonuç görünümü her eşleşmenin hangi nottan
+// geldiğini yazıyor.
+type TagMatchResponse struct {
+	NoteID    string `json:"noteId"`
+	NoteTitle string `json:"noteTitle"`
+
+	Annotation domain.Annotation `json:"annotation"`
+}
+
+// TagMatchListResponse, bir etiketin bütün eşleşmeleri.
+//
+// Etiketin ADI da dönüyor: istemci adresten okuduğu adı değil,
+// normalleşmiş hâlini gösteriyor.
+type TagMatchListResponse struct {
+	Tag     string             `json:"tag"`
+	Matches []TagMatchResponse `json:"matches"`
+}
+
+// ToTagMatchListResponse, domain tipini yanıt tipine çevirir.
+func ToTagMatchListResponse(tag string, in []TagMatch) TagMatchListResponse {
+	out := make([]TagMatchResponse, 0, len(in))
+	for _, m := range in {
+		out = append(out, TagMatchResponse{
+			NoteID:     m.NoteID,
+			NoteTitle:  m.NoteTitle,
+			Annotation: m.Annotation,
+		})
+	}
+	return TagMatchListResponse{Tag: tag, Matches: out}
+}
+
+// SearchHitResponse, bir arama eşleşmesinin yanıttaki hâli.
+//
+// Eşleşen söz VURGULANMIŞ GELMİYOR: parça düz metin. Vurgu istemcide,
+// metni parçalayıp ayrı düğümler olarak çizilerek yapılıyor — sunucudan
+// işaretlenmiş metin göndermek `innerHTML` yolunu açardı ve o yasak
+// (ADR-0021, 09 design → karar 5).
+type SearchHitResponse struct {
+	NoteID    string `json:"noteId"`
+	NoteTitle string `json:"noteTitle"`
+	TopicName string `json:"topicName"`
+
+	// AnnotationID yalnız açıklama aramasında dolu.
+	AnnotationID string `json:"annotationId,omitempty"`
+
+	Snippet string `json:"snippet"`
+}
+
+// SearchResponse, bir aramanın sonucu.
+//
+// `total` ile `hits` uzunluğu AYRI şeyler: liste en çok limit kadar
+// satır taşıyor, `total` ise var olan eşleşme sayısı. "Yirmi sonucun
+// tümünü gör" yazısı bu farka dayanıyor.
+//
+// Aranan söz ve kapsam da dönüyor: istemci yanıtı aldığında kutuda
+// başka bir şey yazıyor olabilir ve sonucu yanlış sorguya
+// yakıştırmaması gerekiyor.
+type SearchResponse struct {
+	Mode  string `json:"mode"`
+	Query string `json:"query"`
+
+	Hits  []SearchHitResponse `json:"hits"`
+	Total int                 `json:"total"`
+}
+
+// ToSearchResponse, domain tipini yanıt tipine çevirir.
+func ToSearchResponse(
+	mode, query string, in []SearchHit, total int,
+) SearchResponse {
+	out := make([]SearchHitResponse, 0, len(in))
+	for _, h := range in {
+		out = append(out, SearchHitResponse{
+			NoteID:       h.NoteID,
+			NoteTitle:    h.NoteTitle,
+			TopicName:    h.TopicName,
+			AnnotationID: h.AnnotationID,
+			Snippet:      h.Snippet,
+		})
+	}
+	return SearchResponse{Mode: mode, Query: query, Hits: out, Total: total}
 }

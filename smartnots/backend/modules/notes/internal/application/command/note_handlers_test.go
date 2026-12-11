@@ -315,52 +315,79 @@ func TestNoteCommandsRequireASession(t *testing.T) {
 	wantCode(t, err, "auth.no_session")
 }
 
-func TestSourceURLIsReplaced(t *testing.T) {
+// --- Kaynaklar (07 design → karar 18) ---
+
+func TestSourceIsAddedToTheList(t *testing.T) {
 	e := notKur()
 	baslik := e.baslik(t, kullanici, "Yazılım")
 	id := e.not(t, kullanici, baslik, "Not", domain.StatusToRead)
 
-	got, err := e.source.Handle(oturum(kullanici), &command.UpdateSourceRequest{
-		ID: id, SourceURL: "  https://example.com/yeni  ",
+	got, err := e.addSource.Handle(oturum(kullanici), &command.AddSourceRequest{
+		ID: id, URL: "  https://example.com/yeni  ", Label: " Makale ",
 	})
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
-	if got.SourceURL != "https://example.com/yeni" {
-		t.Errorf("kaynak linki %q", got.SourceURL)
+
+	if len(got.Sources) != 1 {
+		t.Fatalf("%d kaynak, beklenen 1", len(got.Sources))
 	}
-	if got.Status != string(domain.StatusToRead) {
-		t.Errorf("link değişikliği statüyü değiştirdi: %q", got.Status)
+	if got.Sources[0].URL != "https://example.com/yeni" {
+		t.Errorf("adres %q", got.Sources[0].URL)
 	}
-	if got.TopicID != baslik {
-		t.Errorf("link değişikliği başlığı değiştirdi: %q", got.TopicID)
+	if got.Sources[0].Label != "Makale" {
+		t.Errorf("ad %q — kırpılmadı", got.Sources[0].Label)
 	}
-	if got.Title != "Not" {
-		t.Errorf("link değişikliği adı değiştirdi: %q", got.Title)
+	if got.Sources[0].ID == "" {
+		t.Error("kimlik verilmedi")
+	}
+
+	// Kaynak eklemek notun geri kalanına DOKUNMUYOR.
+	if got.Status != string(domain.StatusToRead) || got.TopicID != baslik ||
+		got.Title != "Not" {
+		t.Errorf("kaynak eklemek başka alanları değiştirdi: %+v", got)
 	}
 }
 
-func TestSourceURLCanBeCleared(t *testing.T) {
-	// Boş dize GEÇERLİ: not açılırken de link zorunlu değildi, sonradan
-	// zorunlu hâle gelmesi tutarsız olurdu.
+func TestSecondSourceJoinsTheFirst(t *testing.T) {
+	// Asıl sebep bu: bir not birden çok kaynaktan besleniyor.
 	e := notKur()
 	baslik := e.baslik(t, kullanici, "Yazılım")
 	id := e.not(t, kullanici, baslik, "Not", domain.StatusToRead)
 
-	got, err := e.source.Handle(oturum(kullanici), &command.UpdateSourceRequest{
-		ID: id, SourceURL: "",
-	})
-	if err != nil {
-		t.Fatalf("beklenmeyen hata: %v", err)
+	for _, u := range []string{"https://a.example/1", "https://b.example/2"} {
+		if _, err := e.addSource.Handle(oturum(kullanici),
+			&command.AddSourceRequest{ID: id, URL: u}); err != nil {
+			t.Fatalf("eklenemedi: %v", err)
+		}
 	}
-	if got.SourceURL != "" {
-		t.Errorf("link temizlenmedi: %q", got.SourceURL)
+
+	got, err := e.addSource.Handle(oturum(kullanici),
+		&command.AddSourceRequest{ID: id, URL: "https://c.example/3"})
+	if err != nil {
+		t.Fatalf("eklenemedi: %v", err)
+	}
+	if len(got.Sources) != 3 {
+		t.Fatalf("%d kaynak, beklenen 3", len(got.Sources))
 	}
 }
 
-func TestDangerousSourceURLIsRejectedOnUpdate(t *testing.T) {
-	// Not açarken reddedilen şema, güncellerken de reddedilmek zorunda:
-	// yoksa yasak link ikinci istekte içeri girerdi.
+func TestEmptySourceIsRefused(t *testing.T) {
+	// Tek alanlı sürümde boş dize "kaynağı kaldır" demekti. Listede
+	// kaldırmanın kendi yolu var; boş kaynak anlamsız.
+	e := notKur()
+	baslik := e.baslik(t, kullanici, "Yazılım")
+	id := e.not(t, kullanici, baslik, "Not", domain.StatusToRead)
+
+	_, err := e.addSource.Handle(oturum(kullanici),
+		&command.AddSourceRequest{ID: id, URL: "   "})
+	wantCode(t, err, "note.source_url_invalid")
+}
+
+func TestDangerousSourceURLIsRefused(t *testing.T) {
+	// Başka şema taşıyan bir adres not sayfasında tıklanabilir
+	// bağlantı olarak çizilirse o nota bakan kişinin tarayıcısında
+	// kod çalışabilir.
 	e := notKur()
 	baslik := e.baslik(t, kullanici, "Yazılım")
 	id := e.not(t, kullanici, baslik, "Not", domain.StatusToRead)
@@ -371,20 +398,171 @@ func TestDangerousSourceURLIsRejectedOnUpdate(t *testing.T) {
 		"file:///etc/passwd",
 		"ftp://example.com/a",
 	} {
-		_, err := e.source.Handle(oturum(kullanici), &command.UpdateSourceRequest{
-			ID: id, SourceURL: kotu,
-		})
+		_, err := e.addSource.Handle(oturum(kullanici),
+			&command.AddSourceRequest{ID: id, URL: kotu})
 		wantCode(t, err, "note.source_url_invalid")
 	}
 }
 
-func TestSourceURLOfAnotherAccountsNoteIsNotFound(t *testing.T) {
+func TestRemovedSourceLeavesTheOthersAlone(t *testing.T) {
 	e := notKur()
 	baslik := e.baslik(t, kullanici, "Yazılım")
 	id := e.not(t, kullanici, baslik, "Not", domain.StatusToRead)
 
-	_, err := e.source.Handle(oturum(digeri), &command.UpdateSourceRequest{
-		ID: id, SourceURL: "https://example.com/x",
+	var kimlikler []string
+	for _, u := range []string{"https://a.example/1", "https://b.example/2"} {
+		got, err := e.addSource.Handle(oturum(kullanici),
+			&command.AddSourceRequest{ID: id, URL: u})
+		if err != nil {
+			t.Fatalf("eklenemedi: %v", err)
+		}
+		kimlikler = append(kimlikler, got.Sources[len(got.Sources)-1].ID)
+	}
+
+	got, err := e.rmSource.Handle(oturum(kullanici), &command.RemoveSourceRequest{
+		ID: id, SourceID: kimlikler[0],
+	})
+	if err != nil {
+		t.Fatalf("silinemedi: %v", err)
+	}
+
+	if len(got.Sources) != 1 {
+		t.Fatalf("%d kaynak kaldı, beklenen 1", len(got.Sources))
+	}
+	if got.Sources[0].ID != kimlikler[1] {
+		t.Errorf("yanlış kaynak silindi")
+	}
+}
+
+func TestRemovingAnUnknownSourceIsNotFound(t *testing.T) {
+	e := notKur()
+	baslik := e.baslik(t, kullanici, "Yazılım")
+	id := e.not(t, kullanici, baslik, "Not", domain.StatusToRead)
+
+	_, err := e.rmSource.Handle(oturum(kullanici), &command.RemoveSourceRequest{
+		ID: id, SourceID: "olmayan",
+	})
+	wantCode(t, err, "source.not_found")
+}
+
+func TestSourceOfAnotherAccountsNoteIsNotFound(t *testing.T) {
+	e := notKur()
+	baslik := e.baslik(t, kullanici, "Yazılım")
+	id := e.not(t, kullanici, baslik, "Not", domain.StatusToRead)
+
+	_, err := e.addSource.Handle(oturum(digeri), &command.AddSourceRequest{
+		ID: id, URL: "https://example.com/x",
+	})
+	wantCode(t, err, "note.not_found")
+}
+
+// --- Gövde kaydı × açıklama (07 design → karar 10) ---
+
+// anIsaret, açıklama işareti kurar.
+func anIsaret(id string) domain.Mark {
+	return domain.Mark{Type: "annotation", Attrs: domain.MarkAttrs{ID: id}}
+}
+
+// anGovde, verilen metin düğümlerinden tek paragraflı bir gövde kurar.
+func anGovde(nodes ...domain.Node) domain.Document {
+	return domain.Document{
+		Type:    "doc",
+		Content: []domain.Node{{Type: "paragraph", Content: nodes}},
+	}
+}
+
+func anYazi(s string, marks ...domain.Mark) domain.Node {
+	return domain.Node{Type: "text", Text: s, Marks: marks}
+}
+
+const (
+	anID1 = "6756a1b2c3d4e5f607182930"
+	anID2 = "6756a1b2c3d4e5f607182931"
+)
+
+func TestBodySaveDropsThreadWhoseMarkIsGone(t *testing.T) {
+	e := notKur()
+	baslik := e.baslik(t, kullanici, "Yazılım")
+	id := e.not(t, kullanici, baslik, "Not", domain.StatusToRead)
+
+	// İki açıklama kayıtlı; gövdede YALNIZ birinin işareti var.
+	e.notes.acikla(id, domain.Annotation{ID: anID1, SelectedText: "kalan"})
+	e.notes.acikla(id, domain.Annotation{ID: anID2, SelectedText: "giden"})
+
+	got, err := e.body.Handle(oturum(kullanici), &command.UpdateBodyRequest{
+		ID:   id,
+		Body: anGovde(anYazi("kalan", anIsaret(anID1)), anYazi(" ve giden")),
+	})
+	if err != nil {
+		t.Fatalf("beklenmeyen hata: %v", err)
+	}
+
+	if len(got.Annotations) != 1 || got.Annotations[0].ID != anID1 {
+		t.Fatalf("işareti kalkan iplik atılmadı: %+v", got.Annotations)
+	}
+}
+
+func TestBodySaveStripsMarkWithoutThread(t *testing.T) {
+	e := notKur()
+	baslik := e.baslik(t, kullanici, "Yazılım")
+	id := e.not(t, kullanici, baslik, "Not", domain.StatusToRead)
+
+	// Kaydı OLMAYAN bir işaret geliyor — yapıştırmayla gelebilir.
+	// İşaret atılıyor, METİN kalıyor.
+	got, err := e.body.Handle(oturum(kullanici), &command.UpdateBodyRequest{
+		ID:   id,
+		Body: anGovde(anYazi("Aggregate", anIsaret(anID1))),
+	})
+	if err != nil {
+		t.Fatalf("beklenmeyen hata: %v", err)
+	}
+
+	if ids := domain.AnnotationIDsInBody(got.Body); len(ids) != 0 {
+		t.Errorf("ipliği olmayan işaret gövdede kaldı: %v", ids)
+	}
+	if !strings.Contains(domain.PlainText(got.Body), "Aggregate") {
+		t.Errorf("metin kayboldu: %q", domain.PlainText(got.Body))
+	}
+}
+
+func TestBodySaveRejectsOverlappingMarks(t *testing.T) {
+	e := notKur()
+	baslik := e.baslik(t, kullanici, "Yazılım")
+	id := e.not(t, kullanici, baslik, "Not", domain.StatusToRead)
+
+	// İSTEMCİYE GÜVENİLMİYOR: editör kesişmeyi engelliyor ama o bir
+	// arayüz kuralı, elle kurulmuş istek onu atlar.
+	_, err := e.body.Handle(oturum(kullanici), &command.UpdateBodyRequest{
+		ID:   id,
+		Body: anGovde(anYazi("Aggregate", anIsaret(anID1), anIsaret(anID2))),
+	})
+	wantCode(t, err, "annotation.overlap")
+}
+
+func TestBodySaveRejectsSplitMark(t *testing.T) {
+	e := notKur()
+	baslik := e.baslik(t, kullanici, "Yazılım")
+	id := e.not(t, kullanici, baslik, "Not", domain.StatusToRead)
+
+	_, err := e.body.Handle(oturum(kullanici), &command.UpdateBodyRequest{
+		ID: id,
+		Body: anGovde(
+			anYazi("ilk", anIsaret(anID1)),
+			anYazi(" arada "),
+			anYazi("son", anIsaret(anID1)),
+		),
+	})
+	wantCode(t, err, "annotation.split")
+}
+
+func TestBodySaveOnAnotherAccountsNoteIsNotFound(t *testing.T) {
+	e := notKur()
+	baslik := e.baslik(t, kullanici, "Yazılım")
+	id := e.not(t, kullanici, baslik, "Not", domain.StatusToRead)
+
+	// Başka hesap: "yok" ile "senin değil" AYIRT EDİLMİYOR (ADR-0012).
+	_, err := e.body.Handle(oturum("baska-hesap"), &command.UpdateBodyRequest{
+		ID: id, Body: domain.DocumentFromText("ele geçirme"),
 	})
 	wantCode(t, err, "note.not_found")
 }

@@ -14,7 +14,7 @@ senaryoları tekrarlamaz.
 `reading-notes` | Not: ad, kaynak linki, gövde, statü, taşıma, CRUD | `notes` |
 `inline-annotations` | Seçime bağlı açıklama ipliği, renk, açılır görünüm | `notes` |
 `skill-forms` | Etiketli skill çıktısını forma çevirme | `notes` |
-`tag-index` | Açıklama etiketleri, alt ağaç taraması, sonuç sayfası | `notes` |
+`tag-index` | Açıklama etiketleri, defter çapında tarama, sonuç sayfası | `notes` |
 `note-sharing` | Not başına salt okunur paylaşım | `notes` |
 
 ## Platform yetenekleri
@@ -62,8 +62,8 @@ Okunuşu:
 - `inline-annotations` nota bağlıdır; not silinirse açıklamaları da gider.
 - `skill-forms` bir açıklama halkasının **içeriğini** biçimlendirir; açıklama
   olmadan tek başına anlamı yok.
-- `tag-index` açıklamaların etiketlerini okur; konu ağacını da okur çünkü
-  kapsamı alt ağaçla belirleniyor.
+- `tag-index` yalnız açıklamaların etiketlerini okur. Konu ağacını OKUMAZ:
+  kapsamı defterin tamamıdır.
 - `note-sharing` nota bağlıdır ama açıklamayı yalnızca **okutur**.
 
 ## Yeteneklerin kesiştiği yerler
@@ -107,9 +107,15 @@ yapılacağı `inline-annotations` fazında karara bağlanacak.
 
 ### Konu başlığı taşıma × etiket kapsamı
 
-`tag-index` kapsamı "bu konu başlığı ve altındakiler" diye tanımlı. Bir konu başlığı başka bir
-üst başlığa taşınırsa etiketlerin göründüğü kapsam da değişir — ayrı bir işlem
-gerekmez, kapsam her sorguda yeniden hesaplanır.
+**Bu kesişme 08'de ortadan kalktı.**
+
+Önceki plan şuydu: `tag-index` kapsamı "bu konu başlığı ve altındakiler".
+Bir konu başlığı taşınınca etiketlerin göründüğü kapsam da değişecekti.
+
+Kapsam artık defterin tamamı. Etiketin işi uzaktaki iki cümleyi
+birleştirmek; kapsamı bir dala sıkıştırmak tam o bağı kesiyordu. Konu
+başlığı taşımak etiketlere hiç dokunmuyor, iki yetenek birbirini
+görmüyor.
 
 ### Paylaşım × statü
 

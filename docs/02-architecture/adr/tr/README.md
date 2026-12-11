@@ -43,14 +43,34 @@ Biçim ve disiplin [ADR-0001](0001-adr-sablonu.md) içinde. Yeni karar yazarken
 | [0030](0030-acik-kayit-ve-eposta-dogrulama.md) | Açık kayıt ve e-posta doğrulama | Herkese açık kayıt, altı haneli kod, `dev` / `smtp` modu |
 | [0031](0031-konu-basligi-terimi.md) | Konu başlığı / Topic terimi | "dizin" → konu başlığı, `Heading` → `Topic`; karar değil ad değişiyor |
 | [0032](0032-zengin-metin-govde.md) | Zengin metin gövde ve beyaz liste | Gövde biçimli belge; editör TipTap; beyaz liste sunucuda ve Go tipinin kendisi |
+| [0033](0033-resim-deposu.md) | Resim deposu | Resim diskte dosya, gövdede yalnız adres; yol kullanıcı yazısından üretilmez; video yüklenmez |
+| [0034](0034-turkce-metin-karsilastirma.md) | Türkçe metin karşılaştırma | Harf katlaması veritabanında (`locale: "tr"`); kullanıcı metnine `ToLower` uygulanmaz; etikette harf büyüklüğü ayrımdır |
+| [0035](0035-arama-karsilastirmasi.md) | Arama karşılaştırması | Aramada katlama metin dizininin dilinden gelir (`turkish`); `collation` arama yolunda sessizce yok sayılıyor; aranabilir metin ayrı koleksiyonda satır satır durur |
 
 ## Durum
 
-Hepsi **Kabul edildi**, tarih 2026-12-07.
+Hepsi **Kabul edildi**. İlk otuzu 2026-12-07'de, kod yazılmadan önce
+yazıldı. Beşi sonradan, kod yazılırken doğdu:
+
+| # | Tarih | Hangi aşamada |
+|---|---|---|
+| [0031](0031-konu-basligi-terimi.md) | 2026-12-08 | 03 — konu ağacı |
+| [0032](0032-zengin-metin-govde.md) | 2026-12-09 | 06 — zengin metin |
+| [0033](0033-resim-deposu.md) | 2026-12-10 | 07 — not açıklaması |
+| [0034](0034-turkce-metin-karsilastirma.md) | 2026-12-11 | 08 — etiket |
+| [0035](0035-arama-karsilastirmasi.md) | 2026-12-11 | 09 — arama kutusu |
 
 [ADR-0013](0013-kimlik-dogrulama-ve-oturum.md)'ün iki maddesi —
 jeton biçimi ve taşıma yeri — [ADR-0029](0029-oturum-jwt-ve-doner-yenileme.md)
-ile değişti; geri kalanı yürürlükte. Yaşamış bir ADR silinmez ve yerinde
+ile değişti; geri kalanı yürürlükte.
+
+[ADR-0034](0034-turkce-metin-karsilastirma.md)'ün 2. maddesi —
+"veritabanındaki karşılaştırma collation ile yapılır" — arama yolunda
+[ADR-0035](0035-arama-karsilastirmasi.md) ile değişti: `$text`
+collation'ı yok sayıyor, katlama metin dizininin dilinden geliyor.
+Eşitlik karşılaştırmalarında madde yürürlükte.
+
+Yaşamış bir ADR silinmez ve yerinde
 düzeltilmez ([ADR-0001](0001-adr-sablonu.md)).
 
 `openspec/changes/archive/2026-12-07-01-foundation` şu kararları koda çevirdi:
@@ -64,5 +84,14 @@ düzeltilmez ([ADR-0001](0001-adr-sablonu.md)).
 [0024](0024-kod-ve-belge-dili.md) · [0025](0025-istemci-agaclari.md) ·
 [0026](0026-manuel-dependency-injection.md) ·
 [0028](0028-derleme-ve-calistirma.md)
+
+Sonraki aşamalar şunları koda çevirdi: [0029](0029-oturum-jwt-ve-doner-yenileme.md)
+ve [0030](0030-acik-kayit-ve-eposta-dogrulama.md) (02),
+[0031](0031-konu-basligi-terimi.md) (03),
+[0032](0032-zengin-metin-govde.md) (06),
+[0033](0033-resim-deposu.md) (07),
+[0034](0034-turkce-metin-karsilastirma.md) (08 — kural kodda zaten
+uygulanıyordu, bu ADR onu yazıya geçirdi),
+[0035](0035-arama-karsilastirmasi.md) (09).
 
 Geri kalanı ürün yetenekleriyle birlikte koda dönecek.

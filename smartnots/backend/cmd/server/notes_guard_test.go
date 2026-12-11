@@ -255,3 +255,56 @@ func TestNotesModuleProvidesIndexSets(t *testing.T) {
 		t.Error("topics koleksiyonu için index seti verilmedi")
 	}
 }
+
+// TestAnnotationEndpointsRequireASession, açıklama uçlarının koruma
+// deseninin İÇİNDE kaldığını kanıtlar.
+//
+// Koruma tablosuna ayrı satır eklenmedi: korunan önek `/api/v1` ve
+// açıklama uçları `/api/v1/notes` altında, yani desen onları
+// kendiliğinden kapsıyor. Bu test o kapsamayı sınıyor — açıklama
+// rotaları yanlışlıkla `/auth` önekine benzeyen bir yere konsa ya da
+// grubun dışına kaydırılsa kırmızıya düşer.
+//
+// SINAMADIĞI ŞEY: `main.go`'nun bu deseni gerçekten uyguladığı.
+// `newTestApp` korumayı main.go'dan almıyor, YENİDEN KURUYOR (yukarıya
+// bak). Deneyle doğrulandı: main.go'daki koruma satırına
+// `/annotations` muafiyeti eklendiğinde bu test ve kardeşleri yeşil
+// kaldı. Bu, açıklama uçlarına özgü bir boşluk değil — konu başlığı
+// testleri de aynı şekilde kurulmuş. Düzeltmesi main.go'daki korumayı
+// hem main.go'nun hem testlerin çağırdığı bir fonksiyona çıkarmak;
+// 07'nin kapsamı dışında, kullanıcıya bildirildi.
+func TestAnnotationEndpointsRequireASession(t *testing.T) {
+	app := newTestApp(t)
+
+	uclar := []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodPost, "/api/v1/notes/abc/annotations",
+			`{"selectedText":"Aggregate"}`},
+		{http.MethodPost, "/api/v1/notes/abc/annotations/def/turns",
+			`{"payload":{"type":"doc","content":[]}}`},
+		{http.MethodPatch, "/api/v1/notes/abc/annotations/def/turns/ghi",
+			`{"payload":{"type":"doc","content":[]}}`},
+		{http.MethodDelete, "/api/v1/notes/abc/annotations/def/turns/ghi", ""},
+	}
+
+	for _, uc := range uclar {
+		req := httptest.NewRequest(uc.method, uc.path, strings.NewReader(uc.body))
+		if uc.body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+
+		res, err := app.Test(req)
+		if err != nil {
+			t.Fatalf("%s %s: istek koşulamadı: %v", uc.method, uc.path, err)
+		}
+
+		if res.StatusCode != http.StatusUnauthorized {
+			t.Errorf("%s %s: durum %d, beklenen 401 — uç korumasız",
+				uc.method, uc.path, res.StatusCode)
+		}
+		_ = res.Body.Close()
+	}
+}

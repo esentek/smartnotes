@@ -56,7 +56,7 @@ Bunlar bilinçli olarak dışarıda:
 **Birlikte düzenleme aracı** | Paylaşım salt okunurdur. Aynı notu iki kişi düzenlemez |
 **Halka açık yayın platformu** | Defter gizlidir. Tek yol hesaba hesap paylaşımıdır |
 **Kelime kartı / Anki** | Tekrar algoritması, sınav, puan yok |
-**Dosya deposu** | Video ve resim yüklenmez. Video yalnızca link olarak gömülür |
+**Dosya deposu** | Video yüklenmez, yalnızca link olarak gömülür. Resim yüklenir ama yalnız notun içine: dosya yöneticisi, klasör ağacı, dosya paylaşımı yok ([ADR-0033](../../02-architecture/adr/tr/0033-resim-deposu.md)) |
 **Tarayıcı eklentisi** | Şu sürümde yok. Metin elle kopyalanır |
 
 ## Metin nereden gelir

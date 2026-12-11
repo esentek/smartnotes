@@ -14,3 +14,7 @@ smartnots/frontend/dist
 # Faz 05'te domain'e taşınınca bu klasör silinir; depoya girmesine gerek yok.
 # Ayrıntı: referans/eski-backend/README.md
 referans/
+
+# Kullanıcının yüklediği resimler — ADR-0033.
+# Depo yalnız kaynak taşır; kullanıcı verisi girmez.
+smartnots/.data/

@@ -2,16 +2,22 @@
 // buradan KALKTI — o iş auth/ ve pages/ altında (ADR-0029).
 
 import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 
 import { notes as notesApi } from "./api/notes.js";
 import { topics as topicsApi } from "./api/topics.js";
 import { useAuth } from "./auth/useAuth.js";
 import { countIndex } from "./notes/counts.js";
 import { NoteList } from "./notes/NoteList.jsx";
+import { SearchBox } from "./notes/SearchBox.jsx";
+import { SearchPage } from "./notes/SearchPage.jsx";
+import { modGecerli } from "./notes/searchModes.js";
+import { TagResult } from "./notes/TagResult.jsx";
 import { NotePage } from "./notes/NotePage.jsx";
 import { AddNoteDialog } from "./notes/AddNoteDialog.jsx";
 import { AddTopicDialog } from "./topics/AddTopicDialog.jsx";
 import { TopicsPanel } from "./topics/TopicsPanel.jsx";
+import { BosEkran } from "./ui/BosEkran.jsx";
 import { RailToggle } from "./ui/RailToggle.jsx";
 import { ResizeHandle } from "./ui/ResizeHandle.jsx";
 import {
@@ -21,7 +27,7 @@ import {
   writeCollapsed,
   writeWidth,
 } from "./ui/sidebarWidth.js";
-import { btn, ghost, kolon } from "./ui.js";
+import { btn, ghost } from "./ui.js";
 
 // ETİKET VE PAYLAŞIM BÖLÜMLERİ BURADA YOK. İlk sürümden kalan etiket
 // sütunu, etiket sonuç sayfası, açıklama bileşenleri ve "Bana
@@ -45,13 +51,67 @@ export default function Desk() {
   // satırlarının yanındaki sayı buradan geliyor.
   const [counts, setCounts] = useState(() => countIndex([]));
 
-  const [selTopic, setSelTopic] = useState(null);
+  // DURUM ADRESTEN GELİYOR, `useState`'ten değil.
+  //
+  // Adres ve durum birlikte tutulsaydı iki kaynak olurdu ve biri
+  // eskidiğinde hangisinin doğru olduğu belirsiz kalırdı. Seçim adresi
+  // değiştiriyor, ekran adresi okuyor — tek yön (07 design → karar 2).
+  const params = useParams();
+  const navigate = useNavigate();
+
+  const noteId = params.noteId || null;
+
+  // etiket, açık olan etiket sonucunun adı. ADRESTEN okunuyor:
+  // katman bir durum ve adreste olmayan durum sayfa yenilenince
+  // kayboluyor (08 design → karar 8).
+  const etiket = params.tag ? decodeURIComponent(params.tag) : null;
+
+  // arama, açık olan tam sayfa sonucun kapsamı ve sözü. ADRESTEN
+  // okunuyor; mod DOĞRULANIYOR, adresten olduğu gibi alınmıyor —
+  // uydurma bir mod yazıldığında ekran boş kalmak yerine düşüyor
+  // (etiket ve statü de böyle doğrulanıyor).
+  const arama =
+    params.mod && params.sorgu && modGecerli(params.mod)
+      ? { mod: params.mod, sorgu: decodeURIComponent(params.sorgu) }
+      : null;
 
   // secim, orta kolonda hangi listenin açık olduğu. null ise liste yok.
-  const [secim, setSecim] = useState(null);
+  //
+  // İKİ parça da DOĞRULANIYOR, adresten olduğu gibi alınmıyor:
+  //
+  //   statü   ağaçtan gelen statü listesinde ADIYLA aranıyor
+  //   başlık  kullanıcının kendi başlık listesinde aranıyor
+  //
+  // Doğrulanmazsa uydurma bir başlık kimliği "Bu statüde not yok" diye
+  // bir liste ekranı çizdirir — yani adrese yazılan her kimlik için
+  // uygulama bir sayfa açar. Geçersizi boş ekrana düşürmek hem doğru hem
+  // de kaydın varlığı hakkında bir şey söylemiyor (ADR-0012).
+  //
+  // `flat` gelene kadar burası null: açılışta bir an boş ekran görünüyor,
+  // ağaç gelince liste beliriyor.
+  const statuGecerli =
+    !!params.status && statuses.some((s) => s.value === params.status);
+  const baslikGecerli =
+    !!params.topicId && flat.some((t) => t.id === params.topicId);
+  const secim =
+    baslikGecerli && statuGecerli
+      ? {
+          topicId: params.topicId,
+          status: params.status,
+          label: statuses.find((s) => s.value === params.status).label,
+        }
+      : null;
+
   const [liste, setListe] = useState([]);
 
-  const [noteId, setNoteId] = useState(null);
+  // selTopic, ağaçta seçili başlık. Bir GEZİNME DEĞİL, görsel işaret —
+  // o yüzden adreste yok ve durumda kalıyor.
+  //
+  // Adres değişince de güncelleniyor: liste yolunda doğrudan adresten,
+  // NOT yolunda notun kendisinden, yani not yüklendikten sonra. Yarış
+  // değil: not gelene kadar ağaçta seçim değişmiyor (design → karar 4).
+  const [selTopic, setSelTopic] = useState(null);
+
   const [sheet, setSheet] = useState(null);
   const [drawer, setDrawer] = useState(null);
 
@@ -102,18 +162,96 @@ export default function Desk() {
     }
   }
 
-  function statuSec(topicId, status, label) {
-    const se = { topicId, status, label };
-    setSecim(se);
-    setNoteId(null);
+  // Seçimler ADRESE yazıyor. Durum oradan türüyor, burada tutulmuyor.
+  function statuSec(topicId, status) {
     setDrawer(null);
-    listeyiCek(se).catch(console.error);
+    navigate("/t/" + encodeURIComponent(topicId) + "/" + encodeURIComponent(status));
+  }
+
+  // etiketAc, etiket sonucunu açar.
+  //
+  // Adres notun ALTINA yazılıyor: katmanın arkasında o not duruyor
+  // ve kapatınca kullanıcı okuduğu yere dönüyor.
+  function etiketAc(ad) {
+    const yol = noteId
+      ? "/n/" + encodeURIComponent(noteId) + "/e/" + encodeURIComponent(ad)
+      : "/e/" + encodeURIComponent(ad);
+
+    setDrawer(null);
+    navigate(yol);
+  }
+
+  // etiketKapat, geldiği yere döndürüyor.
+  function etiketKapat() {
+    navigate(noteId ? "/n/" + encodeURIComponent(noteId) : "/");
+  }
+
+  // aramaAc, tam sayfa sonucu açıyor. Etiket katmanıyla aynı kalıp:
+  // adres notun ALTINA yazılıyor, kapatınca kullanıcı okuduğu yere
+  // dönüyor.
+  function aramaAc(mod, sorgu) {
+    const kuyruk = "/ara/" + mod + "/" + encodeURIComponent(sorgu);
+    const yol = noteId
+      ? "/n/" + encodeURIComponent(noteId) + kuyruk
+      : kuyruk;
+
+    setDrawer(null);
+    navigate(yol);
+  }
+
+  function aramaKapat() {
+    navigate(noteId ? "/n/" + encodeURIComponent(noteId) : "/");
   }
 
   function notSec(id) {
-    setNoteId(id);
     setDrawer(null);
+    navigate("/n/" + encodeURIComponent(id));
   }
+
+  // Açık liste adres değişince çekiliyor.
+  //
+  // `secim` artık bir durum değil, adresten türeyen bir değer; bu yüzden
+  // listeyi çekme işi seçim fonksiyonundan buraya taşındı.
+  useEffect(() => {
+    if (!secim) {
+      setListe([]);
+      return;
+    }
+    listeyiCek(secim).catch(console.error);
+    // Adresten türeyen iki alanı izliyoruz; `secim` her çizimde yeni bir
+    // nesne olduğu için onu izlemek sonsuz döngü olurdu.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [secim?.topicId, secim?.status]);
+
+  // LİSTE yolunda seçili başlık doğrudan adreste.
+  useEffect(() => {
+    if (params.topicId) setSelTopic(params.topicId);
+  }, [params.topicId]);
+
+  // NOT yolunda adres başlığı taşımıyor, notun kendisi taşıyor. Bu yüzden
+  // notu bir kere çekip `topicId`'sini okuyoruz.
+  //
+  // `iptal`: adres hızlı iki kere değişirse ÖNCEKİ isteğin geç gelen
+  // yanıtı yenisinin üstüne yazmasın.
+  useEffect(() => {
+    if (!noteId) return;
+
+    let iptal = false;
+    notesApi
+      .get(noteId)
+      .then((n) => {
+        if (!iptal && n?.topicId) setSelTopic(n.topicId);
+      })
+      .catch(() => {
+        // Geçersiz ya da başka hesaba ait kimlik: ağaçtaki seçim
+        // DEĞİŞMİYOR. Hata gösterilmiyor — kaydın var olup olmadığını
+        // sızdırırdı (ADR-0012).
+      });
+
+    return () => {
+      iptal = true;
+    };
+  }, [noteId]);
 
   // notDegisti, bir not eklendikten, değiştikten ya da silindikten sonra
   // ağacı, sayıları ve açık listeyi tazeler.
@@ -121,7 +259,14 @@ export default function Desk() {
   // `silindi` ise açık not kapatılıyor: silinen notu göstermeye devam
   // etmek kullanıcıya var olmayan bir şeyi gösterirdi.
   async function notDegisti(silindi) {
-    if (silindi) setNoteId(null);
+    // Silinen notun adresinde kalmak, var olmayan bir şeyi göstermek
+    // olurdu. Ana sayfaya dönülüyor; notun hangi statüde olduğu burada
+    // bilinmiyor, o yüzden listeye değil boş ekrana.
+    //
+    // `replace`: adres geçmişe YAZILMIYOR, üzerine yazılıyor — yoksa
+    // geri düğmesi silinmiş notun adresine dönerdi.
+    if (silindi) navigate("/", { replace: true });
+
     await yenile();
     await listeyiCek(secim);
   }
@@ -132,6 +277,10 @@ export default function Desk() {
     counts,
     selectedId: selTopic,
     noteSelection: secim,
+    // Ağaçta bir başlığa tıklamak YOL DEĞİŞTİRMİYOR: başlığın altında
+    // dört statü var, hangisinin listesinin açılacağı belli değil. Liste
+    // statü satırından açılıyor; buradaki tıklama yalnız ağacı açıp
+    // kapatıyor ve seçimi işaretliyor.
     onSelect: (id) => {
       setSelTopic(id);
       setDrawer(null);
@@ -144,15 +293,41 @@ export default function Desk() {
 
   return (
     <div className="h-screen flex flex-col bg-paper">
-      <header className="flex items-center gap-2 px-3 py-2.5 border-b border-line/60 bg-gradient-to-r from-white via-white to-card/70 backdrop-blur">
+      {/* ŞERİT `relative z-30`. Arama kutusunun açılır listesi şeridin
+          DIŞINA taşıyor ve not yüzeyinin üstünden geçiyor. Şeridin
+          kendi `z-index`'i olmayınca not yüzeyi listenin önüne
+          geçiyordu — yazılar iç içe giriyordu.
+
+          Listenin kendi `z-50`'si YETMEZ: `backdrop-blur` şeritte yeni
+          bir yığın bağlamı açıyor, içerideki sayı dışarıyla
+          karşılaştırılmıyor. Yükseltilmesi gereken şeridin kendisi.
+
+          30 seçildi çünkü not yüzeyinin üstünde ama mobil çekmecenin
+          (z-40) ve tam sayfa katmanlarının (z-50) altında kalmalı. */}
+      <header className="relative z-30 flex items-center gap-2 px-3 py-2.5 border-b border-line/60 bg-gradient-to-r from-white via-white to-card/70 backdrop-blur">
         <button
           className={ghost + " lg:hidden"}
           onClick={() => setDrawer("tree")}
         >
           Ağaç
         </button>
-        <strong className="tracking-tight">SmartNots</strong>
-        <div className="ml-auto flex gap-2 items-center text-sm text-muted">
+        <strong className="shrink-0 tracking-tight">SmartNots</strong>
+
+        {/* ARAMA ORTADA. `SmartNots` solda, hesap ve çıkış sağda; iki
+            yanındaki `flex-1` boşluk kapsülü ortalıyor.
+
+            Çipler kapsülün altında olduğu için şerit ~48 pikselden
+            ~76 piksele çıkıyor — bilinçli bir takas (09 design →
+            karar 12). */}
+        <div className="flex min-w-0 flex-1 justify-center px-2">
+          <SearchBox
+            onNotaGit={notSec}
+            onEtikete={etiketAc}
+            onTumunuGor={aramaAc}
+          />
+        </div>
+
+        <div className="flex shrink-0 gap-2 items-center text-sm text-muted">
           <span className="hidden sm:inline">{user.email}</span>
           <button className={ghost} onClick={logout}>
             Çıkış
@@ -226,6 +401,7 @@ export default function Desk() {
               flat={flat}
               statuses={statuses}
               onChanged={notDegisti}
+              onEtiket={etiketAc}
             />
           ) : secim ? (
             <NoteList
@@ -238,9 +414,7 @@ export default function Desk() {
               onAdd={() => setSheet({ kind: "note", topicId: secim.topicId })}
             />
           ) : (
-            <p className={kolon + " py-10 text-muted leading-8"}>
-              Soldan bir statü seç ya da Başlık / Not ekle.
-            </p>
+            <BosEkran />
           )}
         </main>
       </div>
@@ -296,6 +470,27 @@ export default function Desk() {
             await notDegisti();
             if (id) notSec(id);
           }}
+        />
+      )}
+      {/* ETİKET SONUCU EN DIŞTA: ekranın tamamını örtüyor ve
+          arkasındaki not olduğu gibi duruyor. */}
+      {etiket && (
+        <TagResult
+          tag={etiket}
+          onKapat={etiketKapat}
+          onNotaGit={(id) => navigate("/n/" + encodeURIComponent(id))}
+        />
+      )}
+
+      {/* ARAMA SONUCU da en dışta ve etiket katmanıyla aynı seviyede.
+          İkisi birlikte açık olamıyor: adresler ayrı. */}
+      {arama && (
+        <SearchPage
+          mod={arama.mod}
+          sorgu={arama.sorgu}
+          onKapat={aramaKapat}
+          onNotaGit={(id) => navigate("/n/" + encodeURIComponent(id))}
+          onEtikete={etiketAc}
         />
       )}
     </div>

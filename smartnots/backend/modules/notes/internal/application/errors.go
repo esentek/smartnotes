@@ -7,6 +7,7 @@ package application
 
 import (
 	"errors"
+	"fmt"
 
 	"smartnots/modules/notes/internal/domain"
 	"smartnots/pkg/apperr"
@@ -164,6 +165,91 @@ func ErrStatusInvalid() error {
 		"Okuma statüsü tanınmıyor. Dört statüden birini seç.")
 }
 
+// --- Açıklama hataları ---
+
+// ErrAnnotationOverlap, iki açıklama aynı metni paylaşıyor.
+//
+// Mesaj kullanıcıya NE YAPACAĞINI söylüyor. "Kesişiyor" demek yetmez;
+// o kelime kullanıcının ekranda gördüğü bir şeye karşılık gelmiyor.
+func ErrAnnotationOverlap() error {
+	return apperr.Invalid("annotation.overlap",
+		"Bu seçim var olan bir açıklamayla aynı metni paylaşıyor. "+
+			"Seçimi kısaltıp tekrar dene.")
+}
+
+// ErrAnnotationSplit, bir açıklamanın işareti gövdede ikiye bölünmüş.
+//
+// Arayüzden normal kullanımda OLUŞMUYOR: yapıştırma işareti düşürüyor
+// (07 design → karar 9). Bu hata elle kurulmuş bir istek için.
+func ErrAnnotationSplit() error {
+	return apperr.Invalid("annotation.split",
+		"Bir açıklamanın işareti gövdede tek parça olmalı. "+
+			"Sayfayı yenileyip tekrar dene.")
+}
+
+// ErrAnnotationIDInvalid, açıklama kimliğinin biçimi bozuk.
+func ErrAnnotationIDInvalid() error {
+	return apperr.Invalid("annotation.id_invalid",
+		"Açıklama kimliği tanınmıyor. Sayfayı yenileyip tekrar dene.")
+}
+
+// ErrAnnotationNotFound, aranan açıklama bu notta yok.
+//
+// NotFound, Forbidden DEĞİL: açıklama notun içinde yaşıyor ve nota
+// erişimi olmayan biri için "yok" ile "senin değil" ayrımı yapılmıyor
+// (ADR-0012).
+func ErrAnnotationNotFound() error {
+	return apperr.NotFound("annotation.not_found",
+		"Açıklama bulunamadı.")
+}
+
+// ErrTurnNotFound, aranan halka bu iplikte yok.
+func ErrTurnNotFound() error {
+	return apperr.NotFound("annotation.turn_not_found",
+		"Halka bulunamadı.")
+}
+
+// ErrSelectedTextInvalid, işaretlenecek metin boş ya da çok uzun.
+func ErrSelectedTextInvalid(mesaj string) error {
+	return apperr.Invalid("annotation.selected_text_invalid", mesaj)
+}
+
+// ErrTooManyAnnotations, not açıklama sınırını aşıyor.
+func ErrTooManyAnnotations() error {
+	return apperr.Invalid("annotation.too_many",
+		"Bu notta en fazla 500 açıklama olabilir.")
+}
+
+// ErrTooManyTurns, iplik halka sınırını aşıyor.
+func ErrTooManyTurns() error {
+	return apperr.Invalid("annotation.too_many_turns",
+		"Bir açıklamada en fazla 50 halka olabilir.")
+}
+
+// ErrTurnKindInvalid, halka türü tanınmıyor.
+//
+// Form halkası GRUP 8'de geliyor; şu an yalnız serbest halka var.
+func ErrTurnKindInvalid() error {
+	return apperr.Invalid("annotation.turn_kind_invalid",
+		"Halka türü tanınmıyor.")
+}
+
+// ErrTurnInvalid, halkanın içeriği boş ya da çok uzun.
+func ErrTurnInvalid(mesaj string) error {
+	return apperr.Invalid("annotation.turn_invalid", mesaj)
+}
+
+// ErrTagInvalid, etiket adı boş ya da çok uzun.
+func ErrTagInvalid(mesaj string) error {
+	return apperr.Invalid("annotation.tag_invalid", mesaj)
+}
+
+// ErrTooManyTags, açıklama etiket sınırını aşıyor.
+func ErrTooManyTags() error {
+	return apperr.Invalid("annotation.too_many_tags",
+		"Bir açıklamaya en fazla 20 etiket takılabilir.")
+}
+
 // FromNoteDomainError, not domain hatasını dışa dönen hataya çevirir.
 //
 // Konu başlığı tarafındaki FromDomainError'dan ayrı duruyor: aynı
@@ -185,7 +271,122 @@ func FromNoteDomainError(err error) error {
 		return ErrStatusInvalid()
 	case errors.Is(err, domain.ErrTopicRequired):
 		return ErrTopicRequired()
+
+	// Açıklama tarafı.
+	case errors.Is(err, domain.ErrAnnotationOverlap):
+		return ErrAnnotationOverlap()
+	case errors.Is(err, domain.ErrAnnotationSplit):
+		return ErrAnnotationSplit()
+	case errors.Is(err, domain.ErrTooManySources):
+		return ErrTooManySources()
+	case errors.Is(err, domain.ErrSourceLabelTooLong):
+		return ErrSourceLabelTooLong()
+	case errors.Is(err, domain.ErrSourceNotFound):
+		// Kaynak yok: notun kendisi bulunamamış gibi değil, ayrı bir
+		// cevap. Not bu kullanıcının (yukarıda doğrulandı), yani
+		// sızdıracak bir şey yok.
+		return ErrSourceNotFound()
+
+	case errors.Is(err, domain.ErrFileNotFound):
+		return ErrFileNotFound()
+	case errors.Is(err, domain.ErrFileIDInvalid):
+		// Biçimi bozuk kimlik de YOK sayılıyor: ayrı bir cevap, kaydın
+		// varlığı hakkında bir şey söylemese de istemciye iki ayrı yol
+		// açardı (ADR-0012).
+		return ErrFileNotFound()
+	case errors.Is(err, domain.ErrFileTypeNotAllowed):
+		return ErrFileTypeNotAllowed()
+	case errors.Is(err, domain.ErrFileEmpty):
+		return ErrFileEmpty()
+	case errors.Is(err, domain.ErrFileStoreUnavailable):
+		return ErrFileStoreUnavailable()
+
+	case errors.Is(err, domain.ErrAnnotationIDInvalid):
+		return ErrAnnotationIDInvalid()
+	case errors.Is(err, domain.ErrAnnotationNotFound):
+		return ErrAnnotationNotFound()
+	case errors.Is(err, domain.ErrTurnNotFound):
+		return ErrTurnNotFound()
+	case errors.Is(err, domain.ErrSelectedTextEmpty):
+		return ErrSelectedTextInvalid("İşaretlenecek metin boş olamaz.")
+	case errors.Is(err, domain.ErrSelectedTextTooLong):
+		return ErrSelectedTextInvalid(
+			"Seçim en fazla 2.000 karakter olabilir.")
+	case errors.Is(err, domain.ErrTooManyAnnotations):
+		return ErrTooManyAnnotations()
+	case errors.Is(err, domain.ErrTooManyTurns):
+		return ErrTooManyTurns()
+	case errors.Is(err, domain.ErrTurnKindInvalid):
+		return ErrTurnKindInvalid()
+	case errors.Is(err, domain.ErrTurnEmpty):
+		return ErrTurnInvalid("Halka boş olamaz.")
+	case errors.Is(err, domain.ErrTurnTooLong):
+		return ErrTurnInvalid("Halka en fazla 10.000 karakter olabilir.")
+	case errors.Is(err, domain.ErrTagEmpty):
+		return ErrTagInvalid("Etiket adı boş olamaz.")
+	case errors.Is(err, domain.ErrTagTooLong):
+		return ErrTagInvalid("Etiket adı en fazla 50 karakter olabilir.")
+	case errors.Is(err, domain.ErrTooManyTags):
+		return ErrTooManyTags()
+
 	default:
 		return err
 	}
+}
+
+// ---- Kaynaklar ----
+
+// ErrTooManySources, not kaynak sınırına ulaştı.
+func ErrTooManySources() error {
+	return apperr.Invalid("source.too_many",
+		fmt.Sprintf("Bir notta en fazla %d kaynak olabilir.", domain.MaxSources))
+}
+
+// ErrSourceLabelTooLong, kaynak adı çok uzun.
+func ErrSourceLabelTooLong() error {
+	return apperr.Invalid("source.label_too_long",
+		fmt.Sprintf("Kaynak adı en fazla %d karakter olabilir.",
+			domain.MaxSourceLabelRunes))
+}
+
+// ErrSourceNotFound, kaynak bu notta yok.
+func ErrSourceNotFound() error {
+	return apperr.NotFound("source.not_found", "Kaynak bulunamadı.")
+}
+
+// ---- Resim dosyası (ADR-0033) ----
+
+// ErrFileNotFound, dosya yok ya da bu kullanıcının değil.
+//
+// İKİSİ AYNI CEVAP: ayrım yapılsaydı cevabın kendisi kaydın varlığını
+// söylerdi (ADR-0012).
+func ErrFileNotFound() error {
+	return apperr.NotFound("file.not_found", "Dosya bulunamadı.")
+}
+
+// ErrFileTypeNotAllowed, dosya izin verilen resim tiplerinden biri değil.
+func ErrFileTypeNotAllowed() error {
+	return apperr.Invalid("file.type_not_allowed",
+		"Yalnız PNG, JPEG, GIF ve WEBP resimler yüklenebiliyor.")
+}
+
+// ErrFileEmpty, dosyada hiç bayt yok.
+func ErrFileEmpty() error {
+	return apperr.Invalid("file.empty", "Dosya boş.")
+}
+
+// ErrFileTooLarge, dosya boyut sınırını aşıyor.
+func ErrFileTooLarge(sinirMB int64) error {
+	return apperr.Invalid("file.too_large",
+		fmt.Sprintf("Dosya en fazla %d MB olabilir.", sinirMB))
+}
+
+// ErrFileStoreUnavailable, depo yapılandırılmamış.
+//
+// Uygulama bu ayar olmadan da açılıyor; resim kullanmayan bir kurulumu
+// kullanmadığı bir ayar yüzünden kapatmak yanlış olurdu. Hata AÇIK
+// olmak zorunda, yoksa kullanıcı yüklemenin niye olmadığını anlamıyor.
+func ErrFileStoreUnavailable() error {
+	return apperr.Unavailable("file.store_unavailable",
+		"Resim deposu yapılandırılmamış; yönetici ayarı eksik.")
 }

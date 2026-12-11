@@ -111,7 +111,11 @@ export function NoteList({
 // hâl anlatmıyor — her zaman dolu, çünkü satırın tıklanabilir olduğu
 // imleç gelmeden anlaşılsın.
 function NoteRow({ note, secili, onOpen }) {
-  const alan = domainOf(note.sourceUrl);
+  // Satırda YALNIZ İLK kaynağın alan adı yazılıyor.
+  //
+  // Kaynak artık liste (07 design → karar 18) ama liste satırı bir
+  // özet: üç alan adını yan yana yazmak satırı okunmaz yapardı.
+  const alan = domainOf((note.sources || [])[0]?.url);
 
   return (
     <li>

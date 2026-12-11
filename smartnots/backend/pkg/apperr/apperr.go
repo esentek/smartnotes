@@ -40,6 +40,15 @@ const (
 	// KindConflict, istek mevcut durumla çelişiyor: aynı e-posta ikinci kez,
 	// dolu bir konu başlığını silme denemesi.
 	KindConflict
+
+	// KindUnavailable, istek doğru ama SUNUCU o işi şu an yapamıyor:
+	// bir ayar eksik, bir kaynak yapılandırılmamış.
+	//
+	// KindUnknown'dan ayrı duruyor çünkü beklenmeyen bir hata değil —
+	// sebebi biliniyor ve kullanıcıya SÖYLENEBİLİR. Unknown'a
+	// konsaydı istemci "beklenmeyen hata" görür, kurulumu yapan kişi
+	// (ki bu projede aynı kişi) neyi düzelteceğini bilemezdi.
+	KindUnavailable
 )
 
 func (k Kind) String() string {
@@ -54,6 +63,8 @@ func (k Kind) String() string {
 		return "not_found"
 	case KindConflict:
 		return "conflict"
+	case KindUnavailable:
+		return "unavailable"
 	default:
 		return "unknown"
 	}
@@ -122,6 +133,12 @@ func Conflict(code, message string) *Error {
 }
 
 // Unknown, beklenmeyen bir hatayı apperr'e sarar. İstemciye tek tip 500 döner.
+// Unavailable, sunucunun o işi şu an yapamadığı hata: eksik ayar,
+// yapılandırılmamış kaynak. İstemci 503 görüyor ve mesaj okunuyor.
+func Unavailable(code, message string) *Error {
+	return newError(KindUnavailable, code, message)
+}
+
 func Unknown(err error) *Error {
 	return (&Error{
 		Kind:    KindUnknown,

@@ -121,3 +121,212 @@ body,
   cursor: pointer;
   text-decoration-thickness: 2px;
 }
+
+/* ACIKLAMA ISARETI: metnin altinda DUZ cizgi, ZEMIN YOK.
+   (07 design -> karar 5)
+
+   Renk ACIK CAMGOBEGI. Once kirmiziydi ve okunan metinde bir
+   isaretten cok bir HATA isareti gibi duruyordu; sonra koyu
+   turkuaz oldu ve agir kaliyordu. Baglantinin koyu camgobeginden
+   (#0e7490) daha acik, yani ikisi ayni cumlede ayirt ediliyor.
+
+   Zemin kullanilamiyor cunku VURGU isareti zemini zaten kullaniyor;
+   ikisi ayni cumlede oldugunda hangisinin hangisi oldugu ayirt
+   edilemezdi. */
+.aciklama {
+  background: none;
+  text-decoration-line: underline;
+  text-decoration-style: solid;
+  text-decoration-color: #06b6d4;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.aciklama:hover {
+  background: rgba(6, 182, 212, 0.1);
+}
+
+/* Altindaki metnin kendi alt cizgisi varsa (`underline` isareti) iki
+   cizgi ust uste biniyor. Isaretin cizgisi ASAGIYA kayiyor ki ikisi
+   de gorunur kalsin. */
+.aciklama u,
+u .aciklama {
+  text-underline-offset: 6px;
+}
+
+/* (i) IKONU: aciklamali metnin SONUNDA, yukarida duran kucuk isaret.
+
+   DOLU = iplik KAPALI, BOS = iplik ACIK.
+
+   Durumu renkle soyluyor, fareyle uzerine gelmeyi beklemeden: on
+   aciklamali bir sayfada hangisinin acik oldugunu aramak gerekmiyor.
+   Dolu olan "burada okunmamis bir sey var" diyor; acilinca sonuyor.
+
+   Belgenin PARCASI DEGIL: bir dekorasyon olarak ciziliyor, yani
+   kaydedilen metne girmiyor ve kopyalanan metinde cikmiyor. */
+.aciklama-i {
+  display: inline-block;
+  vertical-align: super;
+  margin-left: 2px;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.6em;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.3em;
+  width: 1.3em;
+  height: 1.3em;
+  text-align: center;
+  border-radius: 999px;
+  border: 1px solid #06b6d4;
+  background: #06b6d4;
+  color: #fff;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+/* Iplik ACIK: ikon bosaliyor. */
+.aciklama-i.acik {
+  background: #fff;
+  color: #06b6d4;
+}
+.aciklama-i:hover {
+  opacity: 0.82;
+}
+
+/* GOVDEDEKI RESIM (ADR-0033).
+
+   SATIR ICI, blok degil: resim bir KARAKTER gibi davraniyor. Yanina
+   bosluk konabiliyor, imlecle itilebiliyor, onundeki harf
+   silinebiliyor. Hizasi da kendiliginden cozuluyor — icinde bulundugu
+   paragrafla birlikte hizalaniyor.
+
+   Kutu `inline-block`: genislik verilebilsin diye. Duz `inline` bir
+   elemana genislik uygulanmiyor. */
+.prose-govde .resim-kutu {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: bottom;
+  line-height: 0;
+}
+
+.prose-govde .resim-kutu img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.6em;
+}
+
+/* Secili resim: `atom` dugumu oldugu icin tek parca seciliyor. */
+.prose-govde .resim-kutu.secili img {
+  outline: 2px solid #06b6d4;
+  outline-offset: 2px;
+}
+
+/* TUTAMAK sag alt kosede ve YALNIZ secili resimde.
+   Her resmin kosesinde surekli duran bir kare, okunan sayfayi
+   arayuzle doldururdu. */
+.prose-govde .resim-tutamak {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fff;
+  border-radius: 3px;
+  background: #06b6d4;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+/* Suruklerken oran yazili: kullanici birakmadan once ne olacagini
+   goruyor. */
+.prose-govde .resim-olcu {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(21, 33, 40, 0.75);
+  color: #fff;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 11px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+/* BUYUTEC: resmin sag ust kosesinde, tam ekrani aciyor.
+
+   Fareyle ustune gelince beliriyor; her resmin kosesinde surekli duran
+   bir ikon okunan sayfayi arayuzle doldururdu. Secili resimde de
+   duruyor: klavyeyle gezen kullanici fare kullanmiyor. */
+.prose-govde .resim-buyutec {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(21, 33, 40, 0.6);
+  color: #fff;
+  font-size: 17px;
+  line-height: 1;
+  cursor: zoom-in;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.prose-govde .resim-kutu:hover .resim-buyutec,
+.prose-govde .resim-kutu.secili .resim-buyutec,
+.prose-govde .resim-buyutec:focus-visible {
+  opacity: 1;
+}
+.prose-govde .resim-buyutec:hover {
+  background: rgba(21, 33, 40, 0.85);
+}
+
+/* TAM EKRAN KATMANI.
+
+   Govdenin DISINDA (portal) ciziliyor: icinde kalsaydi editorun kendi
+   yigilma baglamina girer ve sayfanin tamamini ortemezdi. */
+.resim-tam-ekran {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2.5rem;
+  background: rgba(21, 33, 40, 0.92);
+  cursor: zoom-out;
+}
+.resim-tam-ekran img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 0.4em;
+  cursor: default;
+  object-fit: contain;
+}
+.resim-tam-ekran-kapat {
+  position: absolute;
+  top: 1rem;
+  right: 1.25rem;
+  padding: 0.35rem 0.6rem;
+  border: none;
+  border-radius: 0.6rem;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.resim-tam-ekran-kapat:hover {
+  background: rgba(255, 255, 255, 0.24);
+}

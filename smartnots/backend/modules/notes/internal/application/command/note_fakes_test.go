@@ -7,6 +7,7 @@ package command_test
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"testing"
 
@@ -132,15 +133,77 @@ func (f *fakeNoteStore) UpdateTitle(
 }
 
 func (f *fakeNoteStore) UpdateBody(
-	ctx context.Context, userID, id string, body domain.Document,
+	ctx context.Context, userID, id string,
+	body domain.Document, giden []string,
 ) error {
-	return f.guncelle(userID, id, func(n *domain.Note) { n.Body = body })
+	// Taklit de GERÇEK gibi davranıyor: gövdeyi yazıyor ve YALNIZ giden
+	// kimlikleri çıkarıyor. Diziyi olduğu gibi bırakan bir taklit,
+	// handler'in silme listesini hiç kullanmadığı hâlde testleri yeşil
+	// tutardı.
+	return f.guncelle(userID, id, func(n *domain.Note) {
+		n.Body = body
+		n.Annotations = annotationlariCikar(n.Annotations, giden)
+	})
 }
 
-func (f *fakeNoteStore) UpdateSourceURL(
-	ctx context.Context, userID, id, sourceURL string,
+// annotationlariCikar, verilen kimlikleri diziden düşürür.
+func annotationlariCikar(
+	in []domain.Annotation, giden []string,
+) []domain.Annotation {
+	if len(giden) == 0 {
+		return in
+	}
+	sil := make(map[string]bool, len(giden))
+	for _, id := range giden {
+		sil[id] = true
+	}
+	var out []domain.Annotation
+	for _, a := range in {
+		if !sil[a.ID] {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func (f *fakeNoteStore) AddSource(
+	_ context.Context, userID, id string, s domain.Source,
+) (domain.Source, error) {
+	f.sayac++
+	s.ID = "kaynak-" + itoa(f.sayac)
+
+	err := f.guncelle(userID, id, func(n *domain.Note) {
+		n.Sources = append(n.Sources, s)
+	})
+	if err != nil {
+		return domain.Source{}, err
+	}
+	return s, nil
+}
+
+func (f *fakeNoteStore) RemoveSource(
+	_ context.Context, userID, id, sourceID string,
 ) error {
-	return f.guncelle(userID, id, func(n *domain.Note) { n.SourceURL = sourceURL })
+	bulundu := false
+
+	err := f.guncelle(userID, id, func(n *domain.Note) {
+		kalan := make([]domain.Source, 0, len(n.Sources))
+		for _, s := range n.Sources {
+			if s.ID == sourceID {
+				bulundu = true
+				continue
+			}
+			kalan = append(kalan, s)
+		}
+		n.Sources = kalan
+	})
+	if err != nil {
+		return err
+	}
+	if !bulundu {
+		return domain.ErrSourceNotFound
+	}
+	return nil
 }
 
 func (f *fakeNoteStore) UpdateStatus(
@@ -202,13 +265,16 @@ type notOrtam struct {
 	topics *fakeTopics
 	notes  *fakeNoteStore
 
-	create *command.CreateNoteHandler
-	rename *command.RenameNoteHandler
-	body   *command.UpdateBodyHandler
-	source *command.UpdateSourceHandler
-	status *command.SetNoteStatusHandler
-	move   *command.MoveNoteHandler
-	delete *command.DeleteNoteHandler
+	create    *command.CreateNoteHandler
+	rename    *command.RenameNoteHandler
+	body      *command.UpdateBodyHandler
+	addSource *command.AddSourceHandler
+	rmSource  *command.RemoveSourceHandler
+	addTag    *command.AddTagHandler
+	rmTag     *command.RemoveTagHandler
+	status    *command.SetNoteStatusHandler
+	move      *command.MoveNoteHandler
+	delete    *command.DeleteNoteHandler
 }
 
 func notKur() *notOrtam {
@@ -216,15 +282,18 @@ func notKur() *notOrtam {
 	notes := newFakeNoteStore()
 
 	return &notOrtam{
-		topics: topics,
-		notes:  notes,
-		create: command.NewCreateNoteHandler(notes, topics),
-		rename: command.NewRenameNoteHandler(notes),
-		body:   command.NewUpdateBodyHandler(notes),
-		source: command.NewUpdateSourceHandler(notes),
-		status: command.NewSetNoteStatusHandler(notes),
-		move:   command.NewMoveNoteHandler(notes, topics),
-		delete: command.NewDeleteNoteHandler(notes),
+		topics:    topics,
+		notes:     notes,
+		create:    command.NewCreateNoteHandler(notes, topics),
+		rename:    command.NewRenameNoteHandler(notes),
+		body:      command.NewUpdateBodyHandler(notes),
+		addSource: command.NewAddSourceHandler(notes),
+		rmSource:  command.NewRemoveSourceHandler(notes),
+		addTag:    command.NewAddTagHandler(notes),
+		rmTag:     command.NewRemoveTagHandler(notes),
+		status:    command.NewSetNoteStatusHandler(notes),
+		move:      command.NewMoveNoteHandler(notes, topics),
+		delete:    command.NewDeleteNoteHandler(notes),
 	}
 }
 
@@ -254,4 +323,193 @@ func (e *notOrtam) not(
 		t.Fatalf("test kurgusu: %q yazılamadı: %v", title, err)
 	}
 	return id
+}
+
+// acikla, test kurgusu için bir nota açıklama kaydı ekler.
+//
+// Handler'lardan GEÇMİYOR: açıklama uçları henüz yok ve bu testlerin
+// konusu gövde kaydının açıklamalara ne yaptığı.
+func (f *fakeNoteStore) acikla(id string, a domain.Annotation) {
+	n, ok := f.rows[id]
+	if !ok {
+		return
+	}
+	n.Annotations = append(n.Annotations, a)
+	f.rows[id] = n
+}
+
+// --- Açıklama (07, grup 5) ---
+//
+// Taklit GERÇEK gibi davranıyor: kimlik üretiyor, sıra numarası veriyor,
+// sınırı uyguluyor. Yalnız hata dönen bir taklit, handler'ın bu yolları
+// hiç kullanmadığı hâlde testleri yeşil tutardı.
+
+func (f *fakeNoteStore) AddAnnotation(
+	_ context.Context, userID, noteID, selectedText string,
+) (string, error) {
+	n, ok := f.rows[noteID]
+	if !ok || n.UserID != userID {
+		return "", application.ErrNoteNotFound()
+	}
+	if len(n.Annotations) >= domain.MaxAnnotationsPerNote {
+		return "", application.ErrTooManyAnnotations()
+	}
+
+	f.sayac++
+	id := fmt.Sprintf("%024d", f.sayac)
+	n.Annotations = append(n.Annotations, domain.Annotation{
+		ID: id, SelectedText: selectedText,
+	})
+	f.rows[noteID] = n
+	return id, nil
+}
+
+func (f *fakeNoteStore) AddTurn(
+	_ context.Context, userID, noteID, annotationID string,
+	payload domain.Document,
+) (string, error) {
+	n, i, err := f.aciklama(userID, noteID, annotationID)
+	if err != nil {
+		return "", err
+	}
+	if len(n.Annotations[i].Turns) >= domain.MaxTurnsPerAnnotation {
+		return "", application.ErrTooManyTurns()
+	}
+
+	f.sayac++
+	id := fmt.Sprintf("t%d", f.sayac)
+	n.Annotations[i].Turns = append(n.Annotations[i].Turns, domain.Turn{
+		ID:      id,
+		Seq:     domain.NextTurnSeq(n.Annotations[i]),
+		Kind:    domain.TurnKindFree,
+		Payload: payload,
+	})
+	f.rows[noteID] = n
+	return id, nil
+}
+
+func (f *fakeNoteStore) UpdateTurn(
+	_ context.Context, userID, noteID, annotationID, turnID string,
+	payload domain.Document,
+) error {
+	n, i, err := f.aciklama(userID, noteID, annotationID)
+	if err != nil {
+		return err
+	}
+	for j, t := range n.Annotations[i].Turns {
+		if t.ID == turnID {
+			n.Annotations[i].Turns[j].Payload = payload
+			f.rows[noteID] = n
+			return nil
+		}
+	}
+	return application.ErrTurnNotFound()
+}
+
+func (f *fakeNoteStore) DeleteTurn(
+	_ context.Context, userID, noteID, annotationID, turnID string,
+) error {
+	n, i, err := f.aciklama(userID, noteID, annotationID)
+	if err != nil {
+		return err
+	}
+	for j, t := range n.Annotations[i].Turns {
+		if t.ID == turnID {
+			turns := n.Annotations[i].Turns
+			n.Annotations[i].Turns = append(turns[:j], turns[j+1:]...)
+			f.rows[noteID] = n
+			return nil
+		}
+	}
+	return application.ErrTurnNotFound()
+}
+
+// aciklama, notu ve açıklamanın dizideki yerini bulur.
+func (f *fakeNoteStore) aciklama(
+	userID, noteID, annotationID string,
+) (domain.Note, int, error) {
+	n, ok := f.rows[noteID]
+	if !ok || n.UserID != userID {
+		return domain.Note{}, 0, application.ErrNoteNotFound()
+	}
+	for i, a := range n.Annotations {
+		if a.ID == annotationID {
+			return n, i, nil
+		}
+	}
+	return domain.Note{}, 0, application.ErrAnnotationNotFound()
+}
+
+// AddTag ve RemoveTag, taklidin GERÇEK gibi davranan hâli: sınırı
+// uyguluyor, bilinmeyen açıklamayı bildiriyor, aynı adı iki kere
+// takmıyor.
+//
+// İlk hâli yalnız diziye ekliyordu ve iki test bu yüzden yanlış
+// sebeple kırmızıya düştü: sınır ve bilinmeyen açıklama kontrolleri
+// handler'da değil DEPODA, ve taklit onları hiç uygulamıyordu.
+func (f *fakeNoteStore) AddTag(
+	_ context.Context, userID, noteID, annotationID, tag string,
+) error {
+	bulundu := false
+	var hata error
+
+	err := f.guncelle(userID, noteID, func(n *domain.Note) {
+		for i := range n.Annotations {
+			if n.Annotations[i].ID != annotationID {
+				continue
+			}
+			bulundu = true
+
+			for _, m := range n.Annotations[i].Tags {
+				if m == tag {
+					return
+				}
+			}
+			if len(n.Annotations[i].Tags) >= domain.MaxTagsPerAnnotation {
+				hata = application.ErrTooManyTags()
+				return
+			}
+			n.Annotations[i].Tags = append(n.Annotations[i].Tags, tag)
+		}
+	})
+	if err != nil {
+		return err
+	}
+	if hata != nil {
+		return hata
+	}
+	if !bulundu {
+		return application.ErrAnnotationNotFound()
+	}
+	return nil
+}
+
+func (f *fakeNoteStore) RemoveTag(
+	_ context.Context, userID, noteID, annotationID, tag string,
+) error {
+	bulundu := false
+
+	err := f.guncelle(userID, noteID, func(n *domain.Note) {
+		for i := range n.Annotations {
+			if n.Annotations[i].ID != annotationID {
+				continue
+			}
+			bulundu = true
+
+			kalan := make([]string, 0, len(n.Annotations[i].Tags))
+			for _, m := range n.Annotations[i].Tags {
+				if m != tag {
+					kalan = append(kalan, m)
+				}
+			}
+			n.Annotations[i].Tags = kalan
+		}
+	})
+	if err != nil {
+		return err
+	}
+	if !bulundu {
+		return application.ErrAnnotationNotFound()
+	}
+	return nil
 }

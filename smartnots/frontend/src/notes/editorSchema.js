@@ -1,7 +1,8 @@
 // Gövdenin izin verilen biçimleri: editör eklentileri ve seçicilerin
 // kümeleri.
 
-import { mergeAttributes } from "@tiptap/core";
+import { Mark, Node, mergeAttributes } from "@tiptap/core";
+import { ReactNodeViewRenderer } from "@tiptap/react";
 import Highlight from "@tiptap/extension-highlight";
 import Link from "@tiptap/extension-link";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
@@ -15,6 +16,8 @@ import {
 } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
 
+import { ResimGorunumu } from "./ResimGorunumu.jsx";
+
 // BU DOSYA SUNUCUNUN BEYAZ LİSTESİNİN EŞİ.
 //
 // `domain/document.go` içindeki küme ile aynı olmak zorunda: istemci
@@ -24,16 +27,34 @@ import StarterKit from "@tiptap/starter-kit";
 
 // YAZI_TIPLERI, seçilebilen yazı tipleri.
 //
-// Hepsi SİSTEMDE KURULU gelen aileler. İndirilen bir yazı tipi
-// kullanılmıyor: Google Fonts gibi bir dağıtım ağından çekmek, her not
-// sayfası açılışında kullanıcının tarayıcısının o siteye istek atması
-// demek. Burası gizli bir defter — hangi notu ne zaman açtığı dışarı
-// sızmamalı.
+// İLK İKİSİ PAKETLE GELİYOR, gerisi işletim sisteminde kurulu.
+//
+// DIŞARIDAN ÇEKİLEN HİÇBİRİ YOK: Google Fonts gibi bir dağıtım
+// ağından çekmek, her not sayfası açılışında kullanıcının
+// tarayıcısının o siteye istek atması demek. Burası gizli bir
+// defter — hangi notu ne zaman açtığı dışarı sızmamalı.
+//
+// `@fontsource` paketleri aynı yazı tiplerini npm üzerinden
+// getiriyor ve dosyalar uygulamanın kendi sunucusundan iniyor;
+// kural çiğnenmiyor, yalnız dosyanın nereden geldiği değişiyor.
 //
 // Değerler CSS yığını olarak duruyor ki yazı tipi bulunamazsa aynı
 // aileden bir karşılığa düşsün. Sunucudaki küme ile AYNI; bir test
 // aynılığı sınıyor.
 export const YAZI_TIPLERI = [
+  // PAKETLE GELEN İKİ AİLE, listenin başında: uygulamanın kendi
+  // yazı tipleri bunlar ve varsayılan olarak da bunlar kullanılıyor.
+  {
+    ad: "Literata",
+    deger: '"Literata Variable", Georgia, serif',
+    grup: "Tırnaklı",
+  },
+  {
+    ad: "Inter",
+    deger: '"Inter Variable", system-ui, sans-serif',
+    grup: "Tırnaksız",
+  },
+
   { ad: "Georgia", deger: "Georgia, serif", grup: "Tırnaklı" },
   {
     ad: "Times New Roman",
@@ -126,6 +147,193 @@ export const VURGULAR = [
   "#e2e8f0",
 ];
 
+// ACIKLAMA_ISARETI, açıklama işaretinin tip adı.
+//
+// Sunucuda `domain/document.go` içindeki `markAnnotation` sabitiyle
+// AYNI olmak zorunda; bir test aynılığı sınıyor. Ad değişirse iki
+// tarafta aynı anda değişiyor, yoksa işaret kayıt sırasında beyaz
+// listeden geçmez ve sessizce atılır.
+export const ACIKLAMA_ISARETI = "annotation";
+
+// Aciklama, bir metin aralığını açıklamaya bağlayan işaret.
+//
+// İŞARET METNE YAPIŞIK DURUYOR, aralık olarak saklanmıyor: kullanıcı
+// açıklamalı cümlenin başına kelime eklediğinde işaret metinle birlikte
+// kayıyor ve yeniden hizalama koduna gerek kalmıyor (ADR-0032).
+//
+// Tek niteliği `id`. Açıklamanın metni, ipliği ve etiketleri gövdede
+// DEĞİL, notun `annotations` dizisinde duruyor — gövde yalnız "bu
+// aralık şu açıklamaya ait" diyor.
+export const Aciklama = Mark.create({
+  name: ACIKLAMA_ISARETI,
+
+  // `inclusive: false`: işaretin sonuna yazılan harf işarete GİRMİYOR.
+  //
+  // Varsayılan davranış tersi ve açıklamada yanlış olurdu: kullanıcı
+  // açıklamalı cümlenin bittiği yere devam yazdığında yazdığı her şey
+  // açıklamanın içine katılırdı. Bağlantı işareti de aynı sebeple
+  // böyle.
+  inclusive: false,
+
+  // `excludes` VERİLMİYOR ve ProseMirror'ın varsayılanı tam istediğimiz
+  // şey: bir işaret yalnız KENDİ TÜRÜYLE çakışıyor. Yani aynı metin
+  // parçası iki açıklamaya ait olamıyor — kesişme şema seviyesinde
+  // imkânsız.
+  //
+  // Ama bu tek başına yetmiyor: var olan bir açıklamanın üstüne yeni
+  // açıklama konulursa ProseMirror eskisini sessizce SİLER. Sessiz
+  // silme, reddetmekten kötü — o yüzden kesişen seçimde düğme pasif
+  // kalıyor ve sebebi yazılıyor (07 design → karar 7).
+
+  addAttributes() {
+    return {
+      id: {
+        default: null,
+        parseHTML: (el) => el.getAttribute("data-annotation-id"),
+        renderHTML: (attrs) =>
+          attrs.id ? { "data-annotation-id": attrs.id } : {},
+      },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: "span[data-annotation-id]" }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    // ZEMİN YOK, ALTINA NOKTALI ÇİZGİ (07 design → karar 5).
+    //
+    // Zemin kullanılamıyor çünkü VURGU işareti zemini zaten kullanıyor:
+    // ikisi aynı cümlede olduğunda hangisinin hangisi olduğu ayırt
+    // edilemezdi. Noktalı çizgi vurgunun üstünde de okunuyor.
+    //
+    // Biçim CSS sınıfında (`index.css` → `.aciklama`), satır içi
+    // `style` olarak değil: satır içi stil belgeye yazılmıyor ama her
+    // çizimde tekrar ediyor ve temayla birlikte değişemiyor.
+    return ["span", mergeAttributes(HTMLAttributes, { class: "aciklama" }), 0];
+  },
+});
+
+// RESIM_ONEKI, yüklenen dosyaların adresinin değişmeyen başı.
+//
+// Sunucuda `domain/file.go` içindeki `fileSrcOneki` ile AYNI olmak
+// zorunda; bir test aynılığı sınıyor.
+export const RESIM_ONEKI = "/api/v1/files/";
+
+// kendiResmimizMi, adresin BİZİM dosya ucumuza ait olup olmadığı.
+//
+// Serbest adres kabul edilseydi gövde hotlink taşırdı: başka bir
+// siteden çekilen her resim, o siteye "bu kullanıcı bu notu şu an
+// açtı" demek olurdu. Burası gizli bir defter (ADR-0020, ADR-0033).
+export function kendiResmimizMi(src) {
+  if (typeof src !== "string") return false;
+  if (!src.startsWith(RESIM_ONEKI)) return false;
+
+  const id = src.slice(RESIM_ONEKI.length);
+  return /^[0-9a-f]{24}$/.test(id);
+}
+
+// Resmin genişlik aralığı, YÜZDE olarak.
+//
+// Sunucudaki `MinImageWidth`/`MaxImageWidth` ile aynı; bir test
+// aynılığı sınıyor.
+//
+// BASAMAK YOK, serbest: kullanıcı resmin köşesinden tutup istediği
+// boya çekiyor. Önce dört basamak vardı (%25/50/75/100) ve ekranda
+// denenince kullanılamaz bulundu — izin verilen dört boydan birini
+// seçmek, boyutlandırmak değil.
+export const RESIM_MIN = 10;
+export const RESIM_MAX = 100;
+
+// Resim, gövdeye gömülen resim düğümü.
+//
+// `@tiptap/extension-image` KULLANILMIYOR, elle yazılıyor. Sebebi tek
+// satır: o eklenti her `img[src]` etiketini kabul ediyor, yani
+// yapıştırılan bir web sayfasının dış adresli resimleri de gövdeye
+// giriyor. Burada `getAttrs` onları REDDEDİYOR — ve bu, paketin
+// ayarıyla kapatılamayan bir davranış.
+//
+// Nitelikler YALNIZ `src` ve `alt`. Boyut ekranda CSS ile veriliyor;
+// nitelik olarak saklamak kullanıcıya bir yeniden boyutlandırma
+// arayüzü borcu demekti (07 design → karar 16).
+export const Resim = Node.create({
+  name: "image",
+
+  // RESİM SATIR İÇİ, BLOK DEĞİL.
+  //
+  // Blok olduğunda kendi satırını kaplıyordu: yanına boşluk
+  // konamıyor, imleçle sağa sola itilemiyor, önündeki harf
+  // silinemiyordu. Ekranda denenince "normal not uygulamaları gibi"
+  // olmadığı görüldü — ve haklı: her metin editöründe resim bir
+  // KARAKTER gibi davranıyor.
+  //
+  // Satır içi olunca hizalama da kendiliğinden çözülüyor: resmi
+  // ortalamak, içinde bulunduğu PARAGRAFI ortalamak demek. Araç
+  // çubuğundaki hizalama düğmeleri zaten bunu yapıyor.
+  group: "inline",
+  inline: true,
+
+  // `atom`: içine imleç girmiyor, tek parça seçiliyor ve siliniyor.
+  atom: true,
+  draggable: true,
+
+  addAttributes() {
+    return {
+      src: { default: null },
+      alt: { default: null },
+
+      // width YÜZDE olarak saklanıyor, piksel olarak değil: gövdenin
+      // genişliği ekrana göre değişiyor. Piksel saklansaydı dar bir
+      // ekranda resim kolonu taşardı.
+      //
+      // `null` = varsayılan boyut; nitelik hiç yazılmıyor.
+      width: {
+        default: null,
+        parseHTML: (el) => {
+          const n = Number(el.getAttribute("data-width"));
+          return Number.isFinite(n) && n >= RESIM_MIN && n <= RESIM_MAX
+            ? n
+            : null;
+        },
+        renderHTML: (attrs) =>
+          attrs.width
+            ? { "data-width": attrs.width, style: `width:${attrs.width}%` }
+            : {},
+      },
+    };
+  },
+
+  parseHTML() {
+    return [
+      {
+        tag: "img[src]",
+
+        // `false` dönmek EŞLEŞMEYİ REDDEDİYOR: düğüm hiç kurulmuyor.
+        // Yapıştırılan sayfanın resimleri tam burada ölüyor
+        // (07 design → karar 14).
+        getAttrs: (el) => {
+          const src = el.getAttribute("src") || "";
+          if (!kendiResmimizMi(src)) return false;
+          return { src, alt: el.getAttribute("alt") || null };
+        },
+      },
+    ];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ["img", mergeAttributes(HTMLAttributes)];
+  },
+
+  // GÖRÜNÜMÜ REACT ÇİZİYOR: resmin köşesinde sürüklenen bir tutamak
+  // var ve onu düz HTML ile çizmek mümkün değil — fare olaylarını
+  // dinleyen, sürüklerken oranı gösteren bir bileşen gerekiyor.
+  //
+  // `renderHTML` yine de duruyor: kopyalanan ve kaydedilen HTML
+  // ondan üretiliyor, görünümden değil.
+  addNodeView() {
+    return ReactNodeViewRenderer(ResimGorunumu);
+  },
+});
 // eklentiler, editörün tanıdığı biçimler.
 //
 // StarterKit'in getirdiklerinden BAŞLIK, ALINTI, KOD ve YATAY ÇİZGİ
@@ -202,7 +410,18 @@ export function eklentiler(yerTutucu) {
 
     // Hizalama YALNIZ paragraf ve başlıkta: liste maddesini ortalamak
     // listeyi okunmaz yapıyor.
+    //
+    // RESİM BURADA YOK ve olmasına gerek de yok: resim satır içi, yani
+    // içinde bulunduğu paragrafla birlikte hizalanıyor. Kendi
+    // niteliği olsaydı iki ayrı hiza kaynağı olurdu
+    // (07 design → karar 16).
     TextAlign.configure({ types: ["paragraph", "heading"] }),
+
+    // Açıklama işareti.
+    Aciklama,
+
+    // Resim düğümü (ADR-0033).
+    Resim,
   ];
 }
 

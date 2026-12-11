@@ -54,16 +54,25 @@ export const notes = {
       body: JSON.stringify({ body }),
     }),
 
-  // updateSource, kaynak linkini değiştirir.
+  // KAYNAKLAR BİR LİSTE, tek alan değil (07 design → karar 18).
   //
-  // Boş dize geçerli: kaynağı tamamen kaldırmak. Not açılırken de link
-  // zorunlu değildi.
-  updateSource: (id, sourceUrl) =>
-    request(`/notes/${encodeURIComponent(id)}/source`, {
-      method: "PATCH",
-      body: JSON.stringify({ sourceUrl }),
+  // Eski `updateSource` ucu KALKTI: tek bir adresi değiştiren bir
+  // çağrı, listeye eklemeyi ve listeden çıkarmayı anlatamıyor.
+  //
+  // İkisi de notun TAMAMINI döndürüyor: kimliği sunucu üretiyor ve
+  // istemci listeyi yeniden çiziyor.
+  addSource: (id, url, label) =>
+    request(`/notes/${encodeURIComponent(id)}/sources`, {
+      method: "POST",
+      body: JSON.stringify({ url, label }),
     }),
 
+  removeSource: (id, sourceId) =>
+    request(
+      `/notes/${encodeURIComponent(id)}/sources/` +
+        encodeURIComponent(sourceId),
+      { method: "DELETE" },
+    ),
   setStatus: (id, status) =>
     request(`/notes/${encodeURIComponent(id)}/status`, {
       method: "PATCH",
@@ -78,6 +87,106 @@ export const notes = {
 
   remove: (id) =>
     request(`/notes/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  // AÇIKLAMA UÇLARI.
+  //
+  // Dördü de NOTUN TAMAMINI döndürüyor, yalnız değişen parçayı değil:
+  // istemcinin gövdeye işareti koyabilmesi için yeni kimliği, ipliği
+  // çizebilmesi için de kayıtların son hâlini bilmesi gerekiyor.
+  //
+  // AÇIKLAMA SİLME UCU YOK ve olmayacak: istemci editörde işareti
+  // kaldırıyor, gövde kaydı karşılığı olmayan ipliği düşürüyor
+  // (07 design → karar 13).
+
+  // addAnnotation, seçime yeni bir açıklama kaydı açar.
+  //
+  // KİMLİK GÖNDERİLMİYOR, sunucu üretiyor. Sıra bu yönde olmak zorunda:
+  // gövdeye konacak işaretin taşıdığı kimlik buradan geliyor, yani
+  // kayıt işaretten ÖNCE doğuyor.
+  addAnnotation: (id, selectedText) =>
+    request(`/notes/${encodeURIComponent(id)}/annotations`, {
+      method: "POST",
+      body: JSON.stringify({ selectedText }),
+    }),
+
+  // uploadImage, nota resim yükler.
+  //
+  // `FormData` KULLANILIYOR, JSON değil: baytlar base64'e çevrilseydi
+  // %33 şişerdi ve bellekte iki kopya dururdu.
+  //
+  // `Content-Type` ELLE VERİLMİYOR: tarayıcı onu multipart sınırıyla
+  // birlikte kendisi yazıyor. Elle yazılsaydı sınır eksik kalır ve
+  // sunucu gövdeyi çözemezdi.
+  uploadImage: (id, file) => {
+    const fd = new FormData();
+    fd.append("file", file);
+
+    return request(`/notes/${encodeURIComponent(id)}/images`, {
+      method: "POST",
+      body: fd,
+    });
+  },
+
+  // ETİKET UÇLARI.
+  //
+  // Açıklamanın ALTINDA: etiket açıklamaya takılı ve sahiplik o
+  // açıklamanın notu üzerinden kontrol ediliyor. Etiketleri OKUMA
+  // uçları ise kendi kökünde (`api/tags.js`).
+  //
+  // İkisi de notun TAMAMINI döndürüyor: istemci hem ipliği hem sağ
+  // rayı yeniden çiziyor ve ikisi de notun bütün açıklamalarına
+  // bakıyor.
+
+  // addTag, açıklamaya etiket takar.
+  //
+  // `#` GÖNDERİLMİYOR: kullanıcı yalnız adı yazıyor ve işaret çizim
+  // anında ekleniyor (08 design → karar 5).
+  addTag: (id, annotationId, tag) =>
+    request(
+      `/notes/${encodeURIComponent(id)}` +
+        `/annotations/${encodeURIComponent(annotationId)}/tags`,
+      { method: "POST", body: JSON.stringify({ tag }) },
+    ),
+
+  // removeTag, etiketi açıklamadan çıkarır.
+  //
+  // Aynı adın BAŞKA açıklamalardaki kullanımları etkilenmiyor.
+  removeTag: (id, annotationId, tag) =>
+    request(
+      `/notes/${encodeURIComponent(id)}` +
+        `/annotations/${encodeURIComponent(annotationId)}` +
+        `/tags/${encodeURIComponent(tag)}`,
+      { method: "DELETE" },
+    ),
+
+  // addTurn, ipliğe halka ekler.
+  addTurn: (id, annotationId, payload) =>
+    request(
+      `/notes/${encodeURIComponent(id)}` +
+        `/annotations/${encodeURIComponent(annotationId)}/turns`,
+      { method: "POST", body: JSON.stringify({ payload }) },
+    ),
+
+  // updateTurn, bir halkanın içeriğini değiştirir.
+  updateTurn: (id, annotationId, turnId, payload) =>
+    request(
+      `/notes/${encodeURIComponent(id)}` +
+        `/annotations/${encodeURIComponent(annotationId)}` +
+        `/turns/${encodeURIComponent(turnId)}`,
+      { method: "PATCH", body: JSON.stringify({ payload }) },
+    ),
+
+  // deleteTurn, bir halkayı siler.
+  //
+  // AÇIKLAMAYI SİLMİYOR: son halka da gitse açıklama ve işareti yerinde
+  // kalıyor, kullanıcı sonra yeniden yazabilir.
+  deleteTurn: (id, annotationId, turnId) =>
+    request(
+      `/notes/${encodeURIComponent(id)}` +
+        `/annotations/${encodeURIComponent(annotationId)}` +
+        `/turns/${encodeURIComponent(turnId)}`,
+      { method: "DELETE" },
+    ),
 };
 
 // PAYLAŞIM UÇLARI BU DOSYADA DEĞİL. İlk sürümde buradaydılar ama arka uç

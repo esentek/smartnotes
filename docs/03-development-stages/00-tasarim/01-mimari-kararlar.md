@@ -21,6 +21,12 @@ yazılı olmadığı için her değişiklikte baştan tartışıldı. Bir kez de
 30 karar yazıldı: [docs/02-architecture/adr/tr/](../../02-architecture/adr/tr/README.md).
 Hepsi **Kabul edildi** durumunda.
 
+Sonradan beş karar daha eklendi; klasörde bugün 35 dosya var. Beşi de
+kod yazılırken doğdu, yani baştan görülemeyecek olanlardı: ADR-0031
+(terim değişikliği, 03), ADR-0032 (zengin metin gövde, 06), ADR-0033
+(resim deposu, 07), ADR-0034 (Türkçe metin karşılaştırma, 08), ADR-0035
+(arama karşılaştırması, 09).
+
 Kararlar beş gruba düşüyor.
 
 ### 1. Kod nasıl yerleşir (ADR-0002, 0004–0009, 0026)

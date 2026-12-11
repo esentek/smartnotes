@@ -147,6 +147,8 @@ func kindToHTTP(k apperr.Kind) int {
 		return fiber.StatusNotFound
 	case apperr.KindConflict:
 		return fiber.StatusConflict
+	case apperr.KindUnavailable:
+		return fiber.StatusServiceUnavailable
 	default:
 		return fiber.StatusInternalServerError
 	}

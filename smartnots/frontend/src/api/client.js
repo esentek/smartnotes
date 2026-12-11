@@ -43,13 +43,21 @@ export class ApiError extends Error {
 }
 
 async function send(path, options = {}) {
+  // DOSYA GÖNDERİLİRKEN `Content-Type` ELLE YAZILMIYOR.
+  //
+  // `multipart/form-data` başlığının içinde bir SINIR (boundary)
+  // dizesi var ve onu tarayıcı üretiyor. Başlık elle yazılırsa sınır
+  // eksik kalıyor ve sunucu gövdeyi hiç çözemiyor — hata da
+  // "istekte dosya yok" diye görünüyor, yani sebebi göstermiyor.
+  const dosyaMi = typeof FormData !== "undefined" && options.body instanceof FormData;
+
   const init = {
     ...options,
     // Çerezin isteğe eklenmesini sağlayan tek satır. Olmazsa tarayıcı
     // oturum çerezini göndermez ve her istek 401 alır.
     credentials: "include",
     headers: {
-      "Content-Type": "application/json",
+      ...(dosyaMi ? {} : { "Content-Type": "application/json" }),
       ...(options.headers || {}),
     },
   };

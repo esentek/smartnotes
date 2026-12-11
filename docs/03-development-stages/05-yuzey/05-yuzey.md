@@ -260,6 +260,12 @@ yazılıyor, sonra sabit kalıyordu.
 PATCH  /api/v1/notes/:id/source   {"sourceUrl": "..."}   ->  200
 ```
 
+**Bu uç 07'de düştü.** Notun tek `sourceUrl` alanı yerine `sources[]`
+listesi geldi; yerini `POST /notes/:id/sources` ve `DELETE
+/notes/:id/sources/:sourceId` aldı. Aşağıdaki gerekçeler — ayrı uç, boş
+dize, tek şema listesi, sahiplik sırası — yeni uçlarda da aynen geçerli
+(07 → Kaynaklar).
+
 - Ad, gövde, statü ve başlıktan **ayrı bir uç**. Tek bir `PATCH
   /notes/:id` beşini de yapabilirdi ama o zaman handler her istekte hangi
   alanın geldiğine bakıp hangi kural kümesini uygulayacağına karar ederdi
