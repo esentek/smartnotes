@@ -46,11 +46,12 @@ Biçim ve disiplin [ADR-0001](0001-adr-sablonu.md) içinde. Yeni karar yazarken
 | [0033](0033-resim-deposu.md) | Resim deposu | Resim diskte dosya, gövdede yalnız adres; yol kullanıcı yazısından üretilmez; video yüklenmez |
 | [0034](0034-turkce-metin-karsilastirma.md) | Türkçe metin karşılaştırma | Harf katlaması veritabanında (`locale: "tr"`); kullanıcı metnine `ToLower` uygulanmaz; etikette harf büyüklüğü ayrımdır |
 | [0035](0035-arama-karsilastirmasi.md) | Arama karşılaştırması | Aramada katlama metin dizininin dilinden gelir (`turkish`); `collation` arama yolunda sessizce yok sayılıyor; aranabilir metin ayrı koleksiyonda satır satır durur |
+| [0036](0036-not-bolumleri.md) | Not bölümleri ve sayfalar | Bölüm kendi kaydı ve bir sayfa; not birinci sayfa; bölümler düz, ara başlık gövdeden türetilir; sıra saklanır, numara hesaplanır |
 
 ## Durum
 
 Hepsi **Kabul edildi**. İlk otuzu 2026-12-07'de, kod yazılmadan önce
-yazıldı. Beşi sonradan, kod yazılırken doğdu:
+yazıldı. Altısı sonradan yazıldı:
 
 | # | Tarih | Hangi aşamada |
 |---|---|---|
@@ -59,6 +60,10 @@ yazıldı. Beşi sonradan, kod yazılırken doğdu:
 | [0033](0033-resim-deposu.md) | 2026-12-10 | 07 — not açıklaması |
 | [0034](0034-turkce-metin-karsilastirma.md) | 2026-12-11 | 08 — etiket |
 | [0035](0035-arama-karsilastirmasi.md) | 2026-12-11 | 09 — arama kutusu |
+| [0036](0036-not-bolumleri.md) | 2026-12-12 | 10 — not bölümleri |
+
+İlk beşi kod yazılırken doğdu. [0036](0036-not-bolumleri.md) ise aşamanın
+kodu yazılmadan önce, change'in girdisi olarak yazıldı.
 
 [ADR-0013](0013-kimlik-dogrulama-ve-oturum.md)'ün iki maddesi —
 jeton biçimi ve taşıma yeri — [ADR-0029](0029-oturum-jwt-ve-doner-yenileme.md)

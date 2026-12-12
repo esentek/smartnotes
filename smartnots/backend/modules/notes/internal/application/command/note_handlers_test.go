@@ -14,8 +14,13 @@ import (
 )
 
 func TestNewNoteStartsAsToReadWithEmptyBody(t *testing.T) {
-	// Statü ve gövde İSTEMCİDEN gelmiyor, sunucuda belirleniyor. Gelseydi
-	// bir istemci hatası notu tanımsız bir statüye düşürebilirdi.
+	// GÖVDE istemciden gelmiyor: not boş gövdeyle açılıyor ve makale
+	// not sayfasında yapıştırılıyor.
+	//
+	// STATÜ ARTIK GELEBİLİYOR ama bu test onu GÖNDERMİYOR —
+	// varsayılanın hâlâ Okunacaklar olduğunu sınıyor. Eski istemci bu
+	// alanı hiç göndermiyor ve göndermeyen her istek eskisi gibi
+	// çalışmak zorunda.
 	e := notKur()
 	baslik := e.baslik(t, kullanici, "Yazılım")
 
@@ -565,4 +570,75 @@ func TestBodySaveOnAnotherAccountsNoteIsNotFound(t *testing.T) {
 		ID: id, Body: domain.DocumentFromText("ele geçirme"),
 	})
 	wantCode(t, err, "note.not_found")
+}
+
+// --- Not açılırken statü seçilebiliyor ---
+
+func TestCreateNoteDefaultsToToRead(t *testing.T) {
+	// STATÜ GÖNDERİLMEZSE Okunacaklar. Eski istemci bu alanı hiç
+	// göndermiyor ve göndermeyen her istek eskisi gibi çalışıyor —
+	// göç gerekmiyor.
+	e := notKur()
+	baslik := e.baslik(t, kullanici, "Yazılım")
+
+	got, err := e.create.Handle(oturum(kullanici),
+		&command.CreateNoteRequest{TopicID: baslik, Title: "Deneme"})
+	if err != nil {
+		t.Fatalf("açılamadı: %v", err)
+	}
+	if got.Status != string(domain.StatusToRead) {
+		t.Fatalf("statü %q, Okunacaklar beklenirdi", got.Status)
+	}
+}
+
+func TestCreateNoteUsesTheGivenStatus(t *testing.T) {
+	// Kullanıcıların bir kısmı notu "okunmayacak" olarak açıyor ve
+	// her seferinde açıp statüsünü değiştirmek zorunda kalıyordu.
+	e := notKur()
+	baslik := e.baslik(t, kullanici, "Yazılım")
+
+	for _, s := range []domain.ReadingStatus{
+		domain.StatusToReread,
+		domain.StatusRead,
+		domain.StatusWontRead,
+	} {
+		got, err := e.create.Handle(oturum(kullanici),
+			&command.CreateNoteRequest{
+				TopicID: baslik, Title: "Deneme", Status: string(s)})
+		if err != nil {
+			t.Fatalf("%s: açılamadı: %v", s, err)
+		}
+		if got.Status != string(s) {
+			t.Fatalf("statü %q, %q beklenirdi", got.Status, s)
+		}
+	}
+}
+
+func TestCreateNoteRejectsAnUnknownStatus(t *testing.T) {
+	// TANINMAYAN DEĞER REDDEDİLİYOR, sessizce düzeltilmiyor: başka
+	// bir statüye yazmak kullanıcının istemediği yere not koymak
+	// olurdu.
+	e := notKur()
+	baslik := e.baslik(t, kullanici, "Yazılım")
+
+	_, err := e.create.Handle(oturum(kullanici),
+		&command.CreateNoteRequest{
+			TopicID: baslik, Title: "Deneme", Status: "uydurma"})
+	wantCode(t, err, "note.status_invalid")
+}
+
+func TestCreateNoteTreatsBlankStatusAsDefault(t *testing.T) {
+	// Yalnız boşluktan oluşan değer de "verilmedi" sayılıyor.
+	e := notKur()
+	baslik := e.baslik(t, kullanici, "Yazılım")
+
+	got, err := e.create.Handle(oturum(kullanici),
+		&command.CreateNoteRequest{
+			TopicID: baslik, Title: "Deneme", Status: "   "})
+	if err != nil {
+		t.Fatalf("açılamadı: %v", err)
+	}
+	if got.Status != string(domain.StatusToRead) {
+		t.Fatalf("statü %q", got.Status)
+	}
 }

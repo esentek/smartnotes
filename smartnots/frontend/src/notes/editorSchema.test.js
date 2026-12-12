@@ -7,6 +7,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   ACIKLAMA_ISARETI,
+  BOLUM_REFERANSI,
+  BolumReferansi,
   BOYUTLAR,
   BOYUT_ALT,
   BOYUT_UST,
@@ -164,6 +166,57 @@ describe("istemci ve sunucu beyaz listesi", () => {
       .filter((t) => t && !t.startsWith("//"));
 
     expect(satirlar.some((t) => t.startsWith("markAnnotation:"))).toBe(true);
+  });
+
+  it("bölüm referansı işaretinin ADI iki tarafta aynı", () => {
+    // Açıklama işaretiyle aynı sebep: sunucuda beyaz listeye tırnaklı
+    // bir dize değil `markSectionRef` SABİTİ yazılı, o yüzden sabitin
+    // DEĞERİ okunuyor.
+    //
+    // Ad iki tarafta aynı olmazsa istemcinin koyduğu referans kayıt
+    // sırasında beyaz listeden geçmez: kullanıcı kesik çizgiyi görür,
+    // kaydedip yenileyince referans gitmiş olur.
+    const m = /markSectionRef = "([a-zA-Z]+)"/.exec(GO);
+    expect(m).not.toBeNull();
+    expect(BOLUM_REFERANSI).toBe(m[1]);
+  });
+
+  it("bölüm referansı sunucunun beyaz listesinde", () => {
+    // Adın aynı olması yetmiyor; işaretin listede olması da gerekiyor.
+    // Yorum satırları ayıklanıyor — açıklama işaretinde deneyle
+    // görülmüştü: satır yoruma çevrildiğinde, yani işaret listeden
+    // ÇIKARILDIĞINDA, `toContain` ile arayan test yeşil kalıyordu.
+    const blok = GO.split("var izinliIsaretler = map[string]bool{")[1];
+    expect(blok).toBeTruthy();
+
+    const satirlar = blok
+      .split("}")[0]
+      .split("\n")
+      .map((t) => t.trim())
+      .filter((t) => t && !t.startsWith("//"));
+
+    expect(satirlar.some((t) => t.startsWith("markSectionRef:"))).toBe(true);
+  });
+
+  it("bölüm referansının NİTELİK ADI iki tarafta aynı", () => {
+    // İstemci `sectionId` yazıp sunucu başka bir ad bekliyorsa nitelik
+    // çözülmez, işaret niteliksiz kalır ve sunucu onu ATAR — referans
+    // sessizce kaybolur.
+    //
+    // Sunucu tarafında ad JSON etiketinde yazılı.
+    expect(GO).toMatch(/json:"sectionId,omitempty"/);
+
+    const sema = BolumReferansi.config.addAttributes();
+    expect(Object.keys(sema)).toEqual(["sectionId"]);
+  });
+
+  it("bölüm referansı `link` işaretini yeniden kullanmıyor", () => {
+    // Karar: iç referans bağlantı işaretiyle taşınmıyor (ADR-0036).
+    // Birisi kolay yola sapıp referansı `link` olarak üretirse bu test
+    // kırmızıya düşmüyor — ama ad ayrı kaldığı sürece iki işaret
+    // karışmıyor. Burada sınanan şey ikisinin AYRI olduğu.
+    expect(BOLUM_REFERANSI).not.toBe("link");
+    expect(BOLUM_REFERANSI).not.toBe(ACIKLAMA_ISARETI);
   });
 
   it("sunucunun işaret listesi araç çubuğunu karşılıyor", () => {

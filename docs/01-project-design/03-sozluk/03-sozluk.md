@@ -16,6 +16,7 @@ karıştırılması ilk sürümde gerçek bir hataya yol açtı.
 konu başlığı, başlık | `Topic` | Konu ağacındaki düğüm — "Yazılım", "DDD" |
 not adı | `Note.Title` | Notun görünen adı — "Aggregate nedir" |
 *(kullanılmıyor)* | — | Web sayfasının HTML `<title>` etiketi |
+ara başlık | gövdedeki `heading` düğümü | Bir bölümün gövdesindeki başlık — "Sınırlar" |
 
 Üçüncüsü **artık yok**: sistem kaynak adresine istek atmıyor, dolayısıyla
 sayfa başlığı diye bir kavram kalmadı
@@ -23,10 +24,17 @@ sayfa başlığı diye bir kavram kalmadı
 Burada listelenmesinin sebebi, eski kodda bulunması ve bir daha
 getirilmemesi gerektiği.
 
-**Ayırıcı kural:** "başlık" konu ağacına aittir, "ad" nota aittir. Bir notun
-görünen adına hiçbir zaman "başlık" denmez, "not adı" denir. Böylece bileşik
-hâller tek anlamlı kalıyor: **üst başlık**, **alt başlık** — ikisi de konu
-ağacından söz eder ([ADR-0031](../../02-architecture/adr/tr/0031-konu-basligi-terimi.md)).
+**Ayırıcı kural:** ayrım **bileşik hâlde** yaşıyor, kökte değil.
+
+| Bileşik | Neyin | Nerede |
+|---|---|---|
+üst başlık, alt başlık | konu ağacı | [ADR-0031](../../02-architecture/adr/tr/0031-konu-basligi-terimi.md) |
+ara başlık | bir bölümün gövdesi | [ADR-0036](../../02-architecture/adr/tr/0036-not-bolumleri.md) |
+not adı, bölüm adı | notun ve bölümün kendi adı | ADR-0031, ADR-0036 |
+
+Bir notun görünen adına hiçbir zaman "başlık" denmez, **not adı** denir;
+bölümünkine **bölüm adı**. "Bölüm başlığı" bileşik hâli kodda ve belgede
+kullanılmaz — konuşmada geçse de yazıya "bölüm" ya da "bölüm adı" olarak geçer.
 
 Eski belgelerde aynı şeye **"dizin"**, kodda `Heading` deniyordu. İkisi de
 konu başlığı / `Topic` demektir.
@@ -43,6 +51,11 @@ not | `Note` | Bir konu başlığı altında duran kayıt |
 not adı | `Note.Title` | Kullanıcının yazdığı ad |
 kaynak linki | `Note.SourceURL` | Yalnızca künye. İçeriği çekilmez |
 gövde | `Note.Body` | Kullanıcının yapıştırdığı **biçimli belge** (ADR-0032) |
+bölüm | `Section` | Notun ayrı bir sayfası. Kendi gövdesi var, iç içe geçmez (ADR-0036) |
+bölüm adı | `Section.Title` | Kullanıcının yazdığı ad |
+bölüm gövdesi | `Section.Body` | Not gövdesiyle **aynı** belge tipi, aynı beyaz liste (ADR-0032) |
+sayfa | — | Ayrı bir tip değil; notun kendisi birinci sayfa, her bölüm bir sonraki sayfa (ADR-0036) |
+ara başlık | gövdedeki `heading` düğümü | Bir gövdenin içindeki başlık. Türetilir, ayrıca saklanmaz (ADR-0036) |
 biçim | `Mark` | Metin parçasına takılan kalın, renk, boyut gibi nitelik |
 beyaz liste | — | Sunucunun tanıdığı düğüm ve biçim tipleri. Dışındakiler atılır |
 okuma statüsü | `ReadingStatus` | Dört sabit değerden biri |

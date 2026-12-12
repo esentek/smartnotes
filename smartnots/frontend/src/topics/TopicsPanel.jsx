@@ -34,6 +34,13 @@ export function TopicsPanel({
   onPickStatus,
   onNeedTopic,
   onReload,
+
+  // Açık notun sayfaları (ADR-0036). Bu bileşen yalnız geçiriyor;
+  // kullanan taraf TopicTree.
+  acikSayfa,
+  onNot,
+  onBolum,
+  onAraBaslik,
 }) {
   const [dialog, setDialog] = useState(null);
 
@@ -59,6 +66,10 @@ export function TopicsPanel({
         onRename={(id, name) => setDialog({ kind: "rename", id, name })}
         onMove={(id, name) => setDialog({ kind: "move", id, name })}
         onDelete={(id, name) => setDialog({ kind: "delete", id, name })}
+        acikSayfa={acikSayfa}
+        onNot={onNot}
+        onBolum={onBolum}
+        onAraBaslik={onAraBaslik}
       />
 
       {dialog?.kind === "add" && (
@@ -73,6 +84,17 @@ export function TopicsPanel({
       {dialog?.kind === "note" && (
         <AddNoteDialog
           flat={flat}
+          // STATÜ SEÇİCİSİ BURADA DA ÇİZİLİYOR.
+          //
+          // Pencere ÜÇ yerden açılıyor: "Başlık / Not ekle"
+          // menüsünden, bir statü satırının boş listesinden ve ağaçtaki
+          // satırın artı düğmesinden. İlk yazımda yalnız ilk ikisine
+          // `statuses` geçirilmişti, yani ağaçtan açan kullanıcı
+          // seçiciyi hiç görmüyordu.
+          //
+          // Pencere `statuses` gelmediğinde seçiciyi SESSİZCE
+          // çizmiyor — eksik propu hiçbir şey bağırmıyordu.
+          statuses={statuses}
           fixedTopicId={dialog.parentId}
           onClose={() => setDialog(null)}
           onDone={kapatVeYenile}

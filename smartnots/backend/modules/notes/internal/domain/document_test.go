@@ -411,3 +411,123 @@ func TestNodesWithoutAttrsCarryNothing(t *testing.T) {
 		t.Errorf("metin düğümü boş nitelik taşıyor: %+v", *p.Content[0].Attrs)
 	}
 }
+
+// --- Bölüm referansı işareti (ADR-0036, 10 design → karar 5) ---
+
+func TestSectionRefMarkSurvives(t *testing.T) {
+	hedef := "0123456789abcdef01234567"
+
+	got, err := domain.SanitizeDocument(metin("bir önceki bölümde",
+		domain.Mark{
+			Type:  "sectionRef",
+			Attrs: domain.MarkAttrs{SectionID: hedef},
+		}))
+	if err != nil {
+		t.Fatalf("beklenmeyen hata: %v", err)
+	}
+
+	isaretler := ilkIsaretler(t, got)
+	if len(isaretler) != 1 {
+		t.Fatalf("referans işareti atıldı: %d işaret kaldı", len(isaretler))
+	}
+	if isaretler[0].Attrs.SectionID != hedef {
+		t.Fatalf("hedef kimliği bozuldu: %q", isaretler[0].Attrs.SectionID)
+	}
+}
+
+func TestSectionRefWithBadIDIsDroppedButTextSurvives(t *testing.T) {
+	// Biçimi bozuk referans ATILIYOR, kimliksiz bırakılmıyor: kimliksiz
+	// bir referans tıklanabilir görünür ama gidecek yer bulamaz.
+	//
+	// Metin KORUNUYOR ve istek hata DÖNDÜRMÜYOR — kullanıcının yazdığı
+	// kaybolmuyor (ADR-0032'nin "tanınmayan düğüm atılır" davranışı).
+	for _, kotu := range []string{
+		"",
+		"kisa",
+		"0123456789abcdef0123456",
+		"0123456789ABCDEF01234567",
+		"../../etc/passwd",
+		"0123456789abcdefg1234567",
+	} {
+		got, err := domain.SanitizeDocument(metin("metin", domain.Mark{
+			Type:  "sectionRef",
+			Attrs: domain.MarkAttrs{SectionID: kotu},
+		}))
+		if err != nil {
+			t.Fatalf("%q: hata döndü: %v", kotu, err)
+		}
+		if len(ilkIsaretler(t, got)) != 0 {
+			t.Errorf("%q: geçersiz referans kaldı", kotu)
+		}
+		if domain.PlainText(got) != "metin\n" {
+			t.Errorf("%q: metin bozuldu: %q", kotu, domain.PlainText(got))
+		}
+	}
+}
+
+func TestSectionRefToMissingTargetIsAccepted(t *testing.T) {
+	// Sunucu hedefin VARLIĞINI doğrulamıyor (10 design → karar 5):
+	// doğrulamak her gövde yazmasında ikinci bir koleksiyona sorgu
+	// demekti ve gövde kendiliğinden kaydediliyor. Domain ayrıca hiçbir
+	// şey import etmiyor (ADR-0005).
+	//
+	// Biçimi geçerli ama var olmayan bir kimlik KABUL EDİLİYOR; kırıklık
+	// çizimde düz metne düşerek ele alınıyor.
+	yok := "ffffffffffffffffffffffff"
+
+	got, err := domain.SanitizeDocument(metin("yok olan bölüm", domain.Mark{
+		Type:  "sectionRef",
+		Attrs: domain.MarkAttrs{SectionID: yok},
+	}))
+	if err != nil {
+		t.Fatalf("var olmayan hedef reddedildi: %v", err)
+	}
+	if len(ilkIsaretler(t, got)) != 1 {
+		t.Fatal("biçimi geçerli referans atıldı")
+	}
+}
+
+func TestSectionRefDoesNotCarryOtherAttributes(t *testing.T) {
+	// Referansın TEK niteliği hedefin kimliği. Başka nitelikler
+	// gelirse düşüyor: `href` buradan geçerse iç referans dışa açılan
+	// bir bağlantıya dönerdi.
+	got, err := domain.SanitizeDocument(metin("a", domain.Mark{
+		Type: "sectionRef",
+		Attrs: domain.MarkAttrs{
+			SectionID: "0123456789abcdef01234567",
+			Href:      "https://ornek.test",
+			Color:     "#ff0000",
+			ID:        "aaaaaaaaaaaaaaaaaaaaaaaa",
+		},
+	}))
+	if err != nil {
+		t.Fatalf("beklenmeyen hata: %v", err)
+	}
+
+	isaretler := ilkIsaretler(t, got)
+	if len(isaretler) != 1 {
+		t.Fatalf("işaret atıldı")
+	}
+	a := isaretler[0].Attrs
+	if a.Href != "" || a.Color != "" || a.ID != "" {
+		t.Fatalf("fazladan nitelik geçti: %+v", a)
+	}
+}
+
+func TestAnnotationIDAndSectionIDAreSeparateFields(t *testing.T) {
+	// İki hedef AYRI alanda duruyor. Aynı alanı paylaşsalardı bozuk bir
+	// belgede açıklama kimliği bölüm referansı gibi okunabilirdi.
+	//
+	// Açıklama işaretine `sectionId` verilince düşüyor, çünkü açıklama
+	// `ID` bekliyor.
+	got, err := domain.SanitizeDocument(metin("a", domain.Mark{
+		Type:  "annotation",
+		Attrs: domain.MarkAttrs{SectionID: "0123456789abcdef01234567"},
+	}))
+	if err != nil {
+		t.Fatalf("beklenmeyen hata: %v", err)
+	}
+	if len(ilkIsaretler(t, got)) != 0 {
+		t.Fatal("açıklama işareti bölüm kimliğiyle geçti")
+	}
+}

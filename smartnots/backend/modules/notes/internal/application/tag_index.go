@@ -25,6 +25,16 @@ type TagMatch struct {
 	NoteID    string
 	NoteTitle string
 
+	// SectionID ve SectionTitle, eşleşmenin hangi SAYFADA olduğu
+	// (ADR-0036). İkisi de BOŞSA eşleşme notun kendi gövdesinde, yani
+	// birinci sayfada — `tag-index` spec'i o durumda bölüm adının
+	// yazılmamasını istiyor.
+	//
+	// Kimlik VE ad birlikte dönüyor: ad satırı çizmek için, kimlik
+	// tıklanınca doğru sayfaya gitmek için.
+	SectionID    string
+	SectionTitle string
+
 	// Annotation, eşleşen açıklamanın TAMAMI: işaretli metin,
 	// yazıları ve etiketleri.
 	Annotation domain.Annotation

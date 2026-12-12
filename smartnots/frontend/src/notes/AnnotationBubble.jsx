@@ -3,10 +3,10 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { notes as notesApi } from "../api/notes.js";
 import { kesisiyorMu, seciliMetin } from "./annotations.js";
-import { ACIKLAMA_ISARETI } from "./editorSchema.js";
+import { ACIKLAMA_ISARETI, BOLUM_REFERANSI } from "./editorSchema.js";
 import { MAX_ANNOTATIONS, MAX_SELECTED_TEXT } from "./limits.js";
+import { SectionRefPicker } from "./SectionRefPicker.jsx";
 
 // AnnotationBubble, seçime açıklama açan kutu.
 //
@@ -19,7 +19,48 @@ import { MAX_ANNOTATIONS, MAX_SELECTED_TEXT } from "./limits.js";
 // DÜĞME PASİFLEŞİYOR, GİZLENMİYOR. Gizlenen düğme kullanıcıya hiçbir şey
 // söylemiyor — "neden olmuyor" sorusunun cevabı ekranda yok. Pasif
 // düğmenin yanında sebebi yazılı (karar 7).
-export function AnnotationBubble({ editor, noteId, annotations, onEklendi }) {
+export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
+  // referansAcik, bölüm seçicisinin açık olup olmadığı.
+  //
+  // BALONUN İÇİNDE, ayrı bir pencerede değil: seçim duruyorken bir
+  // pencere açmak seçimi bozuyor ve referans sarılacak metni
+  // kaybediyor (ADR-0036).
+  const [referansAcik, setReferansAcik] = useState(false);
+
+  // referansliMi, seçimde zaten bir bölüm referansı var mı.
+  //
+  // `isActive` EDİTÖRDEN okunuyor, belgeden elle hesaplanmıyor:
+  // ProseMirror seçimin tam aralığındaki işaretleri biliyor ve aynı
+  // bilgiyi ikinci bir yolla üretmek iki cevabın ayrı düşmesine
+  // açıktı.
+  const referansliMi = Boolean(editor?.isActive?.(BOLUM_REFERANSI));
+
+  // referansiKaldir, işareti kaldırır ve METNİ YERİNDE BIRAKIR.
+  //
+  // `unsetMark` yalnız işareti söküyor; sardığı metne dokunmuyor
+  // (`section-references` spec'i: "metin yerinde kalır, yalnız
+  // tıklanabilirliği gider").
+  function referansiKaldir() {
+    // ARALIK ÖNCE GENİŞLETİLİYOR (`extendMarkRange`), sonra işaret
+    // sökülüyor.
+    //
+    // Önce yalnız `unsetMark` çağrılıyordu ve SEÇİLİ aralığı
+    // söküyordu: üç kelimelik bir referansın ilk kelimesini seçip
+    // kaldırınca aradaki boşluk ve noktalama işaretli kalıyordu —
+    // ekranda kopuk kesik çizgiler görünüyordu.
+    //
+    // `extendMarkRange` imlecin dokunduğu işaretin TAMAMINI seçiyor,
+    // yani kullanıcının tam aralığı yakalaması gerekmiyor. Bir
+    // kelimesine dokunmak yetiyor.
+    editor
+      .chain()
+      .focus()
+      .extendMarkRange(BOLUM_REFERANSI)
+      .unsetMark(BOLUM_REFERANSI)
+      .run();
+
+    setReferansAcik(false);
+  }
   // durum, kutunun yeri ve o anki seçim. Seçim BURAYA kopyalanıyor:
   // düğmeye tıklamak editörün odağını düşürüyor ve tıklama anında
   // seçimi yeniden okumak güvenilmez.
@@ -62,6 +103,14 @@ export function AnnotationBubble({ editor, noteId, annotations, onEklendi }) {
       // Koordinat seçimin BAŞINDAN alınıyor: kutu seçimin üstünde
       // duruyor, sayfanın köşesinde değil.
       const k = editor.view.coordsAtPos(from);
+
+      // YENİ SEÇİMDE SEÇİCİ KAPANIYOR.
+      //
+      // Önce kapanmıyordu: kullanıcı "Bölüme bağla"ya basıp listeyi
+      // açıyor, sonra başka bir cümle seçiyor ve liste O seçimin
+      // balonunda açık geliyordu — görüntüyü bozuyor ve yanlışlıkla
+      // tıklanmaya açık bırakıyordu.
+      setReferansAcik(false);
 
       setDurum({
         from,
@@ -120,7 +169,7 @@ export function AnnotationBubble({ editor, noteId, annotations, onEklendi }) {
     try {
       // SIRA BU YÖNDE OLMAK ZORUNDA: işaretin taşıdığı kimliği sunucu
       // üretiyor, yani kayıt işaretten önce doğuyor.
-      const n = await notesApi.addAnnotation(noteId, durum.metin);
+      const n = await kapi.addAnnotation(durum.metin);
 
       const yeniler = (n.annotations || []).filter((a) => !onceki.has(a.id));
       if (yeniler.length !== 1) {
@@ -215,7 +264,58 @@ export function AnnotationBubble({ editor, noteId, annotations, onEklendi }) {
           >
             Etiket ekle
           </button>
+
+          <span className="h-4 w-px bg-line" />
+
+          {/* ÜÇÜNCÜ DÜĞME: bölüme bağla (ADR-0036).
+              
+              Açıklama ve etiket SEÇİME BİR KAYIT bağlıyor; bu düğme
+              seçime bir HEDEF bağlıyor — kayıt oluşmuyor, gövdeye bir
+              işaret konuyor.
+              
+              Kesişme sebebi (`sebep`) burada ENGEL DEĞİL: o kontrol
+              iki açıklamanın aynı metni paylaşmasını önlüyor ve
+              referans bir açıklama değil. Referans işareti açıklama
+              işaretiyle üst üste durabiliyor. */}
+          {referansliMi ? (
+            // SEÇİMDE ZATEN REFERANS VARSA düğme KALDIRIYOR.
+            //
+            // İki ayrı düğme yan yana durmuyor: referanslı bir metne
+            // ikinci bir referans vermek anlamsız (işaret kendi
+            // türüyle çakışıyor ve eskisini ezer), o yüzden aynı yerde
+            // tek düğme iki işi yapıyor — araç çubuklarının kalın/ince
+            // düğmeleri de böyle çalışıyor.
+            <button
+              type="button"
+              onClick={referansiKaldir}
+              disabled={calisiyor}
+              title="Seçilen metnin bölüm bağını kaldır"
+              className="rounded-lg px-1.5 py-1 text-muted hover:bg-mist"
+            >
+              Bağı kaldır
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setReferansAcik(!referansAcik)}
+              disabled={calisiyor}
+              aria-expanded={referansAcik}
+              title="Seçilen metni bu notun bir bölümüne bağla"
+              className="rounded-lg px-1.5 py-1 text-muted hover:bg-mist"
+            >
+              Bölüme bağla
+            </button>
+          )}
         </div>
+
+        {referansAcik && (
+          <SectionRefPicker
+            editor={editor}
+            noteId={kapi.noteId}
+            sectionId={kapi.sectionId}
+            onKapat={() => setReferansAcik(false)}
+          />
+        )}
 
         {sebep && <p className="mt-1 leading-5 text-muted">{sebep}</p>}
         {hata && <p className="mt-1 leading-5 text-red-700">{hata}</p>}

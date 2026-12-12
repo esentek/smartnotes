@@ -34,12 +34,16 @@ export const notes = {
   // create, yeni not açar.
   //
   // Gövde GÖNDERİLMİYOR: not boş gövdeyle açılıyor ve gövde not
-  // sayfasında dolduruluyor. Statü de gönderilmiyor; sunucu
-  // Okunacaklar'a düşürüyor.
-  create: (topicId, title, sourceUrl) =>
+  // sayfasında dolduruluyor.
+  //
+  // STATÜ GÖNDERİLİYOR ama isteğe bağlı: verilmezse sunucu
+  // Okunacaklar'a düşürüyor. Önce hiç gönderilmiyordu ve kullanıcı
+  // "okunmayacak" bir notu açtıktan sonra açıp statüsünü değiştirmek
+  // zorunda kalıyordu.
+  create: (topicId, title, sourceUrl, status) =>
     request("/notes", {
       method: "POST",
-      body: JSON.stringify({ topicId, title, sourceUrl }),
+      body: JSON.stringify({ topicId, title, sourceUrl, status }),
     }),
 
   rename: (id, title) =>

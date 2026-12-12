@@ -1,0 +1,333 @@
+// ROL:     INBOUND PORT
+//          Bölümün açıklamalarını yöneten use case'ler: açıklama
+//          açmak, halka eklemek, halkayı değiştirmek, halkayı silmek,
+//          etiket takmak ve çıkarmak. Hepsi kayıt değiştirdiği için
+//          command/ altında (ADR-0008).
+// KALIP:   Command (GoF, davranışsal)
+
+package command
+
+import (
+	"context"
+
+	"smartnots/modules/notes/internal/application"
+	"smartnots/modules/notes/internal/domain"
+)
+
+// DAVRANIŞ NOTUN AÇIKLAMALARIYLA AYNI (`note-sections` spec'i). Her
+// handler not tarafındaki eşinin aynı kalıbını izliyor; tek fark
+// isteğin bölüm kimliğini de taşıması ve yanıtın notun değil BÖLÜMÜN
+// güncel hâli olması.
+//
+// AÇIKLAMA SİLME HANDLER'I YOK, not tarafıyla aynı sebeple: istemci
+// gövdeden işareti kaldırıyor, gövde kaydı da karşılığı olmayan ipliği
+// düşürüyor (07 design → karar 13). Ayrı bir handler iki yere
+// dokunurdu ve bu projede transaction yok.
+
+// sectionAnnotationDeps, altı handler'ın paylaştığı bağımlılıklar.
+//
+// İKİ ARAYÜZ alıyor: yazma için `SectionAnnotations`, yanıtı geri
+// okumak için `SectionRepository`. Aynı struct ikisini de karşılıyor
+// ama handler yalnız kullandığı sözleşmeyi görüyor (ADR-0006).
+type sectionAnnotationDeps struct {
+	writes application.SectionAnnotations
+	reads  application.SectionRepository
+}
+
+// bolumuDon, işlemden sonra bölümün güncel hâlini döner.
+//
+// BÖLÜMÜN TAMAMI dönüyor, yalnız değişen parça değil: istemcinin
+// gövdeye işareti koyabilmesi için kimliği, iplik listesini
+// çizebilmesi için de kayıtların son hâlini bilmesi gerekiyor. Not
+// tarafı da notun tamamını döndürüyor.
+func (d sectionAnnotationDeps) bolumuDon(
+	ctx context.Context, userID, noteID, sectionID string,
+) (*application.SectionResponse, error) {
+	s, err := d.reads.FindByID(ctx, userID, noteID, sectionID)
+	if err != nil {
+		return nil, err
+	}
+	return sectionPtr(application.ToSectionResponse(s)), nil
+}
+
+// --- Açıklama açma ---
+
+// AddSectionAnnotationRequest, bölüme açıklama ekleme isteği.
+//
+// KİMLİK TAŞIMIYOR: açıklamanın kimliğini sunucu üretiyor. GÖVDE DE
+// TAŞIMIYOR — işareti istemci editörde koyuyor ve ilk oto-kayıtla
+// geliyor. Sıra bu yönde olmak zorunda: işaretin taşıdığı kimliği bu
+// uç üretiyor, yani kayıt önce doğmalı.
+type AddSectionAnnotationRequest struct {
+	NoteID       string `uri:"id"`
+	SectionID    string `uri:"sectionId"`
+	SelectedText string `json:"selectedText"`
+}
+
+// AddSectionAnnotationHandler, bölüme yeni açıklama kaydı açar.
+type AddSectionAnnotationHandler struct {
+	sectionAnnotationDeps
+}
+
+func NewAddSectionAnnotationHandler(
+	writes application.SectionAnnotations,
+	reads application.SectionRepository,
+) *AddSectionAnnotationHandler {
+	return &AddSectionAnnotationHandler{
+		sectionAnnotationDeps{writes: writes, reads: reads}}
+}
+
+func (h *AddSectionAnnotationHandler) Handle(
+	ctx context.Context, req *AddSectionAnnotationRequest,
+) (*application.SectionResponse, error) {
+	userID, err := application.UserIDFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	metin, err := domain.ValidateSelectedText(req.SelectedText)
+	if err != nil {
+		return nil, application.FromSectionDomainError(err)
+	}
+
+	// Depo sahipliği de sınırı da kendi sorgusunda kontrol ediyor; o
+	// yüzden burada ayrıca okumuyoruz.
+	if _, err := h.writes.AddAnnotation(
+		ctx, userID, req.NoteID, req.SectionID, metin); err != nil {
+		return nil, err
+	}
+	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
+}
+
+// --- Halka ekleme ---
+
+// AddSectionTurnRequest, bölümün ipliğine halka ekleme isteği.
+type AddSectionTurnRequest struct {
+	NoteID       string          `uri:"id"`
+	SectionID    string          `uri:"sectionId"`
+	AnnotationID string          `uri:"annotationId"`
+	Payload      domain.Document `json:"payload"`
+}
+
+// AddSectionTurnHandler, bölümdeki bir ipliğin sonuna halka ekler.
+type AddSectionTurnHandler struct {
+	sectionAnnotationDeps
+}
+
+func NewAddSectionTurnHandler(
+	writes application.SectionAnnotations,
+	reads application.SectionRepository,
+) *AddSectionTurnHandler {
+	return &AddSectionTurnHandler{
+		sectionAnnotationDeps{writes: writes, reads: reads}}
+}
+
+func (h *AddSectionTurnHandler) Handle(
+	ctx context.Context, req *AddSectionTurnRequest,
+) (*application.SectionResponse, error) {
+	userID, err := application.UserIDFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	// Halka GÖVDEYLE AYNI doğrulamadan geçiyor: halka da gövdeyle aynı
+	// araç çubuğunu kullanıyor (07 design → karar 11), yani beyaz liste
+	// tek yerde kalıyor.
+	// Kind BURADA veriliyor, istekten DEĞİL: istemciye halka türü
+	// seçtirmek, ayrıştırıcısı olmayan bir türü kabul etmeye açık kapı
+	// bırakmak olurdu. Not tarafı da aynısını yapıyor.
+	temiz, err := domain.ValidateTurn(domain.Turn{
+		Kind:    domain.TurnKindFree,
+		Payload: req.Payload,
+	})
+	if err != nil {
+		return nil, application.FromSectionDomainError(err)
+	}
+
+	if _, err := h.writes.AddTurn(ctx, userID, req.NoteID, req.SectionID,
+		req.AnnotationID, temiz.Payload); err != nil {
+		return nil, err
+	}
+	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
+}
+
+// --- Halka değiştirme ---
+
+// UpdateSectionTurnRequest, halka içeriği değiştirme isteği.
+type UpdateSectionTurnRequest struct {
+	NoteID       string          `uri:"id"`
+	SectionID    string          `uri:"sectionId"`
+	AnnotationID string          `uri:"annotationId"`
+	TurnID       string          `uri:"turnId"`
+	Payload      domain.Document `json:"payload"`
+}
+
+// UpdateSectionTurnHandler, bir halkanın içeriğini değiştirir.
+type UpdateSectionTurnHandler struct {
+	sectionAnnotationDeps
+}
+
+func NewUpdateSectionTurnHandler(
+	writes application.SectionAnnotations,
+	reads application.SectionRepository,
+) *UpdateSectionTurnHandler {
+	return &UpdateSectionTurnHandler{
+		sectionAnnotationDeps{writes: writes, reads: reads}}
+}
+
+func (h *UpdateSectionTurnHandler) Handle(
+	ctx context.Context, req *UpdateSectionTurnRequest,
+) (*application.SectionResponse, error) {
+	userID, err := application.UserIDFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	// Kind BURADA veriliyor, istekten DEĞİL: istemciye halka türü
+	// seçtirmek, ayrıştırıcısı olmayan bir türü kabul etmeye açık kapı
+	// bırakmak olurdu. Not tarafı da aynısını yapıyor.
+	temiz, err := domain.ValidateTurn(domain.Turn{
+		Kind:    domain.TurnKindFree,
+		Payload: req.Payload,
+	})
+	if err != nil {
+		return nil, application.FromSectionDomainError(err)
+	}
+
+	if err := h.writes.UpdateTurn(ctx, userID, req.NoteID, req.SectionID,
+		req.AnnotationID, req.TurnID, temiz.Payload); err != nil {
+		return nil, err
+	}
+	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
+}
+
+// --- Halka silme ---
+
+// DeleteSectionTurnRequest, halka silme isteği.
+type DeleteSectionTurnRequest struct {
+	NoteID       string `uri:"id"`
+	SectionID    string `uri:"sectionId"`
+	AnnotationID string `uri:"annotationId"`
+	TurnID       string `uri:"turnId"`
+}
+
+// DeleteSectionTurnHandler, bir halkayı ipliğinden çıkarır.
+type DeleteSectionTurnHandler struct {
+	sectionAnnotationDeps
+}
+
+func NewDeleteSectionTurnHandler(
+	writes application.SectionAnnotations,
+	reads application.SectionRepository,
+) *DeleteSectionTurnHandler {
+	return &DeleteSectionTurnHandler{
+		sectionAnnotationDeps{writes: writes, reads: reads}}
+}
+
+func (h *DeleteSectionTurnHandler) Handle(
+	ctx context.Context, req *DeleteSectionTurnRequest,
+) (*application.SectionResponse, error) {
+	userID, err := application.UserIDFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := h.writes.DeleteTurn(ctx, userID, req.NoteID, req.SectionID,
+		req.AnnotationID, req.TurnID); err != nil {
+		return nil, err
+	}
+	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
+}
+
+// --- Etiket ---
+
+// AddSectionTagRequest, bölümün açıklamasına etiket takma isteği.
+type AddSectionTagRequest struct {
+	NoteID       string `uri:"id"`
+	SectionID    string `uri:"sectionId"`
+	AnnotationID string `uri:"annotationId"`
+	Tag          string `json:"tag"`
+}
+
+// AddSectionTagHandler, açıklamaya etiket takar.
+type AddSectionTagHandler struct {
+	sectionAnnotationDeps
+}
+
+func NewAddSectionTagHandler(
+	writes application.SectionAnnotations,
+	reads application.SectionRepository,
+) *AddSectionTagHandler {
+	return &AddSectionTagHandler{
+		sectionAnnotationDeps{writes: writes, reads: reads}}
+}
+
+func (h *AddSectionTagHandler) Handle(
+	ctx context.Context, req *AddSectionTagRequest,
+) (*application.SectionResponse, error) {
+	userID, err := application.UserIDFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	// Etiket adı NOTUNKİYLE aynı doğrulamadan geçiyor: `#` işareti
+	// saklanan ada girmiyor, aynı yazımdaki ad tek etiket sayılıyor
+	// (ADR-0011, `tag-index` spec'i).
+	ad, err := domain.ValidateTag(req.Tag)
+	if err != nil {
+		return nil, application.FromSectionDomainError(err)
+	}
+
+	if err := h.writes.AddTag(ctx, userID, req.NoteID, req.SectionID,
+		req.AnnotationID, ad); err != nil {
+		return nil, err
+	}
+	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
+}
+
+// RemoveSectionTagRequest, etiket çıkarma isteği.
+//
+// Etiket adı YOL PARAMETRESİNDEN geliyor, gövdeden değil: silme
+// isteğinin gövdesi olmaması beklenen biçim.
+type RemoveSectionTagRequest struct {
+	NoteID       string `uri:"id"`
+	SectionID    string `uri:"sectionId"`
+	AnnotationID string `uri:"annotationId"`
+	Tag          string `uri:"tag"`
+}
+
+// RemoveSectionTagHandler, etiketi açıklamadan çıkarır.
+type RemoveSectionTagHandler struct {
+	sectionAnnotationDeps
+}
+
+func NewRemoveSectionTagHandler(
+	writes application.SectionAnnotations,
+	reads application.SectionRepository,
+) *RemoveSectionTagHandler {
+	return &RemoveSectionTagHandler{
+		sectionAnnotationDeps{writes: writes, reads: reads}}
+}
+
+func (h *RemoveSectionTagHandler) Handle(
+	ctx context.Context, req *RemoveSectionTagRequest,
+) (*application.SectionResponse, error) {
+	userID, err := application.UserIDFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	// Çıkarılacak ad da DOĞRULANIYOR: doğrulanmazsa biçimi bozuk bir ad
+	// sessizce hiçbir şeyi silmez ve kullanıcı etiketin kaldığını
+	// görür.
+	ad, err := domain.ValidateTag(req.Tag)
+	if err != nil {
+		return nil, application.FromSectionDomainError(err)
+	}
+
+	if err := h.writes.RemoveTag(ctx, userID, req.NoteID, req.SectionID,
+		req.AnnotationID, ad); err != nil {
+		return nil, err
+	}
+	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
+}

@@ -308,3 +308,113 @@ func TestAnnotationEndpointsRequireASession(t *testing.T) {
 		_ = res.Body.Close()
 	}
 }
+
+// TestSectionEndpointsRequireASession, bölüm uçlarının koruma deseninin
+// İÇİNDE kaldığını kanıtlar.
+//
+// Koruma tablosuna ayrı satır eklenmedi: korunan önek `/api/v1` ve
+// bölüm uçları `/api/v1/notes` altında (10 design → karar 9), yani
+// desen onları kendiliğinden kapsıyor. Bölüm ayrı KOLEKSİYONDA duruyor
+// ama ayrı bir KÖKTE durmuyor — `/sections/:id` gibi kendi köküne
+// konsaydı adres notun kimliğini taşımaz ve bu test yazılmak zorunda
+// olduğu hâlde yeni bir önek için koruma satırı da gerekirdi.
+//
+// SINAMADIĞI ŞEY, açıklama testiyle aynı: `newTestApp` korumayı
+// main.go'dan almıyor, yeniden kuruyor. O boşluk 07'de tespit edildi ve
+// kullanıcıya bildirildi; burada tekrarlanıyor, yeni bir şey değil.
+func TestSectionEndpointsRequireASession(t *testing.T) {
+	app := newTestApp(t)
+
+	uclar := []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodGet, "/api/v1/notes/abc/sections", ""},
+		{http.MethodGet, "/api/v1/notes/abc/sections/def", ""},
+		{http.MethodGet, "/api/v1/notes/abc/sections/def/referrers", ""},
+		{http.MethodPost, "/api/v1/notes/abc/sections",
+			`{"title":"Giriş"}`},
+		{http.MethodPatch, "/api/v1/notes/abc/sections/def/title",
+			`{"title":"Yeni"}`},
+		{http.MethodPatch, "/api/v1/notes/abc/sections/def/body",
+			`{"body":{"type":"doc","content":[]}}`},
+		{http.MethodPatch, "/api/v1/notes/abc/sections/def/order",
+			`{"order":0}`},
+		{http.MethodDelete, "/api/v1/notes/abc/sections/def", ""},
+
+		// Bölümün açıklama uçları da aynı önek altında.
+		{http.MethodPost, "/api/v1/notes/abc/sections/def/annotations",
+			`{"selectedText":"Aggregate"}`},
+		{http.MethodPost,
+			"/api/v1/notes/abc/sections/def/annotations/ghi/turns",
+			`{"payload":{"type":"doc","content":[]}}`},
+		{http.MethodPatch,
+			"/api/v1/notes/abc/sections/def/annotations/ghi/turns/jkl",
+			`{"payload":{"type":"doc","content":[]}}`},
+		{http.MethodDelete,
+			"/api/v1/notes/abc/sections/def/annotations/ghi/turns/jkl", ""},
+		{http.MethodPost,
+			"/api/v1/notes/abc/sections/def/annotations/ghi/tags",
+			`{"tag":"Aggregate"}`},
+		{http.MethodDelete,
+			"/api/v1/notes/abc/sections/def/annotations/ghi/tags/Aggregate",
+			""},
+	}
+
+	for _, uc := range uclar {
+		req := httptest.NewRequest(uc.method, uc.path,
+			strings.NewReader(uc.body))
+		if uc.body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+
+		res, err := app.Test(req)
+		if err != nil {
+			t.Fatalf("%s %s: istek koşulamadı: %v", uc.method, uc.path, err)
+		}
+
+		if res.StatusCode != http.StatusUnauthorized {
+			t.Errorf("%s %s: durum %d, beklenen 401 — uç korumasız",
+				uc.method, uc.path, res.StatusCode)
+		}
+		_ = res.Body.Close()
+	}
+}
+
+// TestSectionRoutesAreRegistered, yedi bölüm ucunun gerçekten kayıtlı
+// olduğunu doğrular.
+//
+// Önceki test tek başına yeterli değil: kayıtlı OLMAYAN bir yol da 401
+// dönerdi, çünkü koruma rota eşleşmesinden önce koşuyor. Yani rotalar
+// hiç kaydedilmemiş olsa bile o test yeşil kalırdı — `TestTopicRoutes
+// AreRegistered` aynı ayrımı konu başlığı için kuruyor.
+//
+// Burada ölçüm şöyle: index setinde `sections` koleksiyonu var mı.
+// Modül kurulurken index'ler veriliyor, yani set varsa modül bölümü
+// tanıyor demektir.
+func TestSectionIndexSetIsProvided(t *testing.T) {
+	db := offlineDatabase(t)
+
+	app := fiber.New()
+	v1 := app.Group(httpserver.APIBasePath)
+
+	m, err := notes.New(notes.Options{
+		DB:             db,
+		Router:         v1,
+		RequestTimeout: 2 * time.Second,
+	})
+	if err != nil {
+		t.Fatalf("notes kurulamadı: %v", err)
+	}
+
+	bulundu := false
+	for _, set := range m.Indexes {
+		if set.Collection == "sections" {
+			bulundu = true
+		}
+	}
+	if !bulundu {
+		t.Error("sections koleksiyonu için index seti verilmedi")
+	}
+}

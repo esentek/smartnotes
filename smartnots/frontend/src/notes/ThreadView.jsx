@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 
-import { notes as notesApi } from "../api/notes.js";
 import { MAX_TAGS, MAX_TURNS } from "./limits.js";
 import { TagBox } from "./TagBox.jsx";
 import { TurnEditor } from "./TurnEditor.jsx";
@@ -35,7 +34,7 @@ import { TurnEditor } from "./TurnEditor.jsx";
 // ekle"ye bastırması, aynı kararı iki kere sordurmak demekti.
 export function ThreadView({
   aciklama,
-  noteId,
+  kapi,
   baslangic,
   onKapat,
   onKaldir,
@@ -178,8 +177,8 @@ export function ThreadView({
         <div className="border-b border-red-200 bg-red-50 px-4 py-3">
           <p className="text-sm leading-6 text-red-800">{kaldirUyarisi()}</p>
           <p className="mt-0.5 text-sm leading-6 text-red-700/80">
-            Cümlenin kendisi yerinde kalıyor; giden şey altındaki çizgi ve
-            bu kutu. Geri alınamaz.
+            Cümlenin kendisi yerinde kalıyor; giden şey altındaki çizgi ve bu
+            kutu. Geri alınamaz.
           </p>
 
           {/* ETİKET YALNIZ BURADAN KALKIYOR. Etiket bir KAYIT değil,
@@ -242,11 +241,9 @@ export function ThreadView({
                       <button
                         type="button"
                         onClick={() =>
-                          cagir(() =>
-                            notesApi.removeTag(noteId, aciklama.id, e),
-                          )
+                          cagir(() => kapi.removeTag(aciklama.id, e))
                         }
-                        aria-label={e + ' etiketini kaldır'}
+                        aria-label={e + " etiketini kaldır"}
                         title="Bu cümleden kaldır — başka notlardaki aynı etiket kalır"
                         className="text-muted hover:text-red-700"
                       >
@@ -263,9 +260,7 @@ export function ThreadView({
                 <TagBox
                   mevcut={etiketler}
                   onEkle={async (ad) => {
-                    await cagir(() =>
-                      notesApi.addTag(noteId, aciklama.id, ad),
-                    );
+                    await cagir(() => kapi.addTag(aciklama.id, ad));
                   }}
                   onKapat={() => setEtiketKutusu(false)}
                 />
@@ -289,17 +284,13 @@ export function ThreadView({
               belge={h.payload}
               etiket={"Açıklama " + (i + 1)}
               onKaydet={(belge) =>
-                cagir(() =>
-                  notesApi.updateTurn(noteId, aciklama.id, h.id, belge),
-                )
+                cagir(() => kapi.updateTurn(aciklama.id, h.id, belge))
               }
               // SİLME ONAYI YOK ve bu bilinçli: silinen şey tek bir
               // halka, açıklamanın kendisi değil. Onay penceresi
               // gövdedeki AÇIKLAMA silmede var — orada kaybolan şey
               // ipliğin tamamı (07 design → karar 8).
-              onSil={() =>
-                cagir(() => notesApi.deleteTurn(noteId, aciklama.id, h.id))
-              }
+              onSil={() => cagir(() => kapi.deleteTurn(aciklama.id, h.id))}
             />
           ))}
 
@@ -311,7 +302,7 @@ export function ThreadView({
               otomatikOdak
               yerTutucu="Bu cümle için söyleyeceğin…"
               onKaydet={async (belge) => {
-                await cagir(() => notesApi.addTurn(noteId, aciklama.id, belge));
+                await cagir(() => kapi.addTurn(aciklama.id, belge));
                 setTaslak(false);
               }}
               onVazgec={() => setTaslak(false)}
@@ -319,7 +310,9 @@ export function ThreadView({
           )}
         </div>
 
-        {hata && <p className="mt-2.5 text-xs leading-5 text-red-700">{hata}</p>}
+        {hata && (
+          <p className="mt-2.5 text-xs leading-5 text-red-700">{hata}</p>
+        )}
 
         {!taslak && (
           <div className="mt-3.5 flex items-center gap-2">

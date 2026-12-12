@@ -204,6 +204,12 @@ type TagMatchResponse struct {
 	NoteID    string `json:"noteId"`
 	NoteTitle string `json:"noteTitle"`
 
+	// SectionID ve SectionTitle, eşleşmenin hangi sayfada olduğu
+	// (ADR-0036). İkisi de `omitempty`: boşsa eşleşme notun kendi
+	// gövdesinde ve istemci bölüm adı YAZMIYOR (`tag-index` spec'i).
+	SectionID    string `json:"sectionId,omitempty"`
+	SectionTitle string `json:"sectionTitle,omitempty"`
+
 	Annotation domain.Annotation `json:"annotation"`
 }
 
@@ -221,9 +227,11 @@ func ToTagMatchListResponse(tag string, in []TagMatch) TagMatchListResponse {
 	out := make([]TagMatchResponse, 0, len(in))
 	for _, m := range in {
 		out = append(out, TagMatchResponse{
-			NoteID:     m.NoteID,
-			NoteTitle:  m.NoteTitle,
-			Annotation: m.Annotation,
+			NoteID:       m.NoteID,
+			NoteTitle:    m.NoteTitle,
+			SectionID:    m.SectionID,
+			SectionTitle: m.SectionTitle,
+			Annotation:   m.Annotation,
 		})
 	}
 	return TagMatchListResponse{Tag: tag, Matches: out}
@@ -239,6 +247,16 @@ type SearchHitResponse struct {
 	NoteID    string `json:"noteId"`
 	NoteTitle string `json:"noteTitle"`
 	TopicName string `json:"topicName"`
+
+	// SectionID ve SectionTitle, eşleşmenin hangi sayfada geçtiği
+	// (ADR-0036). İkisi de `omitempty`: boşsa eşleşme notun kendi
+	// gövdesinde ve istemci bölüm adı YAZMIYOR (`note-search` spec'i).
+	//
+	// Boş dize yerine alanın hiç olmaması tercih edildi: istemcide
+	// `if (hit.sectionTitle)` kontrolü boş dizeyle de çalışır ama
+	// alanın yokluğu "bu birinci sayfa" bilgisini açıkça söylüyor.
+	SectionID    string `json:"sectionId,omitempty"`
+	SectionTitle string `json:"sectionTitle,omitempty"`
 
 	// AnnotationID yalnız açıklama aramasında dolu.
 	AnnotationID string `json:"annotationId,omitempty"`
@@ -273,9 +291,161 @@ func ToSearchResponse(
 			NoteID:       h.NoteID,
 			NoteTitle:    h.NoteTitle,
 			TopicName:    h.TopicName,
+			SectionID:    h.SectionID,
+			SectionTitle: h.SectionTitle,
 			AnnotationID: h.AnnotationID,
 			Snippet:      h.Snippet,
 		})
 	}
 	return SearchResponse{Mode: mode, Query: query, Hits: out, Total: total}
+}
+
+// --- Bölüm (ADR-0036) ---
+
+// SectionSummaryResponse, bölümün LİSTEDE dönen hâli — gövdesiz.
+//
+// AYRI BİR TİP ve bu bilinçli. Not tarafında ayrı özet tipi yazılmadı,
+// çünkü fark tek alandı ve `omitempty` yetiyordu. Burada fark kararın
+// kendisi: liste sorgusu gövdeyi ve açıklamaları veritabanından BİLE
+// getirmiyor (10 design → karar 4). Tek tip kullanılsaydı yanıtta boş
+// bir gövde görünür ve istemci onu "bölüm boş" sanabilirdi.
+//
+// NUMARA BURADA YOK. `order` sıfır tabanlı sıra; görünen "1." ya da
+// "2.1" ondan hesaplanıyor ve saklanmıyor (ADR-0036 madde 6). Numarayı
+// sunucu üretseydi istemci onu yeniden hesaplamak zorunda kalmazdı ama
+// iki yerde iki ayrı numara doğma riski açılırdı.
+type SectionSummaryResponse struct {
+	ID     string `json:"id"`
+	NoteID string `json:"noteId"`
+	Order  int    `json:"order"`
+	Title  string `json:"title"`
+
+	// Tags, bu bölümün açıklamalarındaki etiket ADLARI — tekilleşmiş.
+	//
+	// GÖVDE GELMİYOR AMA ETİKET GELİYOR ve bu bir çelişki değil:
+	// etiket rayı notun BÜTÜN sayfalarının etiketlerini gösteriyor ve
+	// hangi sayfada bulunulduğundan bağımsız (`tag-index` spec'i).
+	// Gelmezse ray her sayfa için bölüm başına bir istek atmak zorunda
+	// kalırdı — on bölümlü notta on istek.
+	//
+	// Yalnız ADLAR geliyor, açıklamaların kendisi değil: rayın
+	// ihtiyacı o kadar. Açıklamalar da gelse liste yanıtı gövdesiz
+	// olmanın anlamını yitirirdi.
+	Tags []string `json:"tags,omitempty"`
+}
+
+// SectionResponse, bölümün TEK OKUMADA dönen hâli — gövdeli.
+type SectionResponse struct {
+	ID     string `json:"id"`
+	NoteID string `json:"noteId"`
+	Order  int    `json:"order"`
+	Title  string `json:"title"`
+
+	// Body, BİÇİMLİ BELGE — notun gövdesiyle aynı tip ve aynı beyaz
+	// listeden geçmiş (ADR-0032, ADR-0036 madde 5).
+	Body domain.Document `json:"body"`
+
+	// Annotations, bölümün açıklama iplikleri.
+	//
+	// Bölümün KENDİ kaydının içinde yaşıyorlar (10 design → karar 2).
+	// `omitempty` ile açıklamasız bölümde alan hiç görünmüyor.
+	Annotations []domain.Annotation `json:"annotations,omitempty"`
+}
+
+// SectionListResponse, notun bölüm listesi.
+type SectionListResponse struct {
+	Sections []SectionSummaryResponse `json:"sections"`
+}
+
+// ToSectionResponse, domain tipini gövdeli yanıta çevirir.
+func ToSectionResponse(s domain.Section) SectionResponse {
+	return SectionResponse{
+		ID:          s.ID,
+		NoteID:      s.NoteID,
+		Order:       s.Order,
+		Title:       s.Title,
+		Body:        s.Body,
+		Annotations: s.Annotations,
+	}
+}
+
+// ToSectionListResponse, bölüm dilimini liste yanıtına çevirir.
+//
+// Boş girdi için boş DİLİM dönüyor, nil değil: nil JSON'da `null` olur
+// ve istemcinin üzerinde döngü kurması hata verir. Bölümsüz not tek
+// sayfalı bir nottur, hata değil.
+func ToSectionListResponse(ss []domain.Section) *SectionListResponse {
+	out := make([]SectionSummaryResponse, 0, len(ss))
+	for _, s := range ss {
+		out = append(out, SectionSummaryResponse{
+			ID:     s.ID,
+			NoteID: s.NoteID,
+			Order:  s.Order,
+			Title:  s.Title,
+			Tags:   sectionTags(s),
+		})
+	}
+	return &SectionListResponse{Sections: out}
+}
+
+// sectionTags, bölümün açıklamalarındaki etiket adlarını tekilleştirip
+// döner.
+//
+// SIRA KORUNUYOR (ilk görülen önce), alfabetik değil: ray adları
+// sunucudan gelen `/tags` listesine göre sıralıyor ve buradaki sıra
+// yalnız hangi adların var olduğunu söylüyor. Alfabetik sıralamak
+// yanıltıcı bir anlam katardı.
+func sectionTags(s domain.Section) []string {
+	gorulen := map[string]bool{}
+	out := []string{}
+
+	for _, a := range s.Annotations {
+		for _, e := range a.Tags {
+			if gorulen[e] {
+				continue
+			}
+			gorulen[e] = true
+			out = append(out, e)
+		}
+	}
+
+	// BOŞSA nil dönüyor: `omitempty` ile alan hiç yazılmıyor ve
+	// etiketsiz bölümün yanıtı gereksiz bir boş dizi taşımıyor.
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// SectionReferrerResponse, bir bölüme referans veren sayfa.
+type SectionReferrerResponse struct {
+	// SectionID boşsa referans notun kendi gövdesinde, yani birinci
+	// sayfada (ADR-0036 madde 2).
+	SectionID string `json:"sectionId,omitempty"`
+
+	Title string `json:"title"`
+	Count int    `json:"count"`
+}
+
+// SectionReferrerListResponse, bir bölüme bağlanan sayfaların listesi.
+type SectionReferrerListResponse struct {
+	Referrers []SectionReferrerResponse `json:"referrers"`
+}
+
+// ToSectionReferrerListResponse, domain tipini yanıta çevirir.
+//
+// Boş girdi için boş DİLİM dönüyor, nil değil: nil JSON'da `null` olur
+// ve istemcinin üzerinde döngü kurması hata verir.
+func ToSectionReferrerListResponse(
+	in []SectionReferrer,
+) *SectionReferrerListResponse {
+	out := make([]SectionReferrerResponse, 0, len(in))
+	for _, r := range in {
+		out = append(out, SectionReferrerResponse{
+			SectionID: r.SectionID,
+			Title:     r.Title,
+			Count:     r.Count,
+		})
+	}
+	return &SectionReferrerListResponse{Referrers: out}
 }

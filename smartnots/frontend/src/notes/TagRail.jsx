@@ -36,7 +36,7 @@ const GORUNUMLER = [
   { deger: "hepsi", ad: "Tüm etiketler" },
 ];
 
-export function TagRail({ aciklamalar, onEtiket }) {
+export function TagRail({ aciklamalar, bolumEtiketleri, onEtiket }) {
   const [genislik, setGenislik] = useState(() => readWidth(ETIKET));
   const [kapali, setKapali] = useState(() => readCollapsed(ETIKET));
 
@@ -67,14 +67,26 @@ export function TagRail({ aciklamalar, onEtiket }) {
       iptal = true;
     };
     // `aciklamalar` değişince tazeleniyor: etiket eklendiğinde
-    // sayılar da değişiyor.
-  }, [aciklamalar]);
+    // sayılar da değişiyor. Bölümlerin etiketleri de aynı sebeple
+    // bağımlılıkta.
+  }, [aciklamalar, bolumEtiketleri]);
 
-  // nottakiler, açık olan nottaki etiket adları.
+  // nottakiler, açık olan NOTUN etiket adları — açık SAYFANIN değil.
+  //
+  // İki kaynaktan birleşiyor: bulunulan sayfanın açıklamaları ve
+  // notun ÖBÜR sayfalarının etiket adları (`bolumEtiketleri`).
+  //
+  // NEDEN NOTUN TAMAMI: ray notun yanında duruyor ve "bu notta hangi
+  // konular var" sorusunu cevaplıyor. Yalnız bulunulan sayfayı
+  // gösterseydi liste sayfa değiştirdikçe değişir ve kullanıcı
+  // etiketlediği şeyi başka bir sayfadayken bulamazdı
+  // (`tag-index` spec'i: liste hangi sayfada bulunulduğundan
+  // BAĞIMSIZ).
   const nottakiler = new Set();
   for (const a of aciklamalar || []) {
     for (const e of a.tags || []) nottakiler.add(e);
   }
+  for (const e of bolumEtiketleri || []) nottakiler.add(e);
 
   const liste =
     gorunum === "hepsi" ? hepsi : hepsi.filter((t) => nottakiler.has(t.tag));

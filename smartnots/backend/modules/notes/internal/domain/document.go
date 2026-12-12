@@ -87,6 +87,14 @@ type MarkAttrs struct {
 	FontSize   string `json:"fontSize,omitempty" bson:"fontSize,omitempty"`
 	Href       string `json:"href,omitempty" bson:"href,omitempty"`
 
+	// SectionID, `sectionRef` işaretinin hedeflediği bölüm.
+	//
+	// AYRI BİR ALAN, `ID`'nin yeniden kullanılması DEĞİL: aynı alanı iki
+	// işaret paylaşsaydı bozuk bir belgede açıklama kimliği bölüm
+	// referansı gibi okunabilirdi. İki hedefin ayrı alanda durması
+	// karışmayı yapıyla engelliyor.
+	SectionID string `json:"sectionId,omitempty" bson:"sectionId,omitempty"`
+
 	// ID, `annotation` işaretinin bağlı olduğu açıklama kaydı.
 	//
 	// Açıklamanın gövdeyle TEK bağı bu. Eski plan karakter aralığı
@@ -100,6 +108,20 @@ type MarkAttrs struct {
 // geçiyor ve dize olarak tekrarlanırsa birinde yazım hatası sessiz bir
 // davranış değişikliği olur.
 const markAnnotation = "annotation"
+
+// markSectionRef, bölüm referansı işaretinin tip adı (ADR-0036).
+//
+// NEDEN `link` DEĞİL: iç referans var olan bağlantı işaretiyle
+// taşınamaz. `link` yalnız `http`/`https` kabul ediyor (ADR-0032) ve
+// uygulama içi bir adresi (`/notes/.../sections/...`) kullanıcının
+// gövdesine yazmak, rota biçimini VERİ BİÇİMİNİN PARÇASI yapardı —
+// rota değişince saklanmış notlar bozulurdu. Bölüm kimliği rota
+// değişiminden etkilenmiyor (10 design → karar 5).
+//
+// NEDEN DÜĞÜM DEĞİL İŞARET: referans var olan metni sarıyor; "bir
+// önceki bölümde" yazısı metnin kendisi. Düğüm olsaydı metne gömülemez,
+// ayrı bir blok olurdu.
+const markSectionRef = "sectionRef"
 
 // İzinli düğüm tipleri.
 //
@@ -139,6 +161,10 @@ var izinliIsaretler = map[string]bool{
 	// aynı şeye benzerse kullanıcı ayırt edemiyor. Metnin altına noktalı
 	// çizgi çiziliyor (07 design → karar 5).
 	markAnnotation: true,
+
+	// Bölüm referansı (ADR-0036). Aynı notun başka bir bölümüne
+	// gidiyor; tek niteliği hedefin kimliği.
+	markSectionRef: true,
 }
 
 // İzinli yazı tipleri. Sistemde kurulu olanları tarayıcıdan sormak
@@ -342,6 +368,23 @@ func temizNitelikler(tip string, a MarkAttrs) (MarkAttrs, bool) {
 			return MarkAttrs{}, false
 		}
 		return MarkAttrs{ID: a.ID}, true
+
+	case markSectionRef:
+		// Biçimi bozuk referans ATILIYOR, kimliksiz bırakılmıyor:
+		// kimliksiz bir referans tıklanabilir görünür ama gidecek yer
+		// bulamaz.
+		//
+		// HEDEFİN VARLIĞI BURADA DOĞRULANMIYOR ve bu bilinçli
+		// (10 design → karar 5): doğrulamak her gövde yazmasında ikinci
+		// bir koleksiyona sorgu demekti ve gövde kendiliğinden
+		// kaydediliyor. Domain ayrıca hiçbir şey import etmiyor, yani
+		// buradan veritabanına bakılamaz (ADR-0005).
+		//
+		// Kırık referans ÇİZİMDE düz metne düşüyor — hata değil.
+		if !ValidSectionID(a.SectionID) {
+			return MarkAttrs{}, false
+		}
+		return MarkAttrs{SectionID: a.SectionID}, true
 
 	default:
 		// bold, italic, underline, strike: niteliği yok.

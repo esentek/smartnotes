@@ -390,3 +390,88 @@ func ErrFileStoreUnavailable() error {
 	return apperr.Unavailable("file.store_unavailable",
 		"Resim deposu yapılandırılmamış; yönetici ayarı eksik.")
 }
+
+// --- Bölüm (ADR-0036) ---
+
+// ErrSectionNotFound, bölüm yok, başka hesaba ait ya da verilen notun
+// bölümü değil.
+//
+// ÜÇ durum da AYIRT EDİLMİYOR. "Var ama senin değil" ya da "var ama
+// başka notta" demek kaydın varlığını sızdırır (ADR-0012).
+func ErrSectionNotFound() error {
+	return apperr.NotFound("section.not_found", "Bölüm bulunamadı.")
+}
+
+// ErrSectionTitleInvalid, bölüm adı biçim kurallarına uymuyor.
+//
+// Tek kod, değişken mesaj — not adıyla aynı kalıp: istemcinin "boş" ile
+// "çok uzun" arasında ayrım yapıp farklı davranmasına gerek yok, ikisinde
+// de yapılacak şey adı düzeltmek. Ama kullanıcıya hangisi olduğu
+// söylenmeli.
+func ErrSectionTitleInvalid(message string) error {
+	return apperr.Invalid("section.title_invalid", message)
+}
+
+// ErrTooManySections, nottaki bölüm sayısı sınıra ulaşmış.
+//
+// Conflict, Invalid değil: istek biçimsel olarak doğru, mevcut durumla
+// çatışıyor. Sebebi kullanıcıya yazılıyor — sessizce atlamak eklediğini
+// kaybettirirdi.
+func ErrTooManySections() error {
+	return apperr.Conflict("section.too_many",
+		"Bir notta en fazla 100 bölüm olabilir.")
+}
+
+// ErrSectionOrderInvalid, verilen sıra nottaki bölüm aralığının dışında.
+func ErrSectionOrderInvalid() error {
+	return apperr.Invalid("section.order_invalid",
+		"Bölüm sırası geçersiz.")
+}
+
+// ErrSectionNesting, bölüm başka bir bölümün altına konulmak isteniyor.
+//
+// Bölümler DÜZ (ADR-0036 madde 3). İstek biçimsel olarak doğru ama
+// modelde karşılığı yok; derinlik sayfa içinde ara başlıkla sağlanıyor.
+func ErrSectionNesting() error {
+	return apperr.Invalid("section.nesting_unsupported",
+		"Bölümün alt bölümü olamaz. Sayfa içinde ara başlık kullanılır.")
+}
+
+// FromSectionDomainError, bölüm domain hatasını dışa dönen hataya
+// çevirir.
+//
+// BÖLÜME ÖZEL olanları kendisi eşliyor, GERİ KALANI
+// `FromNoteDomainError`'a DEVREDİYOR.
+//
+// İlk yazımda bütün dallar burada kopyalanmıştı ve iki eşleyici
+// arasında kayma oluştu: halka ve etiket hataları buraya yazılmamıştı,
+// dolayısıyla boş bir halka 400 yerine 500 dönüyordu. Hata rota
+// testinde çıktı.
+//
+// Devretmenin doğru olmasının sebebi şu: bölümün gövdesi, açıklaması,
+// halkası ve etiketi notunkiyle AYNI kurallara tabi (ADR-0036 madde 5)
+// ve kullanıcıya gösterilecek mesaj da aynı. Farklı olan yalnız
+// bölümün kendi hataları — ad, sıra, sayı sınırı, iç içelik.
+func FromSectionDomainError(err error) error {
+	switch {
+	case errors.Is(err, domain.ErrSectionTitleEmpty):
+		return ErrSectionTitleInvalid("Bölüm adı boş olamaz.")
+	case errors.Is(err, domain.ErrSectionTitleTooLong):
+		return ErrSectionTitleInvalid(
+			"Bölüm adı en fazla 200 karakter olabilir.")
+	case errors.Is(err, domain.ErrTooManySections):
+		return ErrTooManySections()
+	case errors.Is(err, domain.ErrSectionOrderRange):
+		return ErrSectionOrderInvalid()
+	case errors.Is(err, domain.ErrSectionNesting):
+		return ErrSectionNesting()
+	case errors.Is(err, domain.ErrSectionNoteRequired):
+		return ErrNoteNotFound()
+
+	default:
+		// Gövde, açıklama, halka ve etiket hataları NOTUN eşleyicisinden
+		// geliyor. Burada tekrarlanmıyor: tekrarlanınca biri eksik
+		// kaldı ve ham domain hatası 500'e düştü.
+		return FromNoteDomainError(err)
+	}
+}

@@ -72,6 +72,13 @@ func New(opts Options) (*Module, error) {
 	noteCounts := infrastructure.NewNoteCounter(opts.DB)
 	notes := infrastructure.NewNoteRepository(opts.DB)
 
+	// Bölüm AYRI KOLEKSİYONDA, notun içine gömülü değil (ADR-0036,
+	// 10 design → karar 1). ADR-0011'in dört gömme ölçütünden ikisi
+	// bölüm için ters cevap veriyor: bir sayfa okunurken diğer
+	// sayfaların gövdesi gerekmiyor ve bir bölüme yazmak diğerine
+	// dokunmuyor.
+	sections := infrastructure.NewSectionRepository(opts.DB)
+
 	// Resmin İKİ saklama yeri var ve ikisi ayrı port: künye Mongo'da,
 	// baytlar diskte (ADR-0033).
 	tags := infrastructure.NewTagIndex(opts.DB)
@@ -101,7 +108,7 @@ func New(opts Options) (*Module, error) {
 			RemoveSource:  command.NewRemoveSourceHandler(notes),
 			SetNoteStatus: command.NewSetNoteStatusHandler(notes),
 			MoveNote:      command.NewMoveNoteHandler(notes, topics),
-			DeleteNote:    command.NewDeleteNoteHandler(notes),
+			DeleteNote:    command.NewDeleteNoteHandler(notes, sections),
 
 			// Açıklama ve halka YALNIZ not deposu alıyor: ikisi de
 			// notun dokümanının içinde yaşıyor (ADR-0011), ayrı bir
@@ -115,6 +122,38 @@ func New(opts Options) (*Module, error) {
 			// yaşıyor, ayrı bir koleksiyon yok (ADR-0011).
 			AddTag:    command.NewAddTagHandler(notes),
 			RemoveTag: command.NewRemoveTagHandler(notes),
+
+			// Bölüm handler'ları YALNIZ bölüm deposu alıyor (ADR-0036).
+			//
+			// `CreateNote` başlık deposunu da alıyordu, çünkü hedef
+			// konu başlığının sahipliğini ayrıca doğrulaması
+			// gerekiyordu. Burada o yoklama bölüm deposunun kendi
+			// içinde: her yazma önce "bu not var mı ve bu kullanıcının
+			// mı" diye soruyor. Handler'a bırakılsaydı her yeni
+			// handler'ın hatırlaması gerekirdi.
+			// Açıklama handler'ları İKİ arayüz alıyor: yazma için
+			// `SectionAnnotations`, yanıtı geri okumak için
+			// `SectionRepository`. Aynı struct ikisini de karşılıyor
+			// ama handler yalnız kullandığı sözleşmeyi görüyor
+			// (ADR-0006).
+			AddSectionAnnotation: command.NewAddSectionAnnotationHandler(
+				sections, sections),
+			AddSectionTurn: command.NewAddSectionTurnHandler(
+				sections, sections),
+			UpdateSectionTurn: command.NewUpdateSectionTurnHandler(
+				sections, sections),
+			DeleteSectionTurn: command.NewDeleteSectionTurnHandler(
+				sections, sections),
+			AddSectionTag: command.NewAddSectionTagHandler(
+				sections, sections),
+			RemoveSectionTag: command.NewRemoveSectionTagHandler(
+				sections, sections),
+
+			CreateSection:     command.NewCreateSectionHandler(sections),
+			RenameSection:     command.NewRenameSectionHandler(sections),
+			UpdateSectionBody: command.NewUpdateSectionBodyHandler(sections),
+			ReorderSection:    command.NewReorderSectionHandler(sections),
+			DeleteSection:     command.NewDeleteSectionHandler(sections),
 
 			// Resim yükleme ÜÇ parça alıyor: notun sahipliğini
 			// doğrulamak için not deposu, künye için dosya deposu,
@@ -139,6 +178,11 @@ func New(opts Options) (*Module, error) {
 			ListTags: query.NewListTagsHandler(tags),
 			GetTag:   query.NewGetTagHandler(tags),
 
+			ListSections: query.NewListSectionsHandler(sections),
+			GetSection:   query.NewGetSectionHandler(sections),
+			ListSectionReferrers: query.NewListSectionReferrersHandler(
+				sections),
+
 			SearchNotes: query.NewSearchNotesHandler(search),
 		},
 	}
@@ -157,6 +201,8 @@ func New(opts Options) (*Module, error) {
 			infrastructure.FileIndexes(),
 			infrastructure.TagIndexes(),
 			infrastructure.SearchIndexes(),
+			infrastructure.SectionIndexes(),
+			infrastructure.SectionTagIndexes(),
 		},
 	}, nil
 }

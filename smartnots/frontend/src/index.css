@@ -215,6 +215,40 @@ body,
   background: rgb(var(--c-mark) / 0.1);
 }
 
+/* BOLUM REFERANSI (ADR-0036).
+
+   Aciklamadan AYIRT EDILEBILIR olmak zorunda: aciklama isareti duz
+   cizgi ve `mark` rengi kullaniyor. Referans kesik cizgi ve `accent`
+   rengi kullaniyor — ikisi ayni cumlede durdugunda hangisinin hangisi
+   oldugu okunuyor.
+
+   Vurgu (`highlight`) zemini kullandigi icin burada da zemin yok. */
+.bolum-referansi {
+  background: none;
+  text-decoration-line: underline;
+  text-decoration-style: dashed;
+  text-decoration-color: rgb(var(--c-accent));
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.bolum-referansi:hover {
+  background: rgb(var(--c-accent) / 0.1);
+}
+
+/* HEDEFI OLMAYAN REFERANS duz metin gibi duruyor: tiklanabilirlik
+   isareti yok, imlec de degismiyor. Spec "duz metin olarak cizilir,
+   hata gosterilmez" diyor — kullanicinin yazdigi kaybolmuyor, yalniz
+   tiklanabilirligi gidiyor. Sinifi cizim aninda ekleniyor. */
+.bolum-referansi.kirik {
+  text-decoration-line: none;
+  cursor: text;
+}
+.bolum-referansi.kirik:hover {
+  background: none;
+}
+
 /* Altindaki metnin kendi alt cizgisi varsa (`underline` isareti) iki
    cizgi ust uste biniyor. Isaretin cizgisi ASAGIYA kayiyor ki ikisi
    de gorunur kalsin. */

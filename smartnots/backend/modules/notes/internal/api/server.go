@@ -40,6 +40,22 @@ type Commands struct {
 
 	AddTag    *command.AddTagHandler
 	RemoveTag *command.RemoveTagHandler
+
+	// Bölümün açıklama uçları. Not tarafının AYNISI, tek fark adresin
+	// bölüm kimliğini de taşıması (`note-sections` spec'i).
+	AddSectionAnnotation *command.AddSectionAnnotationHandler
+	AddSectionTurn       *command.AddSectionTurnHandler
+	UpdateSectionTurn    *command.UpdateSectionTurnHandler
+	DeleteSectionTurn    *command.DeleteSectionTurnHandler
+	AddSectionTag        *command.AddSectionTagHandler
+	RemoveSectionTag     *command.RemoveSectionTagHandler
+
+	// Bölüm uçları (ADR-0036).
+	CreateSection     *command.CreateSectionHandler
+	RenameSection     *command.RenameSectionHandler
+	UpdateSectionBody *command.UpdateSectionBodyHandler
+	ReorderSection    *command.ReorderSectionHandler
+	DeleteSection     *command.DeleteSectionHandler
 }
 
 // Queries, yalnız okuyan use case'ler.
@@ -57,6 +73,15 @@ type Queries struct {
 	GetTag   *query.GetTagHandler
 
 	SearchNotes *query.SearchNotesHandler
+
+	// Bölüm okumaları İKİ UÇ: liste gövdesiz, tek bölüm gövdeli
+	// (10 design → karar 4).
+	ListSections *query.ListSectionsHandler
+	GetSection   *query.GetSectionHandler
+
+	// Bir bölüme kimlerin bağlandığı. AYRI UÇ: silme onayı açılırken
+	// çağrılıyor ve gövdeleri okumayı gerektiriyor.
+	ListSectionReferrers *query.ListSectionReferrersHandler
 }
 
 // Handlers, modülün bütün use case'leri. module.go dolduruyor (ADR-0026).
@@ -211,6 +236,91 @@ func Register(r fiber.Router, opts Options) {
 	// orada dönecek bir kaynağın kalmaması.
 	notes.Delete("/:id/annotations/:annotationId/turns/:turnId",
 		httpserver.Serve(c.DeleteTurn, fiber.StatusOK, t))
+
+	// BÖLÜM UÇLARI (ADR-0036).
+	//
+	// Hepsi /notes altında, `/sections/:id` gibi kendi kökünde DEĞİL.
+	// Bölüm ayrı koleksiyonda duruyor (10 design → karar 1) ama notun
+	// dışında yaşamıyor: adres notun kimliğini taşımasa sahiplik her
+	// sorguda notu ayrıca aramayı gerektirirdi ve bölüm kimliği tek
+	// başına yeterli görünürdü — ADR-0012'nin en sık ihlal edildiği
+	// yer tam bu.
+	//
+	// Kalıp `/:id/sources` ve `/:id/annotations` ile aynı.
+	//
+	// LİSTE GÖVDESİZ, TEK BÖLÜM GÖVDELİ ve bu iki ayrı uç. Tek uç
+	// olsaydı ya liste bütün gövdeleri taşırdı (on bölümlü notta tek
+	// sayfayı çizmek on gövdeyi okumak), ya da sayfa gövdesiz gelirdi.
+	notes.Get("/:id/sections",
+		httpserver.Serve(q.ListSections, fiber.StatusOK, t))
+
+	notes.Get("/:id/sections/:sectionId",
+		httpserver.Serve(q.GetSection, fiber.StatusOK, t))
+
+	// Silme onayı bu uca soruyor: "bu bölüme nereden bağlanılmış".
+	// Silme sırasında o bağlar sökülüyor, yani kullanıcı neyin
+	// değişeceğini ÖNCEDEN görüyor.
+	notes.Get("/:id/sections/:sectionId/referrers",
+		httpserver.Serve(q.ListSectionReferrers, fiber.StatusOK, t))
+
+	// 201: yeni bir kaynak doğuyor ve yanıt onun kimliğini VE sırasını
+	// taşıyor. Sırayı sunucu veriyor, istemci göndermiyor.
+	notes.Post("/:id/sections",
+		httpserver.Serve(c.CreateSection, fiber.StatusCreated, t))
+
+	// Ad, gövde ve sıra AYRI uçlar — notun ad/gövde/statü ayrımıyla
+	// aynı gerekçe (ADR-0022: uç başına tek iş).
+	notes.Patch("/:id/sections/:sectionId/title",
+		httpserver.Serve(c.RenameSection, fiber.StatusOK, t))
+
+	notes.Patch("/:id/sections/:sectionId/body",
+		httpserver.Serve(c.UpdateSectionBody, fiber.StatusOK, t))
+
+	// 200 ve BÜTÜN LİSTE dönüyor: taşıma aradaki bütün bölümlerin
+	// sırasını değiştiriyor, tek kayıt dönseydi istemci diğerlerinin
+	// sırasını eski bilirdi.
+	notes.Patch("/:id/sections/:sectionId/order",
+		httpserver.Serve(c.ReorderSection, fiber.StatusOK, t))
+
+	// 204: silmenin döndürecek bir kaynağı yok. Kaynak silmede 200
+	// dönüyordu çünkü orada kalan LİSTE anlamlıydı; burada liste
+	// istemcide zaten güncelleniyor ve sıra numarası hesaplanıyor.
+	notes.Delete("/:id/sections/:sectionId",
+		httpserver.Serve(c.DeleteSection, fiber.StatusNoContent, t))
+
+	// BÖLÜMÜN AÇIKLAMA UÇLARI.
+	//
+	// Adres not tarafının AYNISI, arada bir `sections/:sectionId` daha
+	// var. Açıklama bölümün kaydının içinde yaşıyor (10 design →
+	// karar 2), yani bölümünden bağımsız bir kaynak değil — kendi
+	// köküne konsaydı sahiplik her sorguda bölümü ayrıca aramayı
+	// gerektirirdi.
+	//
+	// AÇIKLAMA SİLME UCU YOK, not tarafıyla aynı sebeple: istemci
+	// gövdeden işareti kaldırıyor, gövde kaydı da karşılığı olmayan
+	// ipliği düşürüyor (07 design → karar 13).
+	notes.Post("/:id/sections/:sectionId/annotations",
+		httpserver.Serve(c.AddSectionAnnotation, fiber.StatusCreated, t))
+
+	notes.Post("/:id/sections/:sectionId/annotations/:annotationId/turns",
+		httpserver.Serve(c.AddSectionTurn, fiber.StatusCreated, t))
+
+	notes.Patch(
+		"/:id/sections/:sectionId/annotations/:annotationId/turns/:turnId",
+		httpserver.Serve(c.UpdateSectionTurn, fiber.StatusOK, t))
+
+	// 200, 204 DEĞİL: halka silindikten sonra ipliğin kalan hâli
+	// dönüyor ve istemci onu çiziyor — not tarafıyla aynı.
+	notes.Delete(
+		"/:id/sections/:sectionId/annotations/:annotationId/turns/:turnId",
+		httpserver.Serve(c.DeleteSectionTurn, fiber.StatusOK, t))
+
+	notes.Post("/:id/sections/:sectionId/annotations/:annotationId/tags",
+		httpserver.Serve(c.AddSectionTag, fiber.StatusCreated, t))
+
+	notes.Delete(
+		"/:id/sections/:sectionId/annotations/:annotationId/tags/:tag",
+		httpserver.Serve(c.RemoveSectionTag, fiber.StatusOK, t))
 
 	// ETİKET UÇLARI (08 design → karar 1).
 	//

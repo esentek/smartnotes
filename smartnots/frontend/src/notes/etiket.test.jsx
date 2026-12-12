@@ -16,6 +16,7 @@ import { AnnotationBubble } from "./AnnotationBubble.jsx";
 import { TagBox } from "./TagBox.jsx";
 import { TagResult } from "./TagResult.jsx";
 import { ThreadView } from "./ThreadView.jsx";
+import { notKapisi } from "./aciklamaKapisi.js";
 
 const A1 = "6512a1b2c3d4e5f6a7b8c9d0";
 
@@ -47,7 +48,9 @@ const KAYIT = (ek = {}) => ({
 describe("seçim balonu", () => {
   it("İKİ düğme var: açıklama ve etiket", async () => {
     const e = kur("<p>bir iki uc</p>");
-    render(<AnnotationBubble editor={e} noteId="n1" annotations={[]} />);
+    render(
+      <AnnotationBubble editor={e} kapi={notKapisi("n1")} annotations={[]} />,
+    );
 
     act(() => e.commands.setTextSelection({ from: 1, to: 4 }));
 
@@ -68,7 +71,9 @@ describe("seçim balonu", () => {
       return ok({});
     });
 
-    render(<AnnotationBubble editor={e} noteId="n1" annotations={[]} />);
+    render(
+      <AnnotationBubble editor={e} kapi={notKapisi("n1")} annotations={[]} />,
+    );
     act(() => e.commands.setTextSelection({ from: 1, to: 4 }));
 
     await user.click(await screen.findByText("Etiket ekle"));
@@ -94,7 +99,7 @@ describe("seçim balonu", () => {
     render(
       <AnnotationBubble
         editor={e}
-        noteId="n1"
+        kapi={notKapisi("n1")}
         annotations={[]}
         onEklendi={onEklendi}
       />,
@@ -117,7 +122,7 @@ describe("seçim balonu", () => {
     render(
       <AnnotationBubble
         editor={e}
-        noteId="n1"
+        kapi={notKapisi("n1")}
         annotations={[]}
         onEklendi={onEklendi}
       />,
@@ -136,7 +141,7 @@ describe("iplikte etiket", () => {
     render(
       <ThreadView
         aciklama={aciklama}
-        noteId="n1"
+        kapi={notKapisi("n1")}
         onKapat={vi.fn()}
         onKaldir={vi.fn()}
         onDegisti={vi.fn()}
@@ -171,7 +176,9 @@ describe("iplikte etiket", () => {
 
   it("etiket kaldırma uca GİDİYOR", async () => {
     const user = userEvent.setup();
-    const { calls } = installFetch(() => ok({ id: "n1", annotations: [KAYIT()] }));
+    const { calls } = installFetch(() =>
+      ok({ id: "n1", annotations: [KAYIT()] }),
+    );
 
     ciz(KAYIT({ tags: ["aggregate"] }));
 
@@ -187,7 +194,12 @@ describe("etiket kutusu", () => {
     // Büyük/küçük harf bu projede AYRIM sayılıyor; öneri listesi
     // yazım hatasını doğduğu anda engelliyor (08 design → karar 9).
     installFetch(() =>
-      ok({ tags: [{ tag: "aggregate", count: 3 }, { tag: "ddd", count: 1 }] }),
+      ok({
+        tags: [
+          { tag: "aggregate", count: 3 },
+          { tag: "ddd", count: 1 },
+        ],
+      }),
     );
 
     render(<TagBox mevcut={[]} onEkle={vi.fn()} onKapat={vi.fn()} />);
@@ -198,7 +210,12 @@ describe("etiket kutusu", () => {
   it("yazdıkça SÜZÜYOR", async () => {
     const user = userEvent.setup();
     installFetch(() =>
-      ok({ tags: [{ tag: "aggregate", count: 3 }, { tag: "ddd", count: 1 }] }),
+      ok({
+        tags: [
+          { tag: "aggregate", count: 3 },
+          { tag: "ddd", count: 1 },
+        ],
+      }),
     );
 
     render(<TagBox mevcut={[]} onEkle={vi.fn()} onKapat={vi.fn()} />);
@@ -274,7 +291,10 @@ describe("etiket sonucu", () => {
           payload: {
             type: "doc",
             content: [
-              { type: "paragraph", content: [{ type: "text", text: "yazdığım" }] },
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: "yazdığım" }],
+              },
             ],
           },
         },
@@ -285,9 +305,7 @@ describe("etiket sonucu", () => {
   it("eşleşmenin ÜÇ şeyi birlikte görünüyor", async () => {
     installFetch(() => ok({ tag: "aggregate", matches: [ESLESME] }));
 
-    render(
-      <TagResult tag="aggregate" onKapat={vi.fn()} onNotaGit={vi.fn()} />,
-    );
+    render(<TagResult tag="aggregate" onKapat={vi.fn()} onNotaGit={vi.fn()} />);
 
     expect(await screen.findByText(/Aggregate bir sınırdır/)).toBeTruthy();
     expect(screen.getByText(/yazdığım/)).toBeTruthy();
@@ -312,13 +330,13 @@ describe("etiket sonucu", () => {
     installFetch(() =>
       ok({
         tag: "aggregate",
-        matches: [{ ...ESLESME, annotation: { ...ESLESME.annotation, turns: [] } }],
+        matches: [
+          { ...ESLESME, annotation: { ...ESLESME.annotation, turns: [] } },
+        ],
       }),
     );
 
-    render(
-      <TagResult tag="aggregate" onKapat={vi.fn()} onNotaGit={vi.fn()} />,
-    );
+    render(<TagResult tag="aggregate" onKapat={vi.fn()} onNotaGit={vi.fn()} />);
 
     expect(await screen.findByText(/yalnız etiketlenmiş/)).toBeTruthy();
   });
@@ -341,9 +359,7 @@ describe("etiket sonucu", () => {
     const onKapat = vi.fn();
     installFetch(() => ok({ tag: "aggregate", matches: [] }));
 
-    render(
-      <TagResult tag="aggregate" onKapat={onKapat} onNotaGit={vi.fn()} />,
-    );
+    render(<TagResult tag="aggregate" onKapat={onKapat} onNotaGit={vi.fn()} />);
     await screen.findByText(/bağlı bir şey kalmamış/);
 
     await user.keyboard("{Escape}");
@@ -380,7 +396,7 @@ describe("iplik hangi işe hazır açılıyor", () => {
     render(
       <ThreadView
         aciklama={KAYIT(ek)}
-        noteId="n1"
+        kapi={notKapisi("n1")}
         baslangic={baslangic}
         onKapat={vi.fn()}
         onKaldir={vi.fn()}
@@ -423,7 +439,7 @@ describe("iplikte sıra", () => {
           tags: ["aggregate"],
           turns: [{ id: "t1", payload: null }],
         })}
-        noteId="n1"
+        kapi={notKapisi("n1")}
         onKapat={vi.fn()}
         onKaldir={vi.fn()}
         onDegisti={vi.fn()}
@@ -447,7 +463,7 @@ describe("kaldırma uyarısı", () => {
     render(
       <ThreadView
         aciklama={KAYIT(ek)}
-        noteId="n1"
+        kapi={notKapisi("n1")}
         onKapat={vi.fn()}
         onKaldir={vi.fn()}
         onDegisti={vi.fn()}

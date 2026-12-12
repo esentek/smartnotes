@@ -173,3 +173,62 @@ func TestValidAnnotationRowPasses(t *testing.T) {
 		t.Errorf("satır bozuldu: %+v", got)
 	}
 }
+
+// --- Bölüm satırları (ADR-0036, görev 5.1) ---
+
+func TestBodyRowWithoutSectionIsTheFirstPage(t *testing.T) {
+	// BOŞ SectionID = notun kendi gövdesi, yani birinci sayfa. Ayrı bir
+	// tür gerekmiyor (ADR-0036 madde 2).
+	got, err := domain.ValidateSearchRow(domain.SearchRow{
+		UserID: "u1", NoteID: "n1",
+		Kind: domain.SearchKindBody, Text: "makale",
+	})
+	if err != nil {
+		t.Fatalf("beklenmeyen hata: %v", err)
+	}
+	if got.SectionID != "" {
+		t.Fatalf("bölüm kimliği uyduruldu: %q", got.SectionID)
+	}
+}
+
+func TestBodyRowWithSectionIsAccepted(t *testing.T) {
+	got, err := domain.ValidateSearchRow(domain.SearchRow{
+		UserID: "u1", NoteID: "n1", SectionID: "b1",
+		Kind: domain.SearchKindBody, Text: "bölümün metni",
+	})
+	if err != nil {
+		t.Fatalf("beklenmeyen hata: %v", err)
+	}
+	if got.SectionID != "b1" {
+		t.Fatalf("bölüm kimliği kayboldu: %q", got.SectionID)
+	}
+}
+
+func TestAnnotationRowCanCarryASection(t *testing.T) {
+	got, err := domain.ValidateSearchRow(domain.SearchRow{
+		UserID: "u1", NoteID: "n1", SectionID: "b1",
+		Kind:         domain.SearchKindAnnotation,
+		AnnotationID: "a1",
+		Text:         "açıklama",
+	})
+	if err != nil {
+		t.Fatalf("beklenmeyen hata: %v", err)
+	}
+	if got.SectionID != "b1" || got.AnnotationID != "a1" {
+		t.Fatalf("alanlar kayboldu: %+v", got)
+	}
+}
+
+func TestTitleRowCannotBelongToASection(t *testing.T) {
+	// Bölümün adı arama satırı ÜRETMİYOR: "not adı" kapsamı yalnız
+	// nota bakıyor (`note-search` spec'i). Bu kural burada
+	// zorlanıyor, yoksa bir çağıran kazara bölüm adı satırı yazabilir
+	// ve o kapsam başka bir şey bulur hâle gelirdi.
+	_, err := domain.ValidateSearchRow(domain.SearchRow{
+		UserID: "u1", NoteID: "n1", SectionID: "b1",
+		Kind: domain.SearchKindTitle, Text: "Giriş",
+	})
+	if !errors.Is(err, domain.ErrSearchRowOwnerless) {
+		t.Fatalf("bölüme ait ad satırı kabul edildi: %v", err)
+	}
+}

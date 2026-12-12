@@ -18,6 +18,12 @@ export function NoteActions({
   onRename,
   onMove,
   onDelete,
+
+  // Sayfa işlemleri (ADR-0036). Bölüm eklemek yalnız not listesindeki
+  // kutudan yapılabiliyordu; nota girdikten sonra geri dönmek
+  // gerekiyordu. İkisi de buradan yapılabiliyor artık.
+  onBolumEkle,
+  onAraBaslikEkle,
 }) {
   const [acik, setAcik] = useState(false);
   const kutu = useRef(null);
@@ -99,6 +105,26 @@ export function NoteActions({
               </button>
             );
           })}
+
+          {/* SAYFA İŞLEMLERİ, not işlemlerinden ÖNCE ve ayrı bölmede.
+              İkisi farklı şeye dokunuyor: biri notun kendisine, öteki
+              notun sayfalarına. Aynı bölmede dururken "Taşı" ile
+              "Bölüm ekle" aynı türden iş gibi okunuyordu. */}
+          {(onBolumEkle || onAraBaslikEkle) && (
+            <>
+              <Ayirici />
+              {onBolumEkle && (
+                <Oge onClick={() => sec(onBolumEkle)}>Bölüm ekle</Oge>
+              )}
+              {/* ARA BAŞLIK bölüm DEĞİL: bu sayfanın gövdesine başlık
+                  koyuyor (ADR-0036 madde 4). Bölümler düz, iç içe
+                  geçmiyor; sayfa içindeki derinlik bununla
+                  sağlanıyor. */}
+              {onAraBaslikEkle && (
+                <Oge onClick={() => sec(onAraBaslikEkle)}>Ara başlık ekle</Oge>
+              )}
+            </>
+          )}
 
           <Ayirici />
           <Oge onClick={() => sec(onRename)}>Yeniden Adlandır</Oge>

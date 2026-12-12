@@ -136,6 +136,11 @@ func depo(t *testing.T) (*infrastructure.TopicRepository, *infrastructure.NoteCo
 	for _, ad := range []string{
 		infrastructure.TopicsCollection,
 		infrastructure.NotesCollection,
+
+		// Bölüm AYRI KOLEKSİYONDA (ADR-0036): notla birlikte
+		// düşmüyor, burada ayrıca düşürülmesi gerekiyor. Yoksa bir
+		// testin bölümleri sonrakine sızar.
+		infrastructure.SectionsCollection,
 	} {
 		if err := paylasilanDB.Collection(ad).Drop(ctx); err != nil {
 			t.Fatalf("%q düşürülemedi: %v", ad, err)

@@ -65,6 +65,18 @@ type searchDocument struct {
 	// saklansaydı her sorguda tipi çevirmek gerekirdi.
 	NoteID bson.ObjectID `bson:"noteId"`
 
+	// SectionID, satırın hangi sayfadan türediği (ADR-0036). BOŞSA
+	// notun kendi gövdesi, yani birinci sayfa — ve boşsa ALAN HİÇ
+	// YAZILMIYOR.
+	//
+	// `omitempty` burada bir tercih değil ZORUNLULUK: var olan
+	// satırlarda bu alan yok ve Mongo'da `{sectionId: ""}` süzgeci
+	// alanı OLMAYAN belgeyle eşleşmiyor. Boş değer yazılsaydı anahtar
+	// süzgeci eski satırları bulamaz, her not gövdesi için ikinci bir
+	// satır doğardı. Aynı sebeple `anahtar()` bu alanı yalnız doluysa
+	// süzgece koyuyor — `annotationId` ile aynı kalıp.
+	SectionID string `bson:"sectionId,omitempty"`
+
 	// AnnotationID yalnız `annotation` satırlarında dolu; boşsa
 	// yazılmıyor.
 	AnnotationID string `bson:"annotationId,omitempty"`
@@ -188,6 +200,46 @@ func (x *SearchIndex) Search(
 			{Key: "preserveNullAndEmptyArrays", Value: true},
 		}}},
 
+		// BÖLÜME BAĞLANMA (ADR-0036).
+		//
+		// `sectionId` HEX DİZE olarak saklanıyor (bölümün kendi `_id`si
+		// ObjectID), o yüzden `topicId` ile aynı çevrim gerekiyor.
+		// `onError: null` kullanılıyor: elle bozulmuş bir kayıtta
+		// kimlik geçersiz olabilir ve `$toObjectId` o satırda bütün
+		// sorguyu düşürürdü.
+		{{Key: "$addFields", Value: bson.D{
+			{Key: "sectionOid", Value: bson.D{
+				{Key: "$convert", Value: bson.D{
+					{Key: "input", Value: "$sectionId"},
+					{Key: "to", Value: "objectId"},
+					{Key: "onError", Value: nil},
+					{Key: "onNull", Value: nil},
+				}},
+			}},
+		}}},
+
+		{{Key: "$lookup", Value: bson.D{
+			{Key: "from", Value: SectionsCollection},
+			{Key: "localField", Value: "sectionOid"},
+			{Key: "foreignField", Value: "_id"},
+			{Key: "as", Value: "section"},
+		}}},
+
+		// BÖLÜM BULUNAMAZSA SATIR DÜŞMÜYOR — `preserveNullAndEmpty
+		// Arrays` açık. İki sebeple:
+		//
+		//   1. Birinci sayfanın satırlarında `sectionId` hiç yok, yani
+		//      bağlanacak bölüm de yok. Düşerse notun kendi gövdesi
+		//      ARAMADA HİÇ ÇIKMAZ.
+		//   2. Silinmiş bir bölümün satırı kalmışsa kullanıcıya adsız
+		//      bir sonuç göstermek, hiç göstermemekten iyi değil ama
+		//      sayıyı bozmak da istemiyoruz; sonuç satırı bölüm adını
+		//      boş yazıyor ve tıklanınca bulunamadı cevabı geliyor.
+		{{Key: "$unwind", Value: bson.D{
+			{Key: "path", Value: "$section"},
+			{Key: "preserveNullAndEmptyArrays", Value: true},
+		}}},
+
 		// İKİ ÇIKTI BİR SORGUDA: gösterilecek satırlar ve toplam sayı.
 		// Toplam, limitten ÖNCEKİ sayı — "yirmi sonucun tümünü gör"
 		// yazısı ona dayanıyor.
@@ -201,10 +253,12 @@ func (x *SearchIndex) Search(
 					// alan (puan dahil) zaten düşüyor.
 					{Key: "_id", Value: 0},
 					{Key: "noteId", Value: 1},
+					{Key: "sectionId", Value: 1},
 					{Key: "annotationId", Value: 1},
 					{Key: "text", Value: 1},
 					{Key: "noteTitle", Value: "$note.title"},
 					{Key: "topicName", Value: "$topic.name"},
+					{Key: "sectionTitle", Value: "$section.title"},
 				}}},
 			}},
 			{Key: "total", Value: bson.A{
@@ -222,10 +276,12 @@ func (x *SearchIndex) Search(
 	var kutular []struct {
 		Rows []struct {
 			NoteID       bson.ObjectID `bson:"noteId"`
+			SectionID    string        `bson:"sectionId"`
 			AnnotationID string        `bson:"annotationId"`
 			Text         string        `bson:"text"`
 			NoteTitle    string        `bson:"noteTitle"`
 			TopicName    string        `bson:"topicName"`
+			SectionTitle string        `bson:"sectionTitle"`
 		} `bson:"rows"`
 		Total []struct {
 			N int `bson:"n"`
@@ -251,6 +307,8 @@ func (x *SearchIndex) Search(
 			NoteID:       r.NoteID.Hex(),
 			NoteTitle:    r.NoteTitle,
 			TopicName:    r.TopicName,
+			SectionID:    r.SectionID,
+			SectionTitle: r.SectionTitle,
 			AnnotationID: r.AnnotationID,
 			Snippet:      application.Snippet(r.Text, query),
 		})
@@ -332,9 +390,13 @@ func (x *SearchIndex) DeleteAnnotation(
 	}
 
 	_, err = x.col.DeleteOne(ctx, bson.M{
-		"userId":       userID,
-		"noteId":       oid,
-		"kind":         string(domain.SearchKindAnnotation),
+		"userId": userID,
+		"noteId": oid,
+		"kind":   string(domain.SearchKindAnnotation),
+		// NOTUN KENDİ açıklaması, bölümünkü değil (ADR-0036).
+		// Süzgeç bu şartı taşımasa bölümün aynı kimlikli bir
+		// açıklaması varsa onun satırı da silinirdi.
+		"sectionId":    bson.M{"$exists": false},
 		"annotationId": annotationID,
 	})
 	if err != nil {
@@ -366,14 +428,77 @@ func (x *SearchIndex) PruneAnnotations(
 	}
 
 	_, err = x.col.DeleteMany(ctx, bson.M{
-		"userId":       userID,
-		"noteId":       oid,
-		"kind":         string(domain.SearchKindAnnotation),
+		"userId": userID,
+		"noteId": oid,
+		"kind":   string(domain.SearchKindAnnotation),
+		// YALNIZ NOTUN KENDİ açıklama satırları (ADR-0036).
+		//
+		// Bu şart olmadan notun gövdesini kaydetmek, o notun BÜTÜN
+		// bölümlerinin açıklama satırlarını silerdi: `keep` listesi
+		// yalnız notun kendi açıklamalarını taşıyor ve bölümünkiler
+		// `$nin` süzgecine takılırdı. Arama sessizce eksik çalışırdı.
+		"sectionId":    bson.M{"$exists": false},
 		"annotationId": bson.M{"$nin": keep},
 	})
 	if err != nil {
 		return apperr.Unknown(
 			fmt.Errorf("kalkan açıklamaların satırları silinemedi: %w", err))
+	}
+	return nil
+}
+
+// DeleteBySection, bir bölümün BÜTÜN arama satırlarını siler.
+//
+// Bölüm silinince çağrılıyor. Notun kendi satırlarına ve öbür
+// bölümlerin satırlarına dokunmuyor: süzgeç bölüm kimliğini taşıyor.
+func (x *SearchIndex) DeleteBySection(
+	ctx context.Context, userID, noteID, sectionID string,
+) error {
+	oid, err := bson.ObjectIDFromHex(noteID)
+	if err != nil {
+		return nil
+	}
+
+	_, err = x.col.DeleteMany(ctx, bson.M{
+		"userId":    userID,
+		"noteId":    oid,
+		"sectionId": sectionID,
+	})
+	if err != nil {
+		return apperr.Unknown(
+			fmt.Errorf("bölümün arama satırları silinemedi: %w", err))
+	}
+	return nil
+}
+
+// PruneSectionAnnotations, bir bölümde verilen listede OLMAYAN açıklama
+// satırlarını siler.
+//
+// `PruneAnnotations`'ın bölüm karşılığı. Ayrı metot, çünkü süzgeç
+// bölüm kimliğini taşımak zorunda: tek metot olsaydı ya notun ya
+// bölümün satırları yanlışlıkla silinirdi.
+func (x *SearchIndex) PruneSectionAnnotations(
+	ctx context.Context, userID, noteID, sectionID string, keep []string,
+) error {
+	if keep == nil {
+		keep = []string{}
+	}
+
+	oid, err := bson.ObjectIDFromHex(noteID)
+	if err != nil {
+		return nil
+	}
+
+	_, err = x.col.DeleteMany(ctx, bson.M{
+		"userId":       userID,
+		"noteId":       oid,
+		"kind":         string(domain.SearchKindAnnotation),
+		"sectionId":    sectionID,
+		"annotationId": bson.M{"$nin": keep},
+	})
+	if err != nil {
+		return apperr.Unknown(fmt.Errorf(
+			"bölümün kalkan açıklama satırları silinemedi: %w", err))
 	}
 	return nil
 }
@@ -408,6 +533,16 @@ func (x *SearchIndex) anahtar(r domain.SearchRow) (bson.M, error) {
 		"noteId": oid,
 		"kind":   string(r.Kind),
 	}
+
+	// BÖLÜM KİMLİĞİ YALNIZ DOLUYSA süzgece giriyor (ADR-0036).
+	//
+	// Girmezse bir bölümün gövde satırı notun gövde satırını EZER:
+	// ikisinin de `kind` değeri "body" ve `noteId` aynı. Boş değerle
+	// girerse de eski satırlar bulunamaz, çünkü onlarda alan hiç yok.
+	if r.SectionID != "" {
+		f["sectionId"] = r.SectionID
+	}
+
 	if r.Kind == domain.SearchKindAnnotation {
 		f["annotationId"] = r.AnnotationID
 	}

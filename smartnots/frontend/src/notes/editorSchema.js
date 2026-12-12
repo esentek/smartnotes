@@ -155,6 +155,63 @@ export const VURGULAR = [
 // listeden geçmez ve sessizce atılır.
 export const ACIKLAMA_ISARETI = "annotation";
 
+// BOLUM_REFERANSI, bölüm referansı işaretinin tip adı.
+//
+// Sunucuda `domain/document.go` içindeki `markSectionRef` sabitiyle
+// AYNI olmak zorunda; bir test aynılığı sınıyor.
+export const BOLUM_REFERANSI = "sectionRef";
+
+// BolumReferansi, bir metin aralığını aynı notun başka bir bölümüne
+// bağlayan işaret (ADR-0036).
+//
+// NEDEN `link` DEĞİL: bağlantı işareti yalnız `http`/`https` kabul
+// ediyor ve uygulama içi bir adresi gövdeye yazmak rota biçimini
+// saklanan verinin parçası yapardı — rota değişince eski notlar
+// bozulurdu. Bölüm kimliği rotadan bağımsız.
+//
+// Tek niteliği hedefin kimliği. Hedefin VAR OLUP OLMADIĞI burada
+// bilinmiyor; kırıklık çizim anında ele alınıyor.
+export const BolumReferansi = Mark.create({
+  name: BOLUM_REFERANSI,
+
+  // `inclusive: false`: referansın sonuna yazılan harf referansa
+  // GİRMİYOR. Bağlantı ve açıklama işareti de aynı sebeple böyle —
+  // yoksa kullanıcı referanslı metnin bittiği yere devam yazdığında
+  // yazdığı her şey referansın içine katılırdı.
+  inclusive: false,
+
+  addAttributes() {
+    return {
+      sectionId: {
+        default: null,
+        parseHTML: (el) => el.getAttribute("data-section-ref"),
+        renderHTML: (attrs) =>
+          attrs.sectionId ? { "data-section-ref": attrs.sectionId } : {},
+      },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: "span[data-section-ref]" }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    // `a` DEĞİL `span`: gerçek bir bağlantı olsaydı tarayıcı onu
+    // adresiyle çizer ve sağ tık menüsünde "adresi kopyala" çıkardı —
+    // kopyalanacak bir adres yok, hedef uygulamanın kendi gezinmesiyle
+    // açılıyor.
+    //
+    // Biçim CSS sınıfında (`index.css` → `.bolum-referansi`), satır içi
+    // `style` olarak değil: satır içi stil belgeye yazılmıyor ama her
+    // çizimde tekrar ediyor ve temayla birlikte değişemiyor.
+    return [
+      "span",
+      mergeAttributes(HTMLAttributes, { class: "bolum-referansi" }),
+      0,
+    ];
+  },
+});
+
 // Aciklama, bir metin aralığını açıklamaya bağlayan işaret.
 //
 // İŞARET METNE YAPIŞIK DURUYOR, aralık olarak saklanmıyor: kullanıcı
@@ -419,6 +476,9 @@ export function eklentiler(yerTutucu) {
 
     // Açıklama işareti.
     Aciklama,
+
+    // Bölüm referansı işareti (ADR-0036).
+    BolumReferansi,
 
     // Resim düğümü (ADR-0033).
     Resim,

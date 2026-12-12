@@ -92,3 +92,67 @@ describe("not dökümü", () => {
     expect(d.empty).toBe(true);
   });
 });
+
+// --- Bölümler (ADR-0036, görev 11.1 ve 11.2) ---
+
+describe("bölümlerin sayımı", () => {
+  const BOS_NOT = { annotations: [], sources: [] };
+
+  it("bölüm sayısı dökümde yer alıyor", () => {
+    // Not silinince bölümleri de gidiyor; onay yalnız birinci sayfayı
+    // sayarsa kullanıcı on bölümlük bir notu "boş" sanıp silebilir.
+    const got = noteContents(BOS_NOT, null, [
+      { id: "b1", title: "Giriş" },
+      { id: "b2", title: "Aggregate" },
+    ]);
+
+    expect(got.sections).toBe(2);
+    expect(got.empty).toBe(false);
+  });
+
+  it("bölüm listesi GELMEZSE bölümsüz sayılıyor", () => {
+    // Listeyi çekemeyen bir ekranda dökümün tamamen kaybolmasından
+    // iyi: geri kalanı yine sayılıyor.
+    expect(noteContents(BOS_NOT, null).sections).toBe(0);
+    expect(noteContents(BOS_NOT, null, null).sections).toBe(0);
+  });
+
+  it("bölümlerin etiketleri de dökümde", () => {
+    const got = noteContents(BOS_NOT, null, [
+      { id: "b1", title: "Giriş", tags: ["Aggregate", "CQRS"] },
+      { id: "b2", title: "İki", tags: ["CQRS"] },
+    ]);
+
+    // TEKİLLEŞTİRİLİYOR: aynı ad iki bölümde birden olabilir ve
+    // kullanıcıya "3 etiket" demek yanıltıcı olurdu.
+    expect(got.tags).toEqual(["Aggregate", "CQRS"]);
+  });
+
+  it("bölümü olan not BOŞ sayılmıyor", () => {
+    // `empty` dökümün hiç gösterilmemesini belirliyor. Bölüm varken
+    // boş sayılsaydı on bölümlük bir not "kaybedilecek şey yok" diye
+    // silinirdi.
+    const got = noteContents(BOS_NOT, null, [{ id: "b1", title: "Giriş" }]);
+    expect(got.empty).toBe(false);
+  });
+
+  it("hiç bölümü, açıklaması, resmi ve kaynağı olmayan not BOŞ", () => {
+    const got = noteContents(BOS_NOT, null, []);
+    expect(got.empty).toBe(true);
+    expect(got.sections).toBe(0);
+  });
+
+  it("bölümlerin GÖVDESİ sayılmıyor ve bu bilinçli", () => {
+    // Bölüm listesi gövdesiz geliyor (10 design → karar 4).
+    // Gövdeleri de saymak her bölüm için bir istek demekti ve silme
+    // onayı on istek atmazdı.
+    const got = noteContents(BOS_NOT, null, [
+      { id: "b1", title: "Giriş" },
+      { id: "b2", title: "İki" },
+    ]);
+
+    // Resim sayısı yalnız BİRİNCİ sayfanın gövdesinden geliyor.
+    expect(got.images).toBe(0);
+    expect(got.sections).toBe(2);
+  });
+});

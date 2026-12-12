@@ -26,6 +26,23 @@ type CreateNoteRequest struct {
 	TopicID   string `json:"topicId"`
 	Title     string `json:"title"`
 	SourceURL string `json:"sourceUrl"`
+
+	// Status, notun açılış okuma statüsü.
+	//
+	// BOŞ GELEBİLİR ve boşsa Okunacaklar sayılıyor. Eski istemci bu
+	// alanı hiç göndermiyor ve göndermeyen her istek eskisi gibi
+	// çalışmaya devam ediyor — göç gerekmiyor.
+	//
+	// Önce bu alan HİÇ YOKTU ve statü sunucuda sabitti. Gerekçesi
+	// "istemciden gelseydi bir istemci hatası notu tanımsız bir
+	// statüye düşürebilirdi" idi. O tehlike doğrulamayla kapanıyor:
+	// gelen değer dört sabit değere karşı sınanıyor ve tanınmayan
+	// değer REDDEDİLİYOR, sessizce düzeltilmiyor.
+	//
+	// Değişmesinin sebebi kullanılış: kullanıcıların bir kısmı notu
+	// "okunmayacak" olarak açıyor ve her seferinde açıp statüsünü
+	// değiştirmek zorunda kalıyordu.
+	Status string `json:"status"`
 }
 
 // CreateNoteHandler, yeni not açar.
@@ -53,9 +70,11 @@ func NewCreateNoteHandler(
 //  3. konu başlığı   — varlığı VE sahipliği birlikte kontrol ediliyor
 //  4. yazma
 //
-// Yeni not OKUNACAKLAR statüsüyle ve BOŞ gövdeyle başlıyor; ikisi de
-// istemciden gelmiyor, burada belirleniyor. İstemciden gelseydi bir
-// istemci hatası notu tanımsız bir statüye düşürebilirdi.
+// Yeni not BOŞ gövdeyle başlıyor ve gövde istemciden gelmiyor.
+//
+// STATÜ ARTIK İSTEKTEN GELEBİLİYOR. Önce sunucuda sabitti; gerekçesi
+// "istemci hatası notu tanımsız bir statüye düşürebilir" idi ve o
+// tehlike doğrulamayla kapanıyor. Boş gelirse Okunacaklar.
 func (h *CreateNoteHandler) Handle(
 	ctx context.Context, req *CreateNoteRequest,
 ) (*application.NoteResponse, error) {
@@ -87,6 +106,19 @@ func (h *CreateNoteHandler) Handle(
 		sources = []domain.Source{s}
 	}
 
+	// STATÜ DOĞRULANIYOR, olduğu gibi alınmıyor. Boşsa varsayılan
+	// kullanılıyor; dolu ve tanınmıyorsa istek REDDEDİLİYOR —
+	// düzeltilmiyor, çünkü sessizce başka bir statüye yazmak
+	// kullanıcının istemediği yere not koymak olurdu.
+	status := domain.StatusToRead
+	if strings.TrimSpace(req.Status) != "" {
+		aday := domain.ReadingStatus(req.Status)
+		if err := domain.ValidateStatus(aday); err != nil {
+			return nil, application.FromNoteDomainError(err)
+		}
+		status = aday
+	}
+
 	if err := h.requireTopic(ctx, userID, req.TopicID); err != nil {
 		return nil, err
 	}
@@ -97,7 +129,7 @@ func (h *CreateNoteHandler) Handle(
 		Title:   title,
 		Sources: sources,
 		Body:    domain.EmptyDocument(),
-		Status:  domain.StatusToRead,
+		Status:  status,
 	}
 
 	id, err := h.notes.Create(ctx, note)

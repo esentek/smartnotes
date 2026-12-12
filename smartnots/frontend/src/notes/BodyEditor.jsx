@@ -45,7 +45,10 @@ export function BodyEditor({
   yerTutucu,
   aciklamalar,
   noteId,
+  kapi,
   onAciklamaDegisti,
+  onBolumReferansi,
+  bolumVarMi,
 }) {
   // sonYapistirma, en son yapıştırılan parçanın yeri ve düz metni.
   // "Düz metin olarak yapıştır" şeridi bunu kullanıyor.
@@ -188,6 +191,29 @@ export function BodyEditor({
             return false;
           }
 
+          // BÖLÜM REFERANSINA TIKLAMAK O SAYFAYA GİDİYOR (ADR-0036).
+          //
+          // `Ctrl` İSTEMİYOR, bağlantının aksine: referans uygulama
+          // içinde kalıyor ve tıklama sayfayı değiştiriyor, dışarıya
+          // atmıyor. Hedef kimliği DOM'dan okunuyor — açıklama
+          // işaretiyle aynı kalıp.
+          const r = event.target?.closest?.("[data-section-ref]");
+          if (r && onBolumReferansi) {
+            const hedef = r.getAttribute("data-section-ref");
+
+            // KIRIK REFERANS DÜZ METİN GİBİ DAVRANIYOR: hedefi bu
+            // notun bölümleri arasında yoksa tıklama hiçbir şey
+            // yapmıyor ve hata GÖSTERMİYOR (`section-references`
+            // spec'i). Kullanıcının yazdığı yerinde duruyor, yalnız
+            // tıklanabilirliği gitmiş oluyor.
+            if (!bolumVarMi || bolumVarMi(hedef)) {
+              event.preventDefault();
+              onBolumReferansi(hedef);
+              return true;
+            }
+            return false;
+          }
+
           const a = event.target?.closest?.("a[href]");
           if (!a) return false;
           if (!event.ctrlKey && !event.metaKey) return false;
@@ -301,6 +327,42 @@ export function BodyEditor({
       birak();
     };
   }, [editor]);
+
+  // KIRIK BÖLÜM REFERANSLARI İŞARETLENİYOR (ADR-0036).
+  //
+  // Hedefi olmayan referans DÜZ METİN gibi çiziliyor: kesik çizgi
+  // kalkıyor, imleç değişmiyor (`section-references` spec'i). Sınıf
+  // `.bolum-referansi.kirik` `index.css`'te.
+  //
+  // SINIF ÇİZİM ANINDA EKLENİYOR, belgeye yazılmıyor: kırıklık
+  // saklanan bir şey değil — hedef bölüm silinince ortaya çıkıyor ve
+  // geri eklenemediği için kalıcı. Belgeye yazılsaydı sunucunun beyaz
+  // listesine girmesi gerekirdi ve o liste bir çizim detayını
+  // taşımamalı.
+  //
+  // `bolumVarMi` GELMEZSE hiçbir şey işaretlenmiyor: çağıran taraf
+  // hangi bölümlerin var olduğunu bilmiyorsa, kırık olduğunu
+  // varsaymak çalışan referansları da düz metne çevirirdi.
+  useEffect(() => {
+    if (!editor || !bolumVarMi) return;
+
+    function isaretle() {
+      const dugumler = editor.view.dom.querySelectorAll("[data-section-ref]");
+      for (const d of dugumler) {
+        const hedef = d.getAttribute("data-section-ref");
+        d.classList.toggle("kirik", !bolumVarMi(hedef));
+      }
+    }
+
+    isaretle();
+
+    // Gövde her değiştiğinde yeniden bakılıyor: kullanıcı yeni bir
+    // referans ekleyebilir ya da metni yapıştırabilir.
+    editor.on("update", isaretle);
+    return () => {
+      editor.off("update", isaretle);
+    };
+  }, [editor, bolumVarMi]);
 
   // Not değişince editörün içeriği yenileniyor.
   //
@@ -443,7 +505,7 @@ export function BodyEditor({
             // artık yazı kutusunu açmazdı.
             key={acikKayit.id}
             aciklama={acikKayit}
-            noteId={noteId}
+            kapi={kapi}
             baslangic={acilis}
             onKapat={() => {
               setAcik(null);
@@ -456,7 +518,10 @@ export function BodyEditor({
         )}
 
       {bekleyenSilme && (
-        <Sheet title="Açıklama Silinecek" onClose={() => setBekleyenSilme(null)}>
+        <Sheet
+          title="Açıklama Silinecek"
+          onClose={() => setBekleyenSilme(null)}
+        >
           <div className="space-y-4">
             <p className="text-sm leading-6 text-stone-700">
               Sildiğin metinle birlikte{" "}
@@ -497,7 +562,7 @@ export function BodyEditor({
           yukarı taşımak ya da bu bileşene emir vermek gerekirdi. */}
       <AnnotationBubble
         editor={editor}
-        noteId={noteId}
+        kapi={kapi}
         annotations={aciklamalar}
         onEklendi={(n, kimlik, secenek) => {
           onAciklamaDegisti(n);
@@ -514,7 +579,6 @@ export function BodyEditor({
           setAcilis(secenek?.etiket ? "etiket" : "aciklama");
         }}
       />
-
 
       {/* RESİM ŞERİDİ.
           Üç şey söylüyor ve üçü de sessiz kalsa kullanıcı neyin
@@ -536,8 +600,7 @@ export function BodyEditor({
 
           {resimDurumu.tur === "sayfa" && (
             <span className="text-muted">
-              Sayfadaki resimler gelmedi — resme sağ tıklayıp ayrıca
-              yapıştır.
+              Sayfadaki resimler gelmedi — resme sağ tıklayıp ayrıca yapıştır.
             </span>
           )}
 

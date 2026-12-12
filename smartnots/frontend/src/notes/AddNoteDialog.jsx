@@ -8,6 +8,15 @@ import { topicPath } from "../topics/tree.js";
 import { Sheet } from "../ui/Sheet.jsx";
 import { btn, field, ghost } from "../ui.js";
 
+// VARSAYILAN_STATU, not açılırken seçili gelen statü.
+//
+// Sunucudaki varsayılanla AYNI (create_note_handler.go →
+// StatusToRead). İki yerde olması bilinçli: bu bir KURAL değil,
+// kutuda hangisinin seçili geleceği. Sunucu statüyü hiç almasa da
+// aynı değere düşürüyor, yani ikisi ayrı düşse bile kullanıcıya
+// yanlış bir şey gösterilmiyor — yalnız seçili seçenek değişirdi.
+const VARSAYILAN_STATU = "to-read";
+
 // AddNoteDialog, yeni not açar.
 //
 // GÖVDE SORULMUYOR. Not boş gövdeyle açılıyor ve kullanıcı makaleyi not
@@ -22,6 +31,7 @@ import { btn, field, ghost } from "../ui.js";
 // Kullanıcı başlık eklemeye yönlendiriliyor.
 export function AddNoteDialog({
   flat,
+  statuses,
   fixedTopicId,
   onClose,
   onDone,
@@ -33,6 +43,28 @@ export function AddNoteDialog({
   const [title, setTitle] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
   const [topicId, setTopicId] = useState("");
+
+  // status, notun açılış statüsü.
+  //
+  // VARSAYILAN AÇIKÇA SEÇİLİ, boş dize DEĞİL.
+  //
+  // Önce boş dizeyle duruyordu ve "sunucu zaten Okunacaklar'a
+  // düşürür" diye bırakılmıştı. Ama boş değer listedeki hiçbir
+  // seçenekle eşleşmiyor ve tarayıcı İLK seçeneği gösteriyor: kutuda
+  // "Tekrar Okunacaklar" yazıyor, gönderilen ise Okunacaklar oluyordu.
+  // Pencere ne yapacağını göstermek zorunda.
+  //
+  // Statü adları ve değerleri SUNUCUDAN geliyor (`statuses`),
+  // istemcide sabit yazılmıyor — ağaçtaki satırlar da aynı listeden
+  // çiziliyor. `VARSAYILAN_STATU` yalnız hangisinin seçili geleceğini
+  // söylüyor; listede yoksa ilk sıradaki kullanılıyor.
+  const [status, setStatus] = useState(() => {
+    const liste = statuses || [];
+    if (liste.some((s) => s.value === VARSAYILAN_STATU)) {
+      return VARSAYILAN_STATU;
+    }
+    return liste[0]?.value || "";
+  });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -56,7 +88,12 @@ export function AddNoteDialog({
 
     setBusy(true);
     try {
-      const created = await notes.create(hedef, title.trim(), sourceUrl.trim());
+      const created = await notes.create(
+        hedef,
+        title.trim(),
+        sourceUrl.trim(),
+        status,
+      );
       await onDone(created?.id || null);
     } catch (ex) {
       // Pencere KAPANMIYOR: kapanırsa kullanıcı yazdığını kaybeder ve
@@ -116,6 +153,33 @@ export function AddNoteDialog({
           onChange={(e) => setSourceUrl(e.target.value)}
           aria-label="Kaynak linki"
         />
+
+        {/* STATÜ PENCEREDE SORULUYOR.
+            
+            Önce sorulmuyordu ve her not Okunacaklar'a düşüyordu;
+            "okunmayacak" bir not açan kullanıcı sonra notu açıp
+            statüsünü değiştirmek zorunda kalıyordu.
+            
+            KAYNAK LİNKİNDEN SONRA, konu başlığından önce: ad ve kaynak
+            notun KENDİSİNE ait, statü ve başlık ise onun NEREDE
+            duracağına. */}
+        {(statuses || []).length > 0 && (
+          <div>
+            <p className="mb-1 text-xs text-stone-500">Okuma statüsü</p>
+            <select
+              className={field}
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+              aria-label="Okuma statüsü"
+            >
+              {statuses.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {!bagliMi && (
           <>

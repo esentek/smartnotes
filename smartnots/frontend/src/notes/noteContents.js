@@ -28,7 +28,11 @@ function resimSay(dugum) {
 //
 // `body` AYRI PARAMETRE, `note.body` okunmuyor: kullanıcının ekranda
 // gördüğü gövde henüz kaydedilmemiş olabilir ve sayım onu saymalı.
-export function noteContents(note, body) {
+// `bolumler` AYRI PARAMETRE ve İSTEĞE BAĞLI: bölüm listesi notun
+// kaydında değil, ayrı koleksiyonda (ADR-0036, 10 design → karar 1).
+// Gelmezse sayım bölümsüz bir not sayıyor — listeyi çekemeyen bir
+// ekranda dökümün tamamen kaybolmasından iyi.
+export function noteContents(note, body, bolumler) {
   const aciklamalar = (note && note.annotations) || [];
 
   // ETİKETLER TEKİLLEŞTİRİLİYOR: aynı ad notun birkaç cümlesinde
@@ -42,9 +46,25 @@ export function noteContents(note, body) {
     for (const e of (a && a.tags) || []) etiketler.add(e);
   }
 
+  // BÖLÜMLERİN İÇİNDEKİLERİ DE SAYILIYOR (`reading-notes` spec'i).
+  //
+  // Not silinince bölümleri de gidiyor; onay yalnız birinci sayfayı
+  // sayarsa kullanıcı on bölümlük bir notu "boş" sanıp silebilir.
+  //
+  // Bölüm listesi GÖVDESİZ geliyor (10 design → karar 4), yani
+  // bölümlerin yazı ve resim sayısı burada BİLİNMİYOR. Sayılan şey
+  // bölüm SAYISI ve bölümlerin etiketleri — liste yanıtının taşıdığı
+  // kadarı. Gövdeleri de saymak her bölüm için bir istek demekti ve
+  // silme onayı on istek atmazdı.
+  const sayfalar = bolumler || [];
+  for (const s of sayfalar) {
+    for (const e of (s && s.tags) || []) etiketler.add(e);
+  }
+
   const out = {
     annotations: aciklamalar.length,
     turns: yazi,
+    sections: sayfalar.length,
 
     // Sıra SABİT: `Set` ekleme sırasını koruyor ama o sıra gövdedeki
     // işaret sırası, kullanıcının beklediği sıra değil.
@@ -61,7 +81,8 @@ export function noteContents(note, body) {
     out.turns === 0 &&
     out.tags.length === 0 &&
     out.images === 0 &&
-    out.sources === 0;
+    out.sources === 0 &&
+    out.sections === 0;
 
   return out;
 }

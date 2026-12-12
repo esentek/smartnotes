@@ -25,6 +25,17 @@ type SearchHit struct {
 	// zincir onu okunamaz yapardı.
 	TopicName string
 
+	// SectionID ve SectionTitle, eşleşmenin hangi SAYFADA geçtiği
+	// (ADR-0036). İkisi de BOŞSA eşleşme notun kendi gövdesinde, yani
+	// birinci sayfada — `note-search` spec'i o durumda bölüm adının
+	// yazılmamasını istiyor.
+	//
+	// Kimlik VE ad birlikte dönüyor: ad satırı çizmek için, kimlik
+	// tıklanınca doğru sayfaya gitmek için. Yalnız kimlik dönseydi
+	// istemci her sonuç satırı için bölümü ayrıca sorardı.
+	SectionID    string
+	SectionTitle string
+
 	// AnnotationID yalnız açıklama aramasında dolu. Sonuç satırı hangi
 	// açıklamanın eşleştiğini göstermek zorunda.
 	AnnotationID string

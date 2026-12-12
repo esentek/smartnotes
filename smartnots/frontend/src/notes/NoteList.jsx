@@ -1,8 +1,12 @@
 // Bir konu başlığının belirli statüdeki notlarının listesi. Orta
 // kolonda çiziliyor, ağacın içinde değil.
 
+import { useState } from "react";
+
+import { numarala, sections as sectionsApi } from "../api/sections.js";
 import { kolon, olcu } from "../ui.js";
 import { topicPath } from "../topics/tree.js";
+import { SectionBox, SectionList } from "./SectionBox.jsx";
 import { domainOf } from "./source.js";
 
 // NoteList, seçilen başlık ve statünün notlarını listeler.
@@ -25,6 +29,7 @@ export function NoteList({
   selectedId,
   onOpen,
   onAdd,
+  onOpenSection,
 }) {
   const yol = topicPath(flat, topicId);
   const liste = notes || [];
@@ -89,6 +94,7 @@ export function NoteList({
                   note={n}
                   secili={selectedId === n.id}
                   onOpen={onOpen}
+                  onOpenSection={onOpenSection}
                 />
               ))}
             </ul>
@@ -110,65 +116,132 @@ export function NoteList({
 // Kuralı: çerçeve geçici olanı, çubuk kalıcı olanı anlatır. Zemin artık
 // hâl anlatmıyor — her zaman dolu, çünkü satırın tıklanabilir olduğu
 // imleç gelmeden anlaşılsın.
-function NoteRow({ note, secili, onOpen }) {
+function NoteRow({ note, secili, onOpen, onOpenSection }) {
   // Satırda YALNIZ İLK kaynağın alan adı yazılıyor.
   //
   // Kaynak artık liste (07 design → karar 18) ama liste satırı bir
   // özet: üç alan adını yan yana yazmak satırı okunmaz yapardı.
   const alan = domainOf((note.sources || [])[0]?.url);
 
+  // BÖLÜM LİSTESİ BURADA, kutunun içinde değil: liste kartın ALTINDA
+  // çiziliyor ve kutu onun kardeşi. Durum kutuda dursaydı listeyi
+  // çizen taraf ona erişemezdi.
+  const [acik, setAcik] = useState(false);
+  const [liste, setListe] = useState(null);
+  const [yukleniyor, setYukleniyor] = useState(false);
+  const [hata, setHata] = useState("");
+
+  // bolumleriOku, listeyi sunucudan çeker.
+  //
+  // AÇILIŞTA ÇEKİLMİYOR, ilk açılışta çekiliyor: yirmi notlu bir
+  // statüde her satır kendi listesini önceden çekseydi yirmi istek
+  // olurdu ve kullanıcı onların on dokuzuna hiç bakmaz.
+  async function bolumleriOku() {
+    setYukleniyor(true);
+    setHata("");
+    try {
+      const yanit = await sectionsApi.list(note.id);
+      setListe(numarala(yanit?.sections));
+    } catch (e) {
+      setHata(e?.message || "Bölümler okunamadı.");
+    } finally {
+      setYukleniyor(false);
+    }
+  }
+
+  async function acKapat() {
+    const yeni = !acik;
+    setAcik(yeni);
+
+    // HER AÇILIŞTA YENİDEN OKUNUYOR: kullanıcı başka sekmede bölüm
+    // eklemiş olabilir ve bayat liste ona silinmiş bir sayfayı
+    // gösterirdi.
+    if (yeni) await bolumleriOku();
+  }
+
+  async function eklendi() {
+    // Ekledikten sonra liste AÇILIYOR: kullanıcı eklediği şeyi
+    // görmeden kapalı bir satıra bakıyor olmamalı.
+    setAcik(true);
+    await bolumleriOku();
+  }
+
   return (
     <li>
-      <button
-        type="button"
-        onClick={() => onOpen(note.id)}
-        // aria-current: açık notu çubuk görsel olarak anlatıyor, bu da
-        // ekran okuyucuya anlatıyor.
-        aria-current={secili ? "true" : undefined}
-        // ÇERÇEVE DİNLENMEDE DE VAR, yalnız saydam. İmleçle çerçeve
-        // EKLENSE kutu iki piksel büyür ve içindeki yazı zıplar; bütün
-        // liste titrer. Böyle yalnız rengi değişiyor (05 design → karar 4).
-        className={
-          "relative w-full rounded-xl border bg-card px-3 py-2.5 text-left " +
-          (secili
-            ? "border-transparent"
-            : "border-transparent hover:border-line")
-        }
-      >
-        {secili && (
-          // Çubuk AKIŞIN DIŞINDA (absolute): kutunun ölçüsünü ve
-          // içeriğin yerini değiştirmiyor. Kenarlık kalınlığıyla
-          // yapılsaydı seçili satırın yazısı yana kayardı.
-          <span
-            aria-hidden="true"
-            className="absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-accent"
+      {/* SATIR İKİ KUTU: solda bölüm kutusu, sağda not kartı.
+          `items-stretch`: kutu kartın yüksekliğini alıyor. */}
+      <div className="flex items-stretch gap-2">
+        <SectionBox
+          noteId={note.id}
+          acik={acik}
+          liste={liste}
+          onListeGerek={bolumleriOku}
+          onAcKapat={acKapat}
+          onEklendi={eklendi}
+        />
+
+        <button
+          type="button"
+          onClick={() => onOpen(note.id)}
+          // aria-current: açık notu çubuk görsel olarak anlatıyor, bu
+          // da ekran okuyucuya anlatıyor.
+          aria-current={secili ? "true" : undefined}
+          // ÇERÇEVE DİNLENMEDE DE VAR, yalnız saydam. İmleçle çerçeve
+          // EKLENSE kutu iki piksel büyür ve içindeki yazı zıplar;
+          // bütün liste titrer (05 design → karar 4).
+          className={
+            "relative min-w-0 flex-1 rounded-xl border bg-card px-3 py-2.5 text-left " +
+            (secili
+              ? "border-transparent"
+              : "border-transparent hover:border-line")
+          }
+        >
+          {secili && (
+            // Çubuk AKIŞIN DIŞINDA (absolute): kutunun ölçüsünü ve
+            // içeriğin yerini değiştirmiyor.
+            <span
+              aria-hidden="true"
+              className="absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-accent"
+            />
+          )}
+
+          <span className="flex items-baseline gap-2">
+            {/* Nokta: liste olduğu belli olsun. NUMARA DEĞİL — sıra
+                sunucudan geliyor ve son dokunulana göre değişiyor. */}
+            <span aria-hidden="true" className="text-muted">
+              •
+            </span>
+
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-content">{note.title}</span>
+
+              {/* Kaynak TAM ADRESLE yazılmıyor: tam adres satırın
+                  tamamını yiyor ve okunmuyor. Alan adı çıkmazsa
+                  kaynak satırı HİÇ ÇİZİLMİYOR; boş bir satır
+                  bırakmak satırları farklı yükseklikte gösterirdi. */}
+              {alan && (
+                <span className="block truncate text-xs text-muted">
+                  {alan}
+                </span>
+              )}
+            </span>
+          </span>
+        </button>
+      </div>
+
+      {/* LİSTE KARTIN ALTINDA ve kartla HİZALI: sol boşluk kutunun
+          genişliği kadar, yani liste notun altında duruyor, kutunun
+          değil. */}
+      {acik && (
+        <div className="ml-[7.25rem]">
+          <SectionList
+            liste={liste}
+            yukleniyor={yukleniyor}
+            hata={hata}
+            onOpenSection={(sectionId) => onOpenSection(note.id, sectionId)}
           />
-        )}
-
-        <span className="flex items-baseline gap-2">
-          {/* Nokta: liste olduğu belli olsun. NUMARA DEĞİL — sıra
-              sunucudan geliyor ve son dokunulana göre değişiyor; "1."
-              yazıp o notun ikinci sıraya düşmesi olmayan bir sıralamayı
-              varmış gibi gösterirdi. */}
-          <span aria-hidden="true" className="text-muted">
-            •
-          </span>
-
-          <span className="min-w-0 flex-1">
-            <span className="block truncate font-content">{note.title}</span>
-
-            {/* Kaynak TAM ADRESLE yazılmıyor: tam adres satırın tamamını
-                yiyor ve okunmuyor, aynı bilgi not sayfasında duruyor.
-
-                Alan adı çıkmazsa kaynak satırı HİÇ ÇİZİLMİYOR; boş bir
-                satır bırakmak satırları birbirinden farklı yükseklikte
-                gösterirdi. */}
-            {alan && (
-              <span className="block truncate text-xs text-muted">{alan}</span>
-            )}
-          </span>
-        </span>
-      </button>
+        </div>
+      )}
     </li>
   );
 }

@@ -60,6 +60,45 @@ export function AppRoutes() {
           </RequireAuth>
         }
       />
+      {/* BÖLÜM SAYFASININ ADRESİ VAR (ADR-0036).
+
+          Bölüm bir SAYFA ve her sayfanın kendi adresi olmak zorunda
+          (`section-navigation` spec'i): adres doğrudan açıldığında o
+          sayfa çizilmeli ve geri düğmesi sayfalar arasında çalışmalı.
+
+          Adres NOTUN ALTINDA: `/b/<id>` tek başına olsaydı sahiplik
+          her sorguda notu ayrıca aramayı gerektirirdi ve bölüm kimliği
+          tek başına yeterli görünürdü — ADR-0012'nin en sık ihlal
+          edildiği yer tam bu.
+
+          ÜÇ YOL var, not yoluyla aynı sebeple: etiket ve arama
+          katmanları bölüm sayfasının da ÜSTÜNDE açılabiliyor ve
+          kapatınca kullanıcı okuduğu sayfaya dönüyor. Tek yol olsaydı
+          kapatma bölümden notun birinci sayfasına atardı. */}
+      <Route
+        path="/n/:noteId/b/:sectionId"
+        element={
+          <RequireAuth>
+            <Desk />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/n/:noteId/b/:sectionId/e/:tag"
+        element={
+          <RequireAuth>
+            <Desk />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/n/:noteId/b/:sectionId/ara/:mod/:sorgu"
+        element={
+          <RequireAuth>
+            <Desk />
+          </RequireAuth>
+        }
+      />
       {/* ETİKET SONUCUNUN ADRESİ VAR (08 design → karar 8).
 
           Katman ekranın ortasında açılıyor ama bir DURUM taşıyor:

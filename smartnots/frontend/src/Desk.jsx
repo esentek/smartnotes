@@ -14,6 +14,7 @@ import { SearchPage } from "./notes/SearchPage.jsx";
 import { modGecerli } from "./notes/searchModes.js";
 import { TagResult } from "./notes/TagResult.jsx";
 import { NotePage } from "./notes/NotePage.jsx";
+import { SectionPage } from "./notes/SectionPage.jsx";
 import { AddNoteDialog } from "./notes/AddNoteDialog.jsx";
 import { AddTopicDialog } from "./topics/AddTopicDialog.jsx";
 import { TopicsPanel } from "./topics/TopicsPanel.jsx";
@@ -62,6 +63,13 @@ export default function Desk() {
   const navigate = useNavigate();
 
   const noteId = params.noteId || null;
+
+  // sectionId, açık olan bölüm sayfası. ADRESTEN okunuyor (ADR-0036):
+  // bölüm bir sayfa ve adreste olmayan sayfa yenilenince kayboluyor.
+  //
+  // Not kimliği olmadan bölüm kimliği ANLAMSIZ: rota tablosunda bölüm
+  // yolu notun altında ve burada da öyle okunuyor.
+  const sectionId = noteId ? params.sectionId || null : null;
 
   // etiket, açık olan etiket sonucunun adı. ADRESTEN okunuyor:
   // katman bir durum ve adreste olmayan durum sayfa yenilenince
@@ -135,6 +143,20 @@ export default function Desk() {
   // şeridi görmek, aramak değil.
   const [odakIstegi, setOdakIstegi] = useState(false);
 
+  // acikSayfa, ağacın açık notun sayfalarını çizmek için bildiği her
+  // şey: notun adı, konu başlığı, statüsü, bölüm listesi ve AÇIK
+  // SAYFANIN ara başlıkları.
+  //
+  // DESK ÇEKMİYOR, SAYFA BİLDİRİYOR. Desk de çekebilirdi ama o zaman
+  // aynı not iki kere okunurdu: bir Desk için, bir sayfa için. Üstelik
+  // ara başlıklar gövdeden türüyor ve gövde sayfanın elinde — oto-kayıt
+  // sırasında değişen taslak da orada.
+  //
+  // Sayfa değişince NULL'a dönüyor (aşağıdaki effect): yoksa yeni
+  // sayfanın bilgisi gelene kadar ağaç eskisini gösterir ve kullanıcı
+  // bir an yanlış sayfayı açık görür.
+  const [acikSayfa, setAcikSayfa] = useState(null);
+
   function agaciKatla() {
     const yeni = !agacKapali;
     setAgacKapali(yeni);
@@ -201,10 +223,31 @@ export default function Desk() {
     }
   }
 
+  useEffect(() => {
+    setAcikSayfa(null);
+  }, [noteId, sectionId]);
+
+  // okunanYol, kullanıcının O AN okuduğu sayfanın adresi.
+  //
+  // Katman kapatmaları buraya dönüyor. Üç yerde tekrarlanıyordu
+  // (`etiketKapat`, `aramaKapat`, silme sonrası) ve bölüm eklenince
+  // üçünün de bölümü taşıması gerekti — tek yerde durmasının sebebi
+  // bu: biri güncellenip öteki unutulursa katman kapatma kullanıcıyı
+  // okuduğu bölümden notun birinci sayfasına atardı.
+  function okunanYol() {
+    if (!noteId) return "/";
+
+    const not = "/n/" + encodeURIComponent(noteId);
+    if (!sectionId) return not;
+    return not + "/b/" + encodeURIComponent(sectionId);
+  }
+
   // Seçimler ADRESE yazıyor. Durum oradan türüyor, burada tutulmuyor.
   function statuSec(topicId, status) {
     setDrawer(null);
-    navigate("/t/" + encodeURIComponent(topicId) + "/" + encodeURIComponent(status));
+    navigate(
+      "/t/" + encodeURIComponent(topicId) + "/" + encodeURIComponent(status),
+    );
   }
 
   // etiketAc, etiket sonucunu açar.
@@ -212,17 +255,17 @@ export default function Desk() {
   // Adres notun ALTINA yazılıyor: katmanın arkasında o not duruyor
   // ve kapatınca kullanıcı okuduğu yere dönüyor.
   function etiketAc(ad) {
-    const yol = noteId
-      ? "/n/" + encodeURIComponent(noteId) + "/e/" + encodeURIComponent(ad)
-      : "/e/" + encodeURIComponent(ad);
+    const kuyruk = "/e/" + encodeURIComponent(ad);
+    const yol = noteId ? okunanYol() + kuyruk : kuyruk;
 
     setDrawer(null);
     navigate(yol);
   }
 
-  // etiketKapat, geldiği yere döndürüyor.
+  // etiketKapat, geldiği yere döndürüyor — bölüm sayfasındaysa o
+  // bölüme, notun birinci sayfasına değil.
   function etiketKapat() {
-    navigate(noteId ? "/n/" + encodeURIComponent(noteId) : "/");
+    navigate(okunanYol());
   }
 
   // aramaAc, tam sayfa sonucu açıyor. Etiket katmanıyla aynı kalıp:
@@ -230,21 +273,52 @@ export default function Desk() {
   // dönüyor.
   function aramaAc(mod, sorgu) {
     const kuyruk = "/ara/" + mod + "/" + encodeURIComponent(sorgu);
-    const yol = noteId
-      ? "/n/" + encodeURIComponent(noteId) + kuyruk
-      : kuyruk;
+    const yol = noteId ? okunanYol() + kuyruk : kuyruk;
 
     setDrawer(null);
     navigate(yol);
   }
 
   function aramaKapat() {
-    navigate(noteId ? "/n/" + encodeURIComponent(noteId) : "/");
+    navigate(okunanYol());
   }
 
   function notSec(id) {
     setDrawer(null);
     navigate("/n/" + encodeURIComponent(id));
+  }
+
+  // araBaslikSec, bulunulan sayfayı o ara başlığa kaydırır.
+  //
+  // SAYFA DEĞİŞTİRMİYOR (ADR-0036 madde 4). Kaydırma DOM'dan yapılıyor:
+  // ara başlık saklanmıyor, yani tutunacak bir kimlik yok — gövdedeki
+  // SIRASI kullanılıyor ve liste gövdeyle aynı anda çizildiği için sıra
+  // ikisinde de aynı.
+  //
+  // Seçici gövde alanının içinde arıyor: sayfanın başka yerlerinde de
+  // başlık elemanları var (not adı bir `h1`) ve belgedeki sıra onlarla
+  // karışırsa kaydırma yanlış yere gider.
+  function araBaslikSec(sira) {
+    setDrawer(null);
+
+    const alan = document.querySelector("[data-alan='govde']");
+    if (!alan) return;
+
+    const basliklar = alan.querySelectorAll("h1, h2, h3");
+    const hedef = basliklar[sira];
+    if (!hedef) return;
+
+    hedef.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  // bolumSec, bir bölümün sayfasına gider.
+  //
+  // SAYFA DEĞİŞTİRİYOR, kaydırma yapmıyor: bölüm bir sayfa
+  // (ADR-0036). Ara başlığa tıklamak ise sayfayı kaydırıyor ve o
+  // başka bir yol (grup 9).
+  function bolumSec(nId, sId) {
+    setDrawer(null);
+    navigate("/n/" + encodeURIComponent(nId) + "/b/" + encodeURIComponent(sId));
   }
 
   // Açık liste adres değişince çekiliyor.
@@ -328,6 +402,12 @@ export default function Desk() {
     onReload: notDegisti,
     onNeedTopic: () => setSheet("topic"),
     onOpenCreate: setSheet,
+
+    // Ağacın açık notun sayfalarını çizmesi için gerekenler.
+    acikSayfa,
+    onNot: notSec,
+    onBolum: (sId) => bolumSec(noteId, sId),
+    onAraBaslik: araBaslikSec,
   };
 
   return (
@@ -369,7 +449,9 @@ export default function Desk() {
           type="button"
           onClick={() => seridiAc(seritKapali, false)}
           aria-expanded={!seritKapali}
-          aria-label={seritKapali ? "Arama şeridini aç" : "Arama şeridini kapat"}
+          aria-label={
+            seritKapali ? "Arama şeridini aç" : "Arama şeridini kapat"
+          }
           title={seritKapali ? "Arama şeridini aç" : "Arama şeridini kapat"}
           className={
             "flex shrink-0 items-center rounded-xl text-ink transition-colors " +
@@ -488,13 +570,39 @@ export default function Desk() {
             kenarlardan kırpardı. İki sayfa `ui.js`'teki `kolon` ve `olcu`
             sabitlerini paylaşıyor (05-not-yuzeyi design → karar 7). */}
         <main className="min-w-0 flex-1 overflow-auto rounded-2xl bg-white shadow-sm ring-1 ring-line/50">
-          {noteId ? (
+          {/* ÜÇ HÂL, SIRA ÖNEMLİ: bölüm sayfası nottan ÖNCE sorulyor.
+              `sectionId` yalnız `noteId` varken dolu olabiliyor (yukarı
+              bak), yani ikisi birden doluysa kullanıcı bir bölümün
+              sayfasında — notun birinci sayfasında değil. */}
+          {sectionId ? (
+            <SectionPage
+              noteId={noteId}
+              sectionId={sectionId}
+              onChanged={notDegisti}
+              onEtiket={etiketAc}
+              onSayfa={setAcikSayfa}
+              onBolumSec={(sId) => bolumSec(noteId, sId)}
+              // Bölüm silinince NOTUN BİRİNCİ SAYFASINA dönülüyor.
+              //
+              // `replace`: silinen bölümün adresi geçmişe YAZILMIYOR,
+              // üzerine yazılıyor — yoksa geri düğmesi kullanıcıyı
+              // silinmiş bir sayfaya döndürürdü. Not silmede de aynı
+              // tercih yapıldı.
+              onSilindi={() =>
+                navigate("/n/" + encodeURIComponent(noteId), {
+                  replace: true,
+                })
+              }
+            />
+          ) : noteId ? (
             <NotePage
               noteId={noteId}
               flat={flat}
               statuses={statuses}
               onChanged={notDegisti}
               onEtiket={etiketAc}
+              onSayfa={setAcikSayfa}
+              onBolumSec={(sId) => bolumSec(noteId, sId)}
             />
           ) : secim ? (
             <NoteList
@@ -504,6 +612,7 @@ export default function Desk() {
               notes={liste}
               selectedId={noteId}
               onOpen={notSec}
+              onOpenSection={bolumSec}
               onAdd={() => setSheet({ kind: "note", topicId: secim.topicId })}
             />
           ) : (
@@ -542,6 +651,10 @@ export default function Desk() {
       {sheet === "note" && (
         <AddNoteDialog
           flat={flat}
+          // Statü adları SUNUCUDAN geliyor, istemcide sabit
+          // yazılmıyor — ağaçtaki statü satırları da aynı listeden
+          // çiziliyor.
+          statuses={statuses}
           onClose={() => setSheet(null)}
           onNeedTopic={() => setSheet("topic")}
           onDone={async (id) => {
@@ -555,6 +668,7 @@ export default function Desk() {
       {sheet?.kind === "note" && (
         <AddNoteDialog
           flat={flat}
+          statuses={statuses}
           fixedTopicId={sheet.topicId}
           onClose={() => setSheet(null)}
           onNeedTopic={() => setSheet("topic")}
@@ -603,6 +717,19 @@ function Sidebar({
   onNeedTopic,
   onOpenCreate,
   onKatla,
+
+  // Açık notun sayfaları (ADR-0036). DÖRDÜ DE BURADAN GEÇİYOR ve
+  // bu satırlar olmadan ağaç onları hiç görmüyordu: Desk `sideProps`
+  // içinde veriyor ama bu bileşen sabit bir liste yazıyor, yani
+  // yazılmayan her prop sessizce DÜŞÜYOR.
+  //
+  // Hata tam buydu: bölüm satırları hiç çizilmiyordu ve hiçbir test
+  // kırmızıya düşmüyordu, çünkü testler TopicTree'yi doğrudan
+  // çiziyordu — zinciri değil.
+  acikSayfa,
+  onNot,
+  onBolum,
+  onAraBaslik,
 }) {
   const [menu, setMenu] = useState(false);
 
@@ -659,6 +786,10 @@ function Sidebar({
         onPickStatus={onPickStatus}
         onReload={onReload}
         onNeedTopic={onNeedTopic}
+        acikSayfa={acikSayfa}
+        onNot={onNot}
+        onBolum={onBolum}
+        onAraBaslik={onAraBaslik}
       />
     </>
   );

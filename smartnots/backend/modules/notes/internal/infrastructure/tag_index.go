@@ -48,8 +48,46 @@ func (x *TagIndex) ListTags(
 		{{Key: "$unwind", Value: "$annotations"}},
 		{{Key: "$unwind", Value: "$annotations.tags"}},
 
+		// Yalnız etiket adı taşınıyor: birleştirmeden önce iki
+		// koleksiyonun satırları aynı şekle getiriliyor.
+		{{Key: "$project", Value: bson.D{
+			{Key: "_id", Value: 0},
+			{Key: "tag", Value: "$annotations.tags"},
+		}}},
+
+		// BÖLÜMLERİN AÇIKLAMALARI DA TARANIYOR (ADR-0036,
+		// 10 design → karar 11).
+		//
+		// Bu adım olmadan kullanıcı bir bölüm açıklamasına etiket
+		// takar, etiket sayfasında bulamaz ve HATA DA ALMAZ — sessiz
+		// kayıp. Spec bu yüzden taramanın ikisini de kapsamasını
+		// istiyor.
+		//
+		// `$unionWith` TEK SORGUDA birleştiriyor. İki ayrı sorgu
+		// yapıp Go'da birleştirmek de mümkündü ama o zaman sayma ve
+		// sıralama elde yapılırdı; burada ikisi de veritabanında.
+		//
+		// BİRLEŞTİRME AD ÜZERİNDEN: aşağıdaki `$group` adı anahtar
+		// alıyor. ADR-0011 etiketi bir kayıt değil bir AD sayıyor ve
+		// aynı yazımdaki etiket tek etiket — iki koleksiyondan gelen
+		// aynı ad tek satır oluyor, sayısı toplanıyor.
+		{{Key: "$unionWith", Value: bson.D{
+			{Key: "coll", Value: SectionsCollection},
+			{Key: "pipeline", Value: mongo.Pipeline{
+				{{Key: "$match", Value: bson.D{
+					{Key: "userId", Value: userID},
+				}}},
+				{{Key: "$unwind", Value: "$annotations"}},
+				{{Key: "$unwind", Value: "$annotations.tags"}},
+				{{Key: "$project", Value: bson.D{
+					{Key: "_id", Value: 0},
+					{Key: "tag", Value: "$annotations.tags"},
+				}}},
+			}},
+		}}},
+
 		{{Key: "$group", Value: bson.D{
-			{Key: "_id", Value: "$annotations.tags"},
+			{Key: "_id", Value: "$tag"},
 			{Key: "count", Value: bson.D{{Key: "$sum", Value: 1}}},
 		}}},
 
@@ -90,6 +128,29 @@ func (x *TagIndex) ListTags(
 func (x *TagIndex) FindByTag(
 	ctx context.Context, userID, tag string,
 ) ([]application.TagMatch, error) {
+	// suzgec, etiketi taşıyan açıklamaları ayıklayan ifade.
+	//
+	// İKİ KOLEKSİYONDA AYNI: notun ve bölümün açıklama dizisi aynı
+	// şekle sahip, dolayısıyla süzgeç tek yerde yazılıp iki yerde
+	// kullanılıyor. İki kere yazılsaydı biri değiştiğinde öteki sessizce
+	// eski kalırdı.
+	suzgec := bson.D{
+		{Key: "$filter", Value: bson.D{
+			{Key: "input", Value: "$annotations"},
+			{Key: "as", Value: "a"},
+			{Key: "cond", Value: bson.D{
+				{Key: "$in", Value: bson.A{
+					tag,
+					// `$ifNull`: etiketi hiç olmayan açıklamada alan
+					// YOK ve `$in` boş olmayan bir dizi bekliyor.
+					bson.D{{Key: "$ifNull", Value: bson.A{
+						"$$a.tags", bson.A{},
+					}}},
+				}},
+			}},
+		}},
+	}
+
 	boru := mongo.Pipeline{
 		{{Key: "$match", Value: bson.D{
 			{Key: "userId", Value: userID},
@@ -97,25 +158,70 @@ func (x *TagIndex) FindByTag(
 		}}},
 
 		{{Key: "$project", Value: bson.D{
-			{Key: "title", Value: 1},
-			{Key: "annotations", Value: bson.D{
-				{Key: "$filter", Value: bson.D{
-					{Key: "input", Value: "$annotations"},
-					{Key: "as", Value: "a"},
-					{Key: "cond", Value: bson.D{
-						{Key: "$in", Value: bson.A{
-							tag,
-							// `$ifNull`: etiketi hiç olmayan açıklamada
-							// alan YOK ve `$in` boş olmayan bir dizi
-							// bekliyor.
-							bson.D{{Key: "$ifNull", Value: bson.A{"$$a.tags", bson.A{}}}},
+			{Key: "noteId", Value: "$_id"},
+			{Key: "noteTitle", Value: "$title"},
+			{Key: "updatedAt", Value: 1},
+
+			// Birinci sayfanın eşleşmesi: bölüm bilgisi BOŞ.
+			{Key: "sectionId", Value: ""},
+			{Key: "sectionTitle", Value: ""},
+
+			{Key: "annotations", Value: suzgec},
+		}}},
+
+		// BÖLÜMLERİN EŞLEŞMELERİ DE GELİYOR (10 design → karar 11).
+		//
+		// Bölümün kaydında notun ADI yok, yalnız `noteId` var — o
+		// yüzden burada nota bağlanıyor. `noteId` HEX DİZE olarak
+		// saklanıyor, notun `_id`si ObjectID: çevrilmeden bağlanırsa
+		// eşleşme hiç olmaz ve not adı sessizce boş kalır.
+		{{Key: "$unionWith", Value: bson.D{
+			{Key: "coll", Value: SectionsCollection},
+			{Key: "pipeline", Value: mongo.Pipeline{
+				{{Key: "$match", Value: bson.D{
+					{Key: "userId", Value: userID},
+					{Key: "annotations.tags", Value: tag},
+				}}},
+
+				{{Key: "$addFields", Value: bson.D{
+					{Key: "noteOid", Value: bson.D{
+						{Key: "$convert", Value: bson.D{
+							{Key: "input", Value: "$noteId"},
+							{Key: "to", Value: "objectId"},
+							{Key: "onError", Value: nil},
+							{Key: "onNull", Value: nil},
 						}},
 					}},
-				}},
+				}}},
+
+				{{Key: "$lookup", Value: bson.D{
+					{Key: "from", Value: NotesCollection},
+					{Key: "localField", Value: "noteOid"},
+					{Key: "foreignField", Value: "_id"},
+					{Key: "as", Value: "note"},
+				}}},
+
+				// Notu bulunamayan bölüm DÜŞÜYOR: yetim bölüm
+				// (10 design → karar 3) kullanıcıya adsız bir eşleşme
+				// olarak görünmemeli.
+				{{Key: "$unwind", Value: "$note"}},
+
+				{{Key: "$project", Value: bson.D{
+					{Key: "noteId", Value: "$noteOid"},
+					{Key: "noteTitle", Value: "$note.title"},
+					{Key: "updatedAt", Value: "$note.updatedAt"},
+					{Key: "sectionId", Value: bson.D{
+						{Key: "$toString", Value: "$_id"},
+					}},
+					{Key: "sectionTitle", Value: "$title"},
+					{Key: "annotations", Value: suzgec},
+				}}},
 			}},
 		}}},
 
 		// En son dokunulan not önce: not listesinin sırasıyla aynı.
+		// Bölümün eşleşmesi notun `updatedAt`ini devralıyor, yani
+		// bölümler notunun yanında kalıyor.
 		{{Key: "$sort", Value: bson.D{{Key: "updatedAt", Value: -1}}}},
 	}
 
@@ -126,9 +232,11 @@ func (x *TagIndex) FindByTag(
 	defer func() { _ = cur.Close(ctx) }()
 
 	var satirlar []struct {
-		ID          bson.ObjectID       `bson:"_id"`
-		Title       string              `bson:"title"`
-		Annotations []domain.Annotation `bson:"annotations"`
+		NoteID       bson.ObjectID       `bson:"noteId"`
+		NoteTitle    string              `bson:"noteTitle"`
+		SectionID    string              `bson:"sectionId"`
+		SectionTitle string              `bson:"sectionTitle"`
+		Annotations  []domain.Annotation `bson:"annotations"`
 	}
 	if err := cur.All(ctx, &satirlar); err != nil {
 		return nil, apperr.Unknown(fmt.Errorf("eşleşmeler okunamadı: %w", err))
@@ -140,9 +248,11 @@ func (x *TagIndex) FindByTag(
 	for _, s := range satirlar {
 		for _, a := range s.Annotations {
 			out = append(out, application.TagMatch{
-				NoteID:     s.ID.Hex(),
-				NoteTitle:  s.Title,
-				Annotation: a,
+				NoteID:       s.NoteID.Hex(),
+				NoteTitle:    s.NoteTitle,
+				SectionID:    s.SectionID,
+				SectionTitle: s.SectionTitle,
+				Annotation:   a,
 			})
 		}
 	}
@@ -166,6 +276,27 @@ func TagIndexes() mongodb.IndexSet {
 					{Key: "annotations.tags", Value: 1},
 				},
 				Options: options.Index().SetName("user_annotation_tags"),
+			},
+		},
+	}
+}
+
+// SectionTagIndexes, bölümlerin etiket sorgusunun index'i.
+//
+// AYRI SET, çünkü ayrı KOLEKSİYON: `mongodb.IndexSet` koleksiyon başına
+// bir tanım taşıyor. Olmadan etiket sorgusunun `$unionWith` adımı bütün
+// bölümleri tarar.
+func SectionTagIndexes() mongodb.IndexSet {
+	return mongodb.IndexSet{
+		Collection: SectionsCollection,
+		Models: []mongo.IndexModel{
+			{
+				Keys: bson.D{
+					{Key: "userId", Value: 1},
+					{Key: "annotations.tags", Value: 1},
+				},
+				Options: options.Index().
+					SetName("user_section_annotation_tags"),
 			},
 		},
 	}

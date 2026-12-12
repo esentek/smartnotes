@@ -15,6 +15,7 @@ import { AnnotationBubble } from "./AnnotationBubble.jsx";
 import { gidenAciklamalar, kesisiyorMu } from "./annotations.js";
 import { ACIKLAMA_ISARETI, eklentiler } from "./editorSchema.js";
 import { NotePage } from "./NotePage.jsx";
+import { notKapisi } from "./aciklamaKapisi.js";
 
 let editor = null;
 let kutu = null;
@@ -55,14 +56,18 @@ describe("seçim balonu", () => {
     // Boş seçimde düğme göstermek, basıldığında "önce metin seç" demek
     // zorunda kalmak demekti (07 design → karar 6).
     const e = kur("<p>bir iki uc</p>");
-    render(<AnnotationBubble editor={e} noteId="n1" annotations={[]} />);
+    render(
+      <AnnotationBubble editor={e} kapi={notKapisi("n1")} annotations={[]} />,
+    );
 
     expect(screen.queryByText("Açıklama ekle")).toBeNull();
   });
 
   it("temiz seçimde düğme ETKİN", async () => {
     const e = kur("<p>bir iki uc</p>");
-    render(<AnnotationBubble editor={e} noteId="n1" annotations={[]} />);
+    render(
+      <AnnotationBubble editor={e} kapi={notKapisi("n1")} annotations={[]} />,
+    );
 
     act(() => e.commands.setTextSelection({ from: 1, to: 4 }));
 
@@ -80,16 +85,16 @@ describe("seçim balonu", () => {
     const e = kur("<p>bir iki uc</p>");
     isaretle(e, 1, 4, A1);
 
-    render(<AnnotationBubble editor={e} noteId="n1" annotations={[]} />);
+    render(
+      <AnnotationBubble editor={e} kapi={notKapisi("n1")} annotations={[]} />,
+    );
 
     // Seçim işaretli bölgeyi İÇİNE ALIYOR.
     act(() => e.commands.setTextSelection({ from: 2, to: 8 }));
 
     const d = await screen.findByText("Açıklama ekle");
     expect(d.disabled).toBe(true);
-    expect(
-      screen.getByText(/Açıklamalar üst üste binemiyor/),
-    ).toBeTruthy();
+    expect(screen.getByText(/Açıklamalar üst üste binemiyor/)).toBeTruthy();
   });
 
   it("açıklamanın YANINDAKİ temiz cümle işaretlenebiliyor", async () => {
@@ -99,7 +104,9 @@ describe("seçim balonu", () => {
     const e = kur("<p>bir iki uc</p>");
     isaretle(e, 1, 4, A1);
 
-    render(<AnnotationBubble editor={e} noteId="n1" annotations={[]} />);
+    render(
+      <AnnotationBubble editor={e} kapi={notKapisi("n1")} annotations={[]} />,
+    );
 
     // "iki uc" — işaretin dışı.
     act(() => e.commands.setTextSelection({ from: 5, to: 11 }));
@@ -122,7 +129,9 @@ describe("seçim balonu", () => {
       return ok({});
     });
 
-    render(<AnnotationBubble editor={e} noteId="n1" annotations={[]} />);
+    render(
+      <AnnotationBubble editor={e} kapi={notKapisi("n1")} annotations={[]} />,
+    );
     act(() => e.commands.setTextSelection({ from: 1, to: 4 }));
 
     await user.click(await screen.findByText("Açıklama ekle"));
@@ -154,7 +163,9 @@ describe("seçim balonu", () => {
       return ok({});
     });
 
-    render(<AnnotationBubble editor={e} noteId="n1" annotations={[]} />);
+    render(
+      <AnnotationBubble editor={e} kapi={notKapisi("n1")} annotations={[]} />,
+    );
     act(() => e.commands.setTextSelection({ from: 1, to: 4 }));
     await user.click(await screen.findByText("Açıklama ekle"));
 
@@ -178,7 +189,9 @@ describe("seçim balonu", () => {
       .setMark(ACIKLAMA_ISARETI, { id: A1 })
       .run();
 
-    render(<AnnotationBubble editor={e} noteId="n1" annotations={[]} />);
+    render(
+      <AnnotationBubble editor={e} kapi={notKapisi("n1")} annotations={[]} />,
+    );
     act(() => e.commands.setTextSelection({ from: 2, to: 8 }));
 
     const d = await screen.findByText("Açıklama ekle");
@@ -189,7 +202,9 @@ describe("seçim balonu", () => {
     const user = userEvent.setup();
     const e = kur("<p>bir iki uc</p>");
 
-    render(<AnnotationBubble editor={e} noteId="n1" annotations={[]} />);
+    render(
+      <AnnotationBubble editor={e} kapi={notKapisi("n1")} annotations={[]} />,
+    );
     act(() => e.commands.setTextSelection({ from: 1, to: 4 }));
     await screen.findByText("Açıklama ekle");
 
@@ -229,7 +244,7 @@ describe("seçim balonu", () => {
     render(
       <AnnotationBubble
         editor={e}
-        noteId="n1"
+        kapi={notKapisi("n1")}
         annotations={[{ id: A2, selectedText: "eski", turns: [] }]}
       />,
     );
@@ -361,7 +376,9 @@ describe("not değişimi", () => {
       status: "to-read",
       body: {
         type: "doc",
-        content: [{ type: "paragraph", content: [{ type: "text", text: "düz" }] }],
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "düz" }] },
+        ],
       },
       annotations: [],
     };
@@ -373,12 +390,24 @@ describe("not değişimi", () => {
     });
 
     const { rerender } = render(
-      <NotePage noteId="n1" flat={[]} statuses={[]} onChanged={async () => {}} />,
+      <NotePage
+        noteId="n1"
+        flat={[]}
+        statuses={[]}
+        onChanged={async () => {}}
+      />,
     );
-    expect(await screen.findByRole("heading", { name: "Birinci" })).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { name: "Birinci" }),
+    ).toBeTruthy();
 
     rerender(
-      <NotePage noteId="n2" flat={[]} statuses={[]} onChanged={async () => {}} />,
+      <NotePage
+        noteId="n2"
+        flat={[]}
+        statuses={[]}
+        onChanged={async () => {}}
+      />,
     );
     expect(await screen.findByRole("heading", { name: "İkinci" })).toBeTruthy();
 

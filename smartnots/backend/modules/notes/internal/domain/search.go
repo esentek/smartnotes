@@ -95,6 +95,18 @@ type SearchRow struct {
 	NoteID string
 	Kind   SearchKind
 
+	// SectionID, satırın hangi SAYFADAN türediği (ADR-0036).
+	//
+	// BOŞSA notun kendi gövdesi, yani BİRİNCİ SAYFA. Ayrı bir tür
+	// (`SearchKindSectionBody` gibi) gerekmiyor: ADR-0036 madde 2 notu
+	// birinci sayfa sayıyor, dolayısıyla "gövde" türü ikisini de
+	// anlatıyor. Ayrı tür açılsaydı kullanıcı arama kapsamı olarak
+	// "not gövdesi" ile "bölüm gövdesi"ni ayrı seçmek zorunda kalırdı
+	// ve bu kapsam listesini dörtten beşe çıkarırdı.
+	//
+	// `title` satırlarında her zaman boş: notun adı sayfaya ait değil.
+	SectionID string
+
 	// AnnotationID yalnız SearchKindAnnotation satırlarında dolu.
 	// Sonuç satırı hangi açıklamanın eşleştiğini göstermek zorunda.
 	AnnotationID string
@@ -155,6 +167,15 @@ func ValidateSearchRow(r SearchRow) (SearchRow, error) {
 	// Açıklama satırı hangi açıklamadan geldiğini taşımak zorunda;
 	// taşımazsa sonuç satırı neyi göstereceğini bilemez.
 	if r.Kind == SearchKindAnnotation && strings.TrimSpace(r.AnnotationID) == "" {
+		return SearchRow{}, ErrSearchRowOwnerless
+	}
+
+	// NOT ADI SATIRI SAYFAYA AİT DEĞİL. Notun adı birinci sayfanın adı
+	// (ADR-0036 madde 2) ama bölümün adı arama satırı üretmiyor —
+	// üretseydi "not adı" kapsamı bölüm adlarını da bulurdu ve
+	// `note-search` spec'i o kapsamı "yalnız ada bakar" diye
+	// bağlıyor.
+	if r.Kind == SearchKindTitle && strings.TrimSpace(r.SectionID) != "" {
 		return SearchRow{}, ErrSearchRowOwnerless
 	}
 

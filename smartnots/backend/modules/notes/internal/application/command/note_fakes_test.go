@@ -293,7 +293,10 @@ func notKur() *notOrtam {
 		rmTag:     command.NewRemoveTagHandler(notes),
 		status:    command.NewSetNoteStatusHandler(notes),
 		move:      command.NewMoveNoteHandler(notes, topics),
-		delete:    command.NewDeleteNoteHandler(notes),
+		// Not silme BÖLÜM DEPOSU DA alıyor: not silinince bölümleri
+		// de gidiyor (ADR-0036, 10 design → karar 3). Buradaki sahte
+		// depo boş; bu testler bölüm kurmuyor.
+		delete: command.NewDeleteNoteHandler(notes, newFakeSectionStore()),
 	}
 }
 

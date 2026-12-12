@@ -3,6 +3,8 @@
 
 import { useState } from "react";
 
+import { OpenNoteRows } from "./OpenNoteRows.jsx";
+
 import { countOf } from "../notes/counts.js";
 import { buildTree, flattenVisible } from "./tree.js";
 
@@ -11,7 +13,7 @@ import { buildTree, flattenVisible } from "./tree.js";
 // 12'den 10'a indi: kenar çubuğu 240px ve girinti her seviyede birikiyor.
 // Derin konu başlıklarında ada kalan yer bu iki pikselle gözle görülür biçimde
 // artıyor, sığ ağaçta fark edilmiyor (design → karar 13).
-const GIRINTI = 10;
+export const GIRINTI = 10;
 
 // TopicTree, konu başlıklarını iç içe ağaç olarak çizer.
 //
@@ -35,6 +37,10 @@ export function TopicTree({
   onRename,
   onMove,
   onDelete,
+  acikSayfa,
+  onNot,
+  onBolum,
+  onAraBaslik,
 }) {
   // Başlangıçta bütün kökler açık: kullanıcı defterini açtığında boş bir
   // liste değil kendi konularını görüyor.
@@ -246,6 +252,10 @@ export function TopicTree({
                 counts={counts}
                 selected={noteSelection}
                 onPick={onPickStatus}
+                acikSayfa={acikSayfa}
+                onNot={onNot}
+                onBolum={onBolum}
+                onAraBaslik={onAraBaslik}
               />
             )}
           </li>
@@ -288,7 +298,18 @@ function MenuItem({ children, onClick, danger }) {
 //
 // Sayılar TEK istekten geliyor (api/notes.js → counts). Satır başına
 // istek yapılsaydı yirmi başlıklı bir ağaçta seksen istek olurdu.
-function StatusList({ statuses, depth, topicId, counts, selected, onPick }) {
+function StatusList({
+  statuses,
+  depth,
+  topicId,
+  counts,
+  selected,
+  onPick,
+  acikSayfa,
+  onNot,
+  onBolum,
+  onAraBaslik,
+}) {
   if (!statuses || statuses.length === 0) return null;
 
   return (
@@ -316,6 +337,28 @@ function StatusList({ statuses, depth, topicId, counts, selected, onPick }) {
                   kullanıcı "burası boş" bilgisini sayıdan okuyor. */}
               <span className="shrink-0 text-xs text-stone-400">{sayi}</span>
             </button>
+
+            {/* AÇIK NOTUN SAYFALARI, o notun statüsünün ALTINDA
+                (ADR-0036, `section-navigation` spec'i).
+
+                Koşul üç parçalı: açık bir sayfa var, o notun konu
+                başlığı bu satırın başlığı ve statüsü bu satırın
+                statüsü. Üçü birden olmazsa satır çizilmiyor — yani
+                notun sayfaları yalnız KENDİ yerinde görünüyor. */}
+            {acikSayfa &&
+              acikSayfa.topicId === topicId &&
+              acikSayfa.status === st.value && (
+                <OpenNoteRows
+                  depth={depth + 1}
+                  acikNot={acikSayfa}
+                  bolumler={acikSayfa.bolumler}
+                  acikBolumId={acikSayfa.sectionId}
+                  araBasliklar={acikSayfa.araBasliklar}
+                  onNot={onNot}
+                  onBolum={onBolum}
+                  onAraBaslik={onAraBaslik}
+                />
+              )}
           </li>
         );
       })}
