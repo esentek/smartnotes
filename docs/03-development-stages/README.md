@@ -35,10 +35,11 @@ docs/03-development-stages/
   07-not-aciklamasi/ change: 07-not-aciklamasi
   08-etiket/         change: 08-etiket
   09-arama-kutusu/   change: 09-notlarda-arama-kutusu
+  10-not-bolumleri/  change: 10-not-bolumleri
 ```
 
-İlk sekiz change arşivde (`openspec/changes/archive/`) ve spec'leri ana
-spec'e geçti. `09-notlarda-arama-kutusu` AÇIK: kodu bitti, arşivlenmedi.
+On change'in **hepsi** arşivde (`openspec/changes/archive/`) ve delta
+spec'lerinin tamamı ana spec'e geçti. Açık change yok.
 
 ## Aşamalar
 
@@ -55,10 +56,11 @@ spec'e geçti. `09-notlarda-arama-kutusu` AÇIK: kodu bitti, arşivlenmedi.
 07 | [Not açıklaması](07-not-aciklamasi/07-not-aciklamasi.md) | 2026-12-10 | Üç adres yolu, cümleye bağlanan açıklama, akışta açılan iplik, zengin metin kutuları, silme onayları, okuma yazı tipleri, yapıştırmayla resim ve dosya deposu, çok kaynaklı not |
 08 | [Etiket](08-etiket/08-etiket.md) | 2026-12-11 | Açıklamaya takılan ad, yalnız etiketli cümle, bütün etiketler listesi, kendi adresi olan sonuç sayfası, öneri listesi, silme onaylarının döküm sayması |
 09 | [Arama kutusu](09-arama-kutusu/09-arama-kutusu.md) | 2026-12-11 | Header'da arama kapsülü ve dört kapsam çipi, açılır sonuç listesi, eşleşen sözün vurgulanması, kendi adresi olan tam sayfa sonuç, aranabilir düz metin koleksiyonu ve Türkçe metin dizini, yeniden kurma komutu |
+10 | [Notun bölümleri](10-not-bolumleri/10-not-bolumleri.md) | 2026-12-12 | Bölüm kendi kaydı ve kendi sayfası, notun kendisi birinci sayfa, sıra ve sayfa numarası, gövdeden türeyen ara başlık, konu ağacında notun sayfaları, bölümden bölüme referans ve silmede sökülmesi, bölüm gövdesine açıklama ve etiket, aramada her sayfanın kendi satırı |
 
 ## Yetenekler nerede duruyor
 
-Sekiz yetenekten altısı çalışıyor. Kalan ikisi henüz hiç yazılmadı.
+On bir ürün yeteneğinden dokuzu çalışıyor. Kalan ikisi henüz hiç yazılmadı.
 
 | Yetenek | Durum | Aşama |
 |---|---|---|
@@ -68,46 +70,30 @@ Sekiz yetenekten altısı çalışıyor. Kalan ikisi henüz hiç yazılmadı.
 `inline-annotations` | çalışıyor | 07 |
 `tag-index` | çalışıyor | 08 |
 `note-search` | çalışıyor | 09 |
+`note-sections` | çalışıyor | 10 |
+`section-navigation` | çalışıyor | 10 |
+`section-references` | çalışıyor | 10 |
 `skill-forms` | **yok** | — |
 `note-sharing` | **yok** | — |
 
 ## Sırada
 
-**10 — notun bölümleri.** Uzun bir notta nerede olduğunu görmek ve
-başlıklar arasında atlamak. Yeni veri YOK: bölümler gövdedeki H1-H3
-başlıklarından türetiliyor, yani kaydedilecek bir şey yok — türetme
-istemcide, gövde zaten elde.
+Kodu hiç yazılmamış iki yetenek kaldı. İkisinin de ürün tarifi
+[01-kullanici-akislari](../01-project-design/01-kullanici-akislari/01-kullanici-akislari.md)
+içinde, mimari zemini ADR'lerde duruyor; yapılmamış olan spec ve koddur.
 
-Arama (09) bittiği için bu aşama artık bir eksiği de kapatıyor: uzun bir
-notta aranan sözü bulduktan sonra notun neresinde olduğunu anlamak
-kolaylaşıyor.
+**11 — not paylaşımı (`note-sharing`).** Bir notu başka bir hesaba salt okunur
+açmak. Alıcı notu ve açıklamalarını görüyor, değiştiremiyor; kendi
+listesinde "Bana paylaşılanlar" altında duruyor. İki yeri baştan
+düşünmek gerekiyor: alıcının **kendi** statüsü (sahibin statüsünden bağımsız,
+paylaşım kaydında saklanıyor) ve salt okunurluğun bir güvenlik sınırı olması
+(düğmeyi gizlemek yetmez, sunucu reddeder).
 
-Sonraki sıra şöyle planlandı:
+**12 — skill formları (`skill-forms`).** Dışarıda ürettiğin etiketli skill
+çıktısını açıklamanın içine yapıştırınca forma dönmesi: çeviri, anlatım,
+kelimeler ayrı alanlar hâlinde. Uygulama bir dil modeline **hiç** çıkmıyor
+([ADR-0020](../02-architecture/adr/tr/0020-disa-ag-cagrisi-yasagi.md)); metni
+kullanıcı kendi aracında üretip yapıştırıyor, bu yetenek yalnız biçimi
+tanıyor.
 
-```
-10  notun bolumleri      H1-H3 basliklarindan TURETILIR, yeni veri yok
-11  skill formu
-12  disa aktarma
-13  paylasim             en sona: ikinci kullanici butun sahiplik
-                         kurallarini yeniden sorgulatir
-```
-
-Aramanın bıraktığı iki açık, sırası gelince ele alınacak: kelime ortası
-arama ("aggre" → "aggregate") ve mobil yerleşim. İkisi de 09'un bilinen
-sınırlarında yazılı.
-
-## Daha sonra — kararı verilmiş, sırası gelmemiş
-
-**Video yükleme.** Şu an video YÜKLENMİYOR, yalnız bağlantı olarak
-gömülüyor (ADR-0033). Dosya olarak yüklemek başka bir iş: parça parça
-indirme (range request), disk doluluğu, oynatıcı, kodek. İhtiyaç
-belirirse ayrı bir ADR.
-
-**Öksüz resim temizliği.** Gövdeden silinen resmin dosyası diskte
-kalıyor. Tek kullanıcılı bir defterde büyüme hızı düşük; silme tek
-yönlü ve gövde kaydı yarıda kalabildiği için ilk sürümde bilerek
-bırakıldı (ADR-0033 → Koda bırakılan).
-
-**Etiket yeniden adlandırma.** Yazım hatasını düzeltmenin tek yolu
-etiketi kaldırıp yenisini takmak. İhtiyaç belirirse ayrı bir change
-(08 → Bilinen sınırlar).
+Sıra kullanıcının kararı; ikisi birbirine bağlı değil.

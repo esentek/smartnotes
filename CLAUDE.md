@@ -50,7 +50,7 @@ api  ->  application  ->  domain  <-  infrastructure
 | Modül | Sorumluluğu |
 |---|---|
 `identity` | Hesap, şifre, oturum. Kimin kim olduğu. |
-`notes` | Defter: dizin ağacı, not, açıklama, etiket, paylaşım. |
+`notes` | Defter: konu ağacı, not, bölüm, açıklama, etiket, arama, paylaşım. |
 
 `notes` kullanıcı tablosunu okumaz. İstekten gelen `UserID`'yi parametre olarak
 alır; o değeri jetondan çözen taraf `identity`'dir.

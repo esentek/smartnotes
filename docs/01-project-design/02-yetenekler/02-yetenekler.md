@@ -1,21 +1,26 @@
 # Yetenekler
 
-Dokuz yetenek var: **yedi ürün yeteneği** ve **iki platform yeteneği**. Her
-birinin `MUST` düzeyindeki tanımı `openspec/specs/<yetenek>/spec.md`
-içindedir. Bu dosya yetenekleri sayar ve aralarındaki bağı gösterir —
-senaryoları tekrarlamaz.
+On üç yetenek var: **on bir ürün yeteneği** ve **iki platform yeteneği**.
+Dokuzunun `MUST` düzeyindeki tanımı `openspec/specs/<yetenek>/spec.md`
+içindedir; `skill-forms` ve `note-sharing` henüz yazılmadı, spec'leri yok. Bu
+dosya yetenekleri sayar ve aralarındaki bağı gösterir — senaryoları
+tekrarlamaz.
 
 ## Ürün yetenekleri
 
-| Yetenek | Ne sağlar | Modül |
-|---|---|---|
-`user-auth` | Hesap, giriş, defterlerin yalıtımı | `identity` |
-`topic-tree` | İç içe konu ağacı, dört statü, taşıma, dolu konu başlığı silme yasağı | `notes` |
-`reading-notes` | Not: ad, kaynak linki, gövde, statü, taşıma, CRUD | `notes` |
-`inline-annotations` | Seçime bağlı açıklama ipliği, renk, açılır görünüm | `notes` |
-`skill-forms` | Etiketli skill çıktısını forma çevirme | `notes` |
-`tag-index` | Açıklama etiketleri, defter çapında tarama, sonuç sayfası | `notes` |
-`note-sharing` | Not başına salt okunur paylaşım | `notes` |
+| Yetenek | Ne sağlar | Modül | Durum |
+|---|---|---|---|
+`user-auth` | Hesap, giriş, defterlerin yalıtımı | `identity` | çalışıyor |
+`topic-tree` | İç içe konu ağacı, dört statü, taşıma, dolu konu başlığı silme yasağı | `notes` | çalışıyor |
+`reading-notes` | Not: ad, kaynak linki, gövde, statü, taşıma, CRUD | `notes` | çalışıyor |
+`note-sections` | Notun ayrı sayfaları: bölüm kaydı, sıra, kendi gövdesi ve açıklamaları | `notes` | çalışıyor |
+`section-navigation` | Sayfalar arası gezinme: bölüm kutusu, ağaçtaki sayfa satırları, gövdeden türeyen ara başlık | `notes` | çalışıyor |
+`section-references` | Gövdedeki seçili metinden başka bir bölüme bağ | `notes` | çalışıyor |
+`inline-annotations` | Seçime bağlı açıklama ipliği, renk, açılır görünüm | `notes` | çalışıyor |
+`tag-index` | Açıklama etiketleri, defter çapında tarama, sonuç sayfası | `notes` | çalışıyor |
+`note-search` | Başlık, gövde ve açıklama kapsamlarında arama, Türkçe metin dizini | `notes` | çalışıyor |
+`skill-forms` | Etiketli skill çıktısını forma çevirme | `notes` | **yok** |
+`note-sharing` | Not başına salt okunur paylaşım | `notes` | **yok** |
 
 ## Platform yetenekleri
 
@@ -34,36 +39,46 @@ ile kuruldu.
 ## Bağımlılık yönü
 
 ```
-                    user-auth
-                        |
-             her yetenek userId ile çalışır
-                        |
-                        v
-                   topic-tree
-                        |
-              not bir konu başlığına bağlıdır
-                        |
-                        v
-                   reading-notes
-                     /      \
-                    /        \
-                   v          v
-         inline-annotations   note-sharing
-            /        \
-           /          \
-          v            v
-    skill-forms     tag-index
+  user-auth                            taban: her yetenek userId ile calisir
+     |
+     v
+  topic-tree                           not bir konu basligina baglidir
+     |
+     v
+  reading-notes                        notun kendisi birinci sayfadir
+     |
+     +--> note-sections                sonraki sayfalar
+     |       |
+     |       +--> section-navigation    sayfalar arasinda gezinme
+     |       +--> section-references    sayfadan sayfaya bag
+     |
+     +--> inline-annotations           bir sayfanin govdesine bagli
+     |       |
+     |       +--> tag-index             etiket, kapsami defterin tamami
+     |       +--> skill-forms           aciklamanin icerigini bicimlendirir
+     |
+     +--> note-search                  not ve bolum govdelerini okur
+     |
+     +--> note-sharing                 notu salt okunur gosterir
 ```
 
 Okunuşu:
 
-- `user-auth` tabandır. Diğer altısı onsuz çalışmaz.
+- `user-auth` tabandır. Diğer onu onsuz çalışmaz.
 - `topic-tree` olmadan not eklenemez — not en az bir konu başlığına bağlıdır.
-- `inline-annotations` nota bağlıdır; not silinirse açıklamaları da gider.
+- `note-sections` nota bağlıdır: bölüm notun bir sonraki sayfasıdır, notun
+  kendisi birinci sayfadır (ADR-0036). Not silinirse bölümleri de gider.
+- `section-navigation` ve `section-references` bölüm olmadan tek başına
+  anlamsızdır: biri sayfalar arasında gezinmeyi, öbürü bir sayfadan öbürüne
+  bağ vermeyi sağlar.
+- `inline-annotations` bir **sayfaya** bağlıdır — o sayfa notun kendisi ya da
+  bir bölümü olabilir; sayfa silinirse açıklamaları da gider.
 - `skill-forms` bir açıklama halkasının **içeriğini** biçimlendirir; açıklama
   olmadan tek başına anlamı yok.
 - `tag-index` yalnız açıklamaların etiketlerini okur. Konu ağacını OKUMAZ:
-  kapsamı defterin tamamıdır.
+  kapsamı defterin tamamıdır. Eşleşme hangi sayfada bulunduğunu yazar.
+- `note-search` notun ve bölümlerin düz metnini okur; her sayfa kendi sonuç
+  satırını üretir.
 - `note-sharing` nota bağlıdır ama açıklamayı yalnızca **okutur**.
 
 ## Yeteneklerin kesiştiği yerler
@@ -116,6 +131,21 @@ Kapsam artık defterin tamamı. Etiketin işi uzaktaki iki cümleyi
 birleştirmek; kapsamı bir dala sıkıştırmak tam o bağı kesiyordu. Konu
 başlığı taşımak etiketlere hiç dokunmuyor, iki yetenek birbirini
 görmüyor.
+
+### Bölüm × arama ve etiket
+
+Bölüm ayrı bir kayıt olunca "notun gövdesi" kavramı **"sayfanın gövdesi"**
+oluyor; bu üç yeri birden etkiliyor:
+
+- **Arama.** Her sayfa kendi sonuç satırını üretiyor. Aynı söz notta ve bir
+  bölümünde geçiyorsa **iki** sonuç dönüyor, ve sonuç satırı hangi sayfada
+  bulunduğunu yazmak zorunda. Satırın kimliği bölümü taşımazsa not satırıyla
+  bölüm satırı birbirini eziyor.
+- **Etiket.** Etiket dizini iki koleksiyonu birlikte taramak zorunda; etiket
+  rayı notun bütün sayfalarının etiketlerini bir arada gösteriyor.
+- **Silme sırası.** İşlem (transaction) yok (ADR-0010). Not önce, bölümler
+  sonra siliniyor: sahipsiz kalan bölüm görünmez, ama bölümsüz kalan not
+  kullanıcıya boş bir sayfa gösterirdi.
 
 ### Paylaşım × statü
 
