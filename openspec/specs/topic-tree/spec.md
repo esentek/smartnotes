@@ -149,7 +149,7 @@ MUST dokunmaz.
   adlandırır
 - **THEN** konu başlığının adı değişir
 - **AND** aynı üst başlığın altında kalır
-- **AND** alt başlıklarını yerinde kalır
+- **AND** alt başlıkları yerinde kalır
 
 ### Requirement: Taşıma
 

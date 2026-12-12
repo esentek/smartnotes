@@ -14,12 +14,22 @@ Etiket nota değil açıklamaya MUST takılır. Bir açıklamaya birden fazla
 etiket MUST takılabilir. Etiket bir addır, ayrı bir kayıt değil; aynı
 yazımdaki etiket adı tek etiket MUST sayılır.
 
+Etiket, açıklamanın bulunduğu kaydın içinde MUST saklanır: notun
+gövdesindeki açıklamanın etiketi notun kaydında, bölümün gövdesindeki
+açıklamanın etiketi o bölümün kaydında.
+
 Kullanıcı yalnız adı MUST yazar; `#` işareti saklanan ada MUST girmez.
 
 #### Scenario: Açıklamaya etiket takılıyor
 
 - **WHEN** kullanıcı bir açıklamaya etiket takar
-- **THEN** etiket o açıklamaya bağlanır ve notun kaydında saklanır
+- **THEN** etiket o açıklamaya bağlanır ve açıklamanın bulunduğu kayıtta
+  saklanır
+
+#### Scenario: Bölümdeki açıklamaya etiket takılıyor
+
+- **WHEN** kullanıcı bir bölümün gövdesindeki açıklamaya etiket takar
+- **THEN** etiket o bölümün kaydında saklanır
 
 #### Scenario: Bir açıklamaya birden fazla etiket
 
@@ -81,18 +91,32 @@ etiketi olan açıklama ekranda ayırt MUST edilir.
 
 ### Requirement: Notun etiketleri not sayfasında görünür
 
-Not sayfası, o nottaki bütün açıklamaların etiketlerini bir arada MUST
-gösterir. Aynı ad bir kez MUST görünür. Bir etikete tıklamak o etiketin
-sonucunu MUST açar.
+Not sayfası, o notun **bütün sayfalarındaki** açıklamaların etiketlerini bir
+arada MUST gösterir: birinci sayfanın ve bölümlerin açıklamalarını birlikte.
+Aynı ad bir kez MUST görünür. Bir etikete tıklamak o etiketin sonucunu MUST
+açar.
+
+Liste hangi sayfada bulunulduğundan MUST bağımsızdır: bir bölümün sayfası
+açıkken de notun bütün etiketleri görünür.
 
 #### Scenario: Notun etiketleri listeleniyor
 
 - **WHEN** kullanıcı etiketli açıklamaları olan bir notu açar
 - **THEN** o nottaki etiketler not sayfasında listelenir
 
+#### Scenario: Bölümlerin etiketleri de listeleniyor
+
+- **WHEN** notun bölümlerindeki açıklamalarda etiketler vardır
+- **THEN** onlar da aynı listede görünür
+
+#### Scenario: Liste sayfa değişince değişmiyor
+
+- **WHEN** kullanıcı birinci sayfadan bir bölümün sayfasına geçer
+- **THEN** etiket listesi aynı kalır
+
 #### Scenario: Aynı ad bir kez görünüyor
 
-- **WHEN** aynı etiket adı o nottaki iki ayrı açıklamada vardır
+- **WHEN** aynı etiket adı o notun iki ayrı açıklamasında vardır
 - **THEN** listede bir kez görünür
 
 #### Scenario: Etiketsiz notta hata yok
@@ -106,14 +130,29 @@ Kullanıcı hesabındaki bütün etiketleri tek listede MUST görebilir. Liste
 her etiketin kaç eşleşmesi olduğunu MUST gösterir ve yalnız o hesabın
 notlarını MUST tarar.
 
+Tarama notların **ve bölümlerin** açıklamalarını MUST kapsar. Aynı ad iki
+yerden de gelse listede bir kez MUST görünür; eşleşme sayısı ikisinin
+toplamıdır.
+
 #### Scenario: Bütün etiketler listeleniyor
 
 - **WHEN** kullanıcı bütün etiketler görünümünü açar
 - **THEN** hesabındaki her etiket adı bir kez listelenir
 
+#### Scenario: Yalnız bölümde kullanılan etiket listeye giriyor
+
+- **WHEN** bir etiket yalnız bir bölümün açıklamasında kullanılmıştır
+- **THEN** bütün etiketler listesinde görünür
+
 #### Scenario: Eşleşme sayısı görünüyor
 
 - **WHEN** bir etiket üç ayrı açıklamada kullanılmıştır
+- **THEN** listede o etiketin yanında üç yazar
+
+#### Scenario: Sayım iki kaynağı topluyor
+
+- **WHEN** bir etiket notun açıklamasında bir, bölümün açıklamasında iki
+  kez kullanılmıştır
 - **THEN** listede o etiketin yanında üç yazar
 
 #### Scenario: Başka hesabın etiketleri listede yok
@@ -129,7 +168,7 @@ ağacından BAĞIMSIZ MUST olur: hangi başlığın altında olursa olsun her
 eşleşme MUST gelir.
 
 Her eşleşme işaretli metni, açıklamanın tamamını ve kaynak notun adını
-MUST gösterir. Kaynak notun adına tıklamak o notu MUST açar.
+MUST gösterir. Kaynak notun adına tıklamak eşleşmenin sayfasını MUST açar.
 
 Görünümün adresi MUST olur: sayfa yenilendiğinde aynı görünüm MUST gelir
 ve geri düğmesi kullanıcıyı geldiği yere MUST döndürür.
@@ -145,6 +184,12 @@ ve geri düğmesi kullanıcıyı geldiği yere MUST döndürür.
 - **WHEN** aynı etiket ağacın ayrı dallarındaki notlarda kullanılmıştır
 - **THEN** hepsi birlikte listelenir
 
+#### Scenario: Kapsam sayfadan bağımsız
+
+- **WHEN** aynı etiket hem notun gövdesinde hem bir bölümünde
+  kullanılmıştır
+- **THEN** iki eşleşme birlikte listelenir
+
 #### Scenario: Dört statü de kapsamda
 
 - **WHEN** eşleşmeler farklı okuma statülerindeki notlardadır
@@ -159,7 +204,7 @@ ve geri düğmesi kullanıcıyı geldiği yere MUST döndürür.
 #### Scenario: Kaynak nota gidiliyor
 
 - **WHEN** kullanıcı bir eşleşmedeki kaynak notun adına tıklar
-- **THEN** o not açılır
+- **THEN** eşleşmenin bulunduğu sayfa açılır
 
 #### Scenario: Yalnız etiketli eşleşme de geliyor
 
@@ -203,3 +248,19 @@ yazmaya devam ederek yeni bir etiket de MUST açabilir.
 - **WHEN** kullanıcı var olan hiçbir etiketle eşleşmeyen bir ad yazıp
   onaylar
 - **THEN** yeni etiket açılır ve açıklamaya takılır
+
+### Requirement: Eşleşme hangi sayfada bulunduğunu yazar
+
+Etiket sonuç görünümünde bir eşleşme bir bölümün gövdesindeyse, kaynak notun
+adının yanında o bölümün adı MUST görünür. Eşleşme notun kendi gövdesindeyse
+bölüm adı MUST yazılmaz.
+
+#### Scenario: Bölümdeki eşleşme bölümün adını yazıyor
+
+- **WHEN** görünümde bir bölümdeki eşleşme çizilir
+- **THEN** kaynak notun adının yanında bölümün adı da görünür
+
+#### Scenario: Birinci sayfadaki eşleşme bölüm adı yazmıyor
+
+- **WHEN** görünümde notun kendi gövdesindeki bir eşleşme çizilir
+- **THEN** bölüm adı yazılmaz

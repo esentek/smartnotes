@@ -18,14 +18,32 @@ başlıksız not kabul MUST edilmez.
 Var olmayan ya da başka bir hesaba ait bir başlık verilirse istek MUST
 reddedilir.
 
-Yeni not **Okunacaklar** statüsüyle MUST başlar ve gövdesi boş MUST başlar.
+Statü not açılırken MUST seçilebilir; dört sabit değerden biri MUST olur.
+Statü verilmezse not **Okunacaklar** statüsüyle MUST başlar. Tanınmayan bir
+statü verilirse istek MUST reddedilir.
+
+Yeni notun gövdesi boş MUST başlar.
 
 #### Scenario: Başlık altına not açılır
 
 - **WHEN** kullanıcı kendi başlığının kimliğiyle not oluşturur
 - **THEN** not o başlığın altında oluşur
-- **AND** statüsü Okunacaklar olur
 - **AND** gövdesi boştur
+
+#### Scenario: Statü seçilerek not açılır
+
+- **WHEN** kullanıcı not açarken Okumadıklarım statüsünü seçer
+- **THEN** not o statüde oluşur
+
+#### Scenario: Statü verilmezse Okunacaklar olur
+
+- **WHEN** kullanıcı statü vermeden not oluşturur
+- **THEN** notun statüsü Okunacaklar olur
+
+#### Scenario: Tanınmayan statüyle not açılamaz
+
+- **WHEN** kullanıcı dört değerden biri olmayan bir statü verir
+- **THEN** istek reddedilir
 
 #### Scenario: Başlıksız not reddedilir
 
@@ -988,7 +1006,10 @@ AYRI bir eylem MUST olur. Açık görünüm klavyeyle MUST kapatılabilir.
 ### Requirement: Not silme onayı notun içindekilerini sayar
 
 Çöp kutusu yoktur: silinen not geri gelmez. Silme onayı bu yüzden notun
-NE TAŞIDIĞINI MUST sayar — açıklama, yazı, resim ve kaynak sayısı.
+NE TAŞIDIĞINI MUST sayar — açıklama, yazı, resim, kaynak ve **bölüm** sayısı.
+
+Sayım notun bütün sayfalarını MUST kapsar: birinci sayfanın gövdesini ve
+bölümlerin gövdelerini birlikte MUST sayar.
 
 Sayım, kullanıcının o an ekranda gördüğü gövdeyi MUST sayar.
 
@@ -998,10 +1019,20 @@ Sayım, kullanıcının o an ekranda gördüğü gövdeyi MUST sayar.
   olan bir notu silmek ister
 - **THEN** onay bu sayıların hepsini gösterir
 
+#### Scenario: Döküm bölümleri de sayıyor
+
+- **WHEN** kullanıcı üç bölümü olan bir notu silmek ister
+- **THEN** onay kaç bölümün gideceğini yazar
+
+#### Scenario: Bölümlerin içindekiler de sayılıyor
+
+- **WHEN** silinecek notun bölümlerinde açıklamalar ve resimler vardır
+- **THEN** onay onları da sayıma katar
+
 #### Scenario: Boş notta döküm yok
 
-- **WHEN** kullanıcı hiç açıklaması, resmi ve kaynağı olmayan bir notu
-  silmek ister
+- **WHEN** kullanıcı hiç açıklaması, resmi, kaynağı ve bölümü olmayan bir
+  notu silmek ister
 - **THEN** döküm gösterilmez
 - **AND** işlemin geri alınamayacağı yine yazar
 
