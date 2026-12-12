@@ -28,6 +28,17 @@ export const ETIKET = {
   def: 220,
 };
 
+// SERIT, üst şerit. GENİŞLİĞİ YOK, yalnız açık/kapalı durumu var:
+// şerit ekranın tamamını kaplıyor ve sürüklenecek bir kenarı yok.
+//
+// Yine de buraya yazıldı: aynı cinsten bir tercih (tek değer, o
+// tarayıcıya ait, eskiyen bir kimlik tutmuyor) ve deposu olan tek
+// dosya burası — ikinci bir depo dosyası açmak, güvenlik testinin
+// izinli listesini de ikiye bölerdi.
+export const SERIT = {
+  collapseKey: "smartnots.headerCollapsed",
+};
+
 // clampWidth, genişliği o rayın sınırlarının içine çeker.
 //
 // Alt sınır olmasaydı kullanıcı rayı sıfıra indirip içeriğini

@@ -2,12 +2,80 @@
 @tailwind components;
 @tailwind utilities;
 
+/* TEMALAR.
+
+   Paletin bütün tonları burada, tema başına bir blok. Tailwind
+   bunları `tailwind.config.js` üzerinden okuyor, yani `bg-paper`,
+   `text-ink`, `border-line/60` gibi her sınıf kendiliğinden temayı
+   takip ediyor. Bileşenlerin hiçbirinde tema bilgisi yok.
+
+   DEĞERLER RGB KANALI, hex değil: Tailwind'in saydamlık ekleri
+   (`/60`, `/35`) ancak böyle çalışıyor. Ayrıntı: tailwind.config.js.
+
+   Tema seçimi `<html data-tema="...">` üzerinde duruyor ve
+   `src/ui/tema.js` oraya yazıyor. Seçilmemişse ilk blok geçerli. */
+
+:root,
+html[data-tema="deniz"] {
+  /* DENİZ — başlangıçtaki palet. Camgöbeği ailesi içinde yedi kademe. */
+  --c-ink: 21 33 40;
+  --c-paper: 244 247 248;
+  --c-card: 227 238 242;
+  --c-mist: 209 229 236;
+  --c-line: 188 214 222;
+  --c-muted: 92 112 121;
+  --c-accent: 14 116 144;
+  --c-accentSoft: 207 230 236;
+  --c-rail: 216 231 236;
+  --c-thread: 243 246 247;
+  --c-threadLine: 219 229 233;
+  --c-mark: 6 182 212;
+  --c-markSoft: 236 251 254;
+}
+
+html[data-tema="kagit"] {
+  /* KÂĞIT — zemin neredeyse renksiz, tek doygun mavi yalnız eylemde.
+     İşaret turuncu: bağlantıdan uzak bir aile, aynı cümlede ayırt
+     ediliyor. */
+  --c-ink: 26 26 25;
+  --c-paper: 251 251 250;
+  --c-card: 241 241 239;
+  --c-mist: 233 233 231;
+  --c-line: 223 223 220;
+  --c-muted: 107 107 104;
+  --c-accent: 29 78 216;
+  --c-accentSoft: 230 237 252;
+  --c-rail: 237 237 234;
+  --c-thread: 247 247 245;
+  --c-threadLine: 230 230 227;
+  --c-mark: 194 98 10;
+  --c-markSoft: 254 243 226;
+}
+
+html[data-tema="indigo"] {
+  /* İNDİGO — serin nötr zemin, indigo vurgu. İşaret koyu camgöbeği:
+     defterin eski kimliğinden kalan iz. */
+  --c-ink: 22 24 29;
+  --c-paper: 247 248 250;
+  --c-card: 236 238 242;
+  --c-mist: 225 228 234;
+  --c-line: 211 215 223;
+  --c-muted: 95 102 115;
+  --c-accent: 79 70 229;
+  --c-accentSoft: 228 226 252;
+  --c-rail: 230 233 239;
+  --c-thread: 246 247 249;
+  --c-threadLine: 226 229 234;
+  --c-mark: 14 116 144;
+  --c-markSoft: 224 246 251;
+}
+
 html,
 body,
 #root {
   min-height: 100%;
-  background: #f4f7f8;
-  color: #152128;
+  background: rgb(var(--c-paper));
+  color: rgb(var(--c-ink));
 }
 
 /* Gövde editörünün içeriği.
@@ -34,7 +102,7 @@ body,
   margin: 0.15em 0;
 }
 .prose-govde a {
-  color: #0e7490;
+  color: rgb(var(--c-accent));
   text-decoration: underline;
 }
 
@@ -46,7 +114,7 @@ body,
   float: left;
   height: 0;
   pointer-events: none;
-  color: #5c7079;
+  color: rgb(var(--c-muted));
   opacity: 0.6;
 }
 
@@ -71,21 +139,21 @@ body,
   margin: 0.7em 0 0.25em;
 }
 .prose-govde blockquote {
-  border-left: 3px solid #bcd6de;
+  border-left: 3px solid rgb(var(--c-line));
   padding-left: 0.9em;
   margin: 0.6em 0;
-  color: #5c7079;
+  color: rgb(var(--c-muted));
 }
 .prose-govde code {
   font-family: ui-monospace, monospace;
   font-size: 0.9em;
-  background: #e3eef2;
+  background: rgb(var(--c-card));
   border-radius: 0.3em;
   padding: 0.1em 0.35em;
 }
 .prose-govde pre {
-  background: #152128;
-  color: #e3eef2;
+  background: rgb(var(--c-ink));
+  color: rgb(var(--c-card));
   border-radius: 0.6em;
   padding: 0.8em 1em;
   margin: 0.7em 0;
@@ -128,7 +196,7 @@ body,
    Renk ACIK CAMGOBEGI. Once kirmiziydi ve okunan metinde bir
    isaretten cok bir HATA isareti gibi duruyordu; sonra koyu
    turkuaz oldu ve agir kaliyordu. Baglantinin koyu camgobeginden
-   (#0e7490) daha acik, yani ikisi ayni cumlede ayirt ediliyor.
+   (rgb(var(--c-accent))) daha acik, yani ikisi ayni cumlede ayirt ediliyor.
 
    Zemin kullanilamiyor cunku VURGU isareti zemini zaten kullaniyor;
    ikisi ayni cumlede oldugunda hangisinin hangisi oldugu ayirt
@@ -137,14 +205,14 @@ body,
   background: none;
   text-decoration-line: underline;
   text-decoration-style: solid;
-  text-decoration-color: #06b6d4;
+  text-decoration-color: rgb(var(--c-mark));
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
   cursor: pointer;
   transition: background-color 120ms ease;
 }
 .aciklama:hover {
-  background: rgba(6, 182, 212, 0.1);
+  background: rgb(var(--c-mark) / 0.1);
 }
 
 /* Altindaki metnin kendi alt cizgisi varsa (`underline` isareti) iki
@@ -178,8 +246,8 @@ u .aciklama {
   height: 1.3em;
   text-align: center;
   border-radius: 999px;
-  border: 1px solid #06b6d4;
-  background: #06b6d4;
+  border: 1px solid rgb(var(--c-mark));
+  background: rgb(var(--c-mark));
   color: #fff;
   cursor: pointer;
   user-select: none;
@@ -191,7 +259,7 @@ u .aciklama {
 /* Iplik ACIK: ikon bosaliyor. */
 .aciklama-i.acik {
   background: #fff;
-  color: #06b6d4;
+  color: rgb(var(--c-mark));
 }
 .aciklama-i:hover {
   opacity: 0.82;
@@ -223,7 +291,7 @@ u .aciklama {
 
 /* Secili resim: `atom` dugumu oldugu icin tek parca seciliyor. */
 .prose-govde .resim-kutu.secili img {
-  outline: 2px solid #06b6d4;
+  outline: 2px solid rgb(var(--c-mark));
   outline-offset: 2px;
 }
 
@@ -238,7 +306,7 @@ u .aciklama {
   height: 14px;
   border: 2px solid #fff;
   border-radius: 3px;
-  background: #06b6d4;
+  background: rgb(var(--c-mark));
   cursor: nwse-resize;
   touch-action: none;
 }
@@ -251,7 +319,7 @@ u .aciklama {
   bottom: 6px;
   padding: 2px 6px;
   border-radius: 999px;
-  background: rgba(21, 33, 40, 0.75);
+  background: rgb(var(--c-ink) / 0.75);
   color: #fff;
   font-family: ui-sans-serif, system-ui, sans-serif;
   font-size: 11px;
@@ -275,7 +343,7 @@ u .aciklama {
   height: 28px;
   border: none;
   border-radius: 999px;
-  background: rgba(21, 33, 40, 0.6);
+  background: rgb(var(--c-ink) / 0.6);
   color: #fff;
   font-size: 17px;
   line-height: 1;
@@ -289,7 +357,7 @@ u .aciklama {
   opacity: 1;
 }
 .prose-govde .resim-buyutec:hover {
-  background: rgba(21, 33, 40, 0.85);
+  background: rgb(var(--c-ink) / 0.85);
 }
 
 /* TAM EKRAN KATMANI.
@@ -304,7 +372,7 @@ u .aciklama {
   align-items: center;
   justify-content: center;
   padding: 2.5rem;
-  background: rgba(21, 33, 40, 0.92);
+  background: rgb(var(--c-ink) / 0.92);
   cursor: zoom-out;
 }
 .resim-tam-ekran img {

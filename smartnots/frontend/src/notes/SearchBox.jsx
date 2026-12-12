@@ -33,7 +33,18 @@ const katla = (s) => String(s || "").toLocaleLowerCase("tr");
 // kapatıyor, dışına tıklamak kapatıyor ve sayfa yenilenince gitmesi
 // beklenen davranış. Kalıcı olan tam sayfa sonucun adresi var
 // (09 design → karar 10).
-export function SearchBox({ onNotaGit, onEtikete, onTumunuGor }) {
+// `otomatikOdak`, kutu çizilir çizilmez ona odaklanılmasını ister.
+//
+// ŞERİT KAPANABİLİYOR ve kapalıyken bu bileşen hiç çizilmiyor — yani
+// aşağıdaki Ctrl+K dinleyicisi de yok. Kapalı şeritte Ctrl+K'ya basmak
+// şeridi AÇIYOR (Desk.jsx) ve kutu yeni çizildiği için odak buradan
+// veriliyor. Olmasaydı kısayol şeridi açar, imleç boşta kalırdı.
+export function SearchBox({
+  onNotaGit,
+  onEtikete,
+  onTumunuGor,
+  otomatikOdak,
+}) {
   const [mod, setMod] = useState(VARSAYILAN_MOD);
   const [yazilan, setYazilan] = useState("");
 
@@ -126,6 +137,14 @@ export function SearchBox({ onNotaGit, onEtikete, onTumunuGor }) {
     }
     window.addEventListener("keydown", tus);
     return () => window.removeEventListener("keydown", tus);
+  }, []);
+
+  // Açılışta odak YALNIZ istenirse. Bağımlılık listesi boş: kutu her
+  // çizildiğinde değil, ilk çizildiğinde bakılıyor — şerit Ctrl+K ile
+  // açıldıysa bu bileşen zaten yeni doğmuş oluyor.
+  useEffect(() => {
+    if (otomatikOdak) girdiRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Dışına tıklamak kapatıyor. Kapsülün İÇİNE tıklamak kapatmıyor:

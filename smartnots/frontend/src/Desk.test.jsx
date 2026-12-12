@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthContext } from "./auth/AuthProvider.jsx";
 import Desk from "./Desk.jsx";
 import { installFetch, ok } from "./test/fetchMock.js";
-import { AGAC } from "./ui/sidebarWidth.js";
+import { AGAC, SERIT } from "./ui/sidebarWidth.js";
 
 function ciz() {
   installFetch((path) => {
@@ -114,5 +114,98 @@ describe("Konu ağacı rayı", () => {
 
     expect(window.localStorage.getItem(AGAC.collapseKey)).toBe("1");
     expect(window.localStorage.getItem(AGAC.key)).toBeNull();
+  });
+});
+
+// --- üst şerit ---------------------------------------------------------
+
+describe("üst şerit", () => {
+  // aramaKutusu, şeridin ortasındaki arama girdisi. Ona bakmak şeridin
+  // açık olup olmadığını söylüyor: kapalıyken bileşen hiç çizilmiyor.
+  const aramaKutusu = () => screen.queryByRole("button", { name: "Ara" });
+
+  it("açıkken arama kutusu duruyor", async () => {
+    ciz();
+
+    expect(await screen.findByText("SmartNots")).toBeTruthy();
+    expect(aramaKutusu()).toBeTruthy();
+  });
+
+  it("ada tıklayınca şerit yukarı kapanıyor", async () => {
+    const user = userEvent.setup();
+    ciz();
+
+    await user.click(await screen.findByLabelText("Arama şeridini kapat"));
+
+    expect(aramaKutusu()).toBeNull();
+  });
+
+  it("KAPALIYKEN AD VE AYARLAR DURUYOR: geri açmanın yolu kaybolmuyor", async () => {
+    const user = userEvent.setup();
+    ciz();
+
+    await user.click(await screen.findByLabelText("Arama şeridini kapat"));
+
+    expect(screen.getByText("SmartNots")).toBeTruthy();
+    expect(screen.getByLabelText("Ayarlar")).toBeTruthy();
+    expect(screen.getByLabelText("Arama şeridini aç")).toBeTruthy();
+  });
+
+  it("tekrar tıklayınca geri açılıyor", async () => {
+    const user = userEvent.setup();
+    ciz();
+
+    await user.click(await screen.findByLabelText("Arama şeridini kapat"));
+    await user.click(screen.getByLabelText("Arama şeridini aç"));
+
+    expect(aramaKutusu()).toBeTruthy();
+  });
+
+  it("kapalılık hatırlanıyor", async () => {
+    const user = userEvent.setup();
+    const { unmount } = ciz();
+
+    await user.click(await screen.findByLabelText("Arama şeridini kapat"));
+    unmount();
+    ciz();
+
+    expect(await screen.findByLabelText("Arama şeridini aç")).toBeTruthy();
+    expect(aramaKutusu()).toBeNull();
+  });
+
+  it("şeridin KENDİ anahtarını kullanıyor, ağacınkini değil", async () => {
+    const user = userEvent.setup();
+    ciz();
+
+    await user.click(await screen.findByLabelText("Arama şeridini kapat"));
+
+    expect(window.localStorage.getItem(SERIT.collapseKey)).toBe("1");
+    expect(window.localStorage.getItem(AGAC.collapseKey)).toBeNull();
+  });
+
+  it("KAPALI ŞERİTTE Ctrl+K şeridi açıp kutuya odaklanıyor", async () => {
+    // Kısayol SearchBox'ın içinde ve şerit kapalıyken o bileşen hiç
+    // çizilmiyor — yani kısayol da yok oluyor. Aramanın klavye yolu
+    // şeridi katlayan kullanıcıdan alınmamalı.
+    const user = userEvent.setup();
+    ciz();
+
+    await user.click(await screen.findByLabelText("Arama şeridini kapat"));
+    expect(aramaKutusu()).toBeNull();
+
+    await user.keyboard("{Control>}k{/Control}");
+
+    expect(aramaKutusu()).toBeTruthy();
+    expect(document.activeElement.tagName).toBe("INPUT");
+  });
+
+  it("ADLA AÇMAK ODAKLANMIYOR: oradaki niyet şeridi görmek", async () => {
+    const user = userEvent.setup();
+    ciz();
+
+    await user.click(await screen.findByLabelText("Arama şeridini kapat"));
+    await user.click(screen.getByLabelText("Arama şeridini aç"));
+
+    expect(document.activeElement.tagName).not.toBe("INPUT");
   });
 });

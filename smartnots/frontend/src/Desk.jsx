@@ -17,11 +17,13 @@ import { NotePage } from "./notes/NotePage.jsx";
 import { AddNoteDialog } from "./notes/AddNoteDialog.jsx";
 import { AddTopicDialog } from "./topics/AddTopicDialog.jsx";
 import { TopicsPanel } from "./topics/TopicsPanel.jsx";
+import { AccountMenu } from "./ui/AccountMenu.jsx";
 import { BosEkran } from "./ui/BosEkran.jsx";
 import { RailToggle } from "./ui/RailToggle.jsx";
 import { ResizeHandle } from "./ui/ResizeHandle.jsx";
 import {
   AGAC,
+  SERIT,
   readCollapsed,
   readWidth,
   writeCollapsed,
@@ -123,11 +125,48 @@ export default function Desk() {
   // saklanıyor.
   const [agacKapali, setAgacKapali] = useState(() => readCollapsed(AGAC));
 
+  // Şeridin katlanmışlığı. Okunan sayfaya yer açmanın üçüncü yolu:
+  // sol ray, sağ etiket rayı ve şerit. Üçü de katlanınca ekranda
+  // yalnız not kalıyor.
+  const [seritKapali, setSeritKapali] = useState(() => readCollapsed(SERIT));
+
+  // odakIstegi, şerit Ctrl+K ile açıldığında arama kutusuna odak
+  // verilmesini ister. Ada tıklayarak açmakta verilmiyor: orada niyet
+  // şeridi görmek, aramak değil.
+  const [odakIstegi, setOdakIstegi] = useState(false);
+
   function agaciKatla() {
     const yeni = !agacKapali;
     setAgacKapali(yeni);
     writeCollapsed(AGAC, yeni);
   }
+
+  // seridiAc, şeridi açar ya da kapatır. `odak`, açarken arama
+  // kutusuna odaklanılsın mı.
+  function seridiAc(acilsin, odak) {
+    setSeritKapali(!acilsin);
+    writeCollapsed(SERIT, !acilsin);
+    setOdakIstegi(Boolean(acilsin && odak));
+  }
+
+  // KAPALI ŞERİTTE Ctrl+K ŞERİDİ AÇIYOR.
+  //
+  // Kısayolun kendisi SearchBox'ın içinde ve şerit kapalıyken o
+  // bileşen hiç çizilmiyor — yani kısayol da yok oluyordu. Aramanın
+  // klavye yolu, şeridi katladığı için kullanıcıdan alınmamalı.
+  useEffect(() => {
+    if (!seritKapali) return;
+
+    function tus(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        seridiAc(true, true);
+      }
+    }
+
+    window.addEventListener("keydown", tus);
+    return () => window.removeEventListener("keydown", tus);
+  }, [seritKapali]);
 
   // yenile, ağacı ve sayıları yeniden çeker.
   //
@@ -304,35 +343,89 @@ export default function Desk() {
 
           30 seçildi çünkü not yüzeyinin üstünde ama mobil çekmecenin
           (z-40) ve tam sayfa katmanlarının (z-50) altında kalmalı. */}
-      <header className="relative z-30 flex items-center gap-2 px-3 py-2.5 border-b border-line/60 bg-gradient-to-r from-white via-white to-card/70 backdrop-blur">
-        <button
-          className={ghost + " lg:hidden"}
-          onClick={() => setDrawer("tree")}
-        >
-          Ağaç
-        </button>
-        <strong className="shrink-0 tracking-tight">SmartNots</strong>
+      <header
+        className={
+          "relative z-30 flex items-center gap-2 border-b border-line/60 " +
+          "bg-gradient-to-r from-white via-white to-card/70 backdrop-blur " +
+          (seritKapali ? "px-3 py-1" : "px-3 py-2.5")
+        }
+      >
+        {!seritKapali && (
+          <button
+            className={ghost + " lg:hidden"}
+            onClick={() => setDrawer("tree")}
+          >
+            Ağaç
+          </button>
+        )}
 
-        {/* ARAMA ORTADA. `SmartNots` solda, hesap ve çıkış sağda; iki
-            yanındaki `flex-1` boşluk kapsülü ortalıyor.
+        {/* IZGARA VE AD TEK DÜĞME. İkisi ayrı olsaydı aynı işin iki
+            yeri olurdu; ızgara da adın yanında dururken ne işe
+            yaradığını söylemezdi. Şimdi ızgara "bu bir anahtar" diyor,
+            ad da neyin anahtarı olduğunu.
+
+            Rayların ızgara düğmesiyle aynı dil: üç çizgi, aynı iş. */}
+        <button
+          type="button"
+          onClick={() => seridiAc(seritKapali, false)}
+          aria-expanded={!seritKapali}
+          aria-label={seritKapali ? "Arama şeridini aç" : "Arama şeridini kapat"}
+          title={seritKapali ? "Arama şeridini aç" : "Arama şeridini kapat"}
+          className={
+            "flex shrink-0 items-center rounded-xl text-ink transition-colors " +
+            "hover:bg-card focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 " +
+            (seritKapali ? "gap-1 px-1.5 py-0.5" : "gap-1.5 px-2 py-1")
+          }
+        >
+          <svg
+            width={seritKapali ? 13 : 16}
+            height={seritKapali ? 13 : 16}
+            viewBox="0 0 18 18"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            className="text-muted"
+          >
+            <path d="M3 5h12M3 9h12M3 13h12" />
+          </svg>
+          <strong
+            className={
+              "tracking-tight " + (seritKapali ? "text-[0.8125rem]" : "")
+            }
+          >
+            SmartNots
+          </strong>
+        </button>
+
+        {/* ARAMA ORTADA. Ad solda, hesap sağda; iki yanındaki `flex-1`
+            boşluk kapsülü ortalıyor.
 
             Çipler kapsülün altında olduğu için şerit ~48 pikselden
             ~76 piksele çıkıyor — bilinçli bir takas (09 design →
-            karar 12). */}
-        <div className="flex min-w-0 flex-1 justify-center px-2">
-          <SearchBox
-            onNotaGit={notSec}
-            onEtikete={etiketAc}
-            onTumunuGor={aramaAc}
-          />
-        </div>
+            karar 12). ŞERİT KAPANABİLİR olmasının sebebi de bu: okuma
+            sırasında o 76 piksel sayfadan çalınmış yer.
 
-        <div className="flex shrink-0 gap-2 items-center text-sm text-muted">
-          <span className="hidden sm:inline">{user.email}</span>
-          <button className={ghost} onClick={logout}>
-            Çıkış
-          </button>
-        </div>
+            Kapalıyken BİLEŞEN HİÇ ÇİZİLMİYOR, gizlenmiyor: gizlense
+            yerini korur ve kapatmanın bir anlamı kalmazdı. */}
+        {!seritKapali && (
+          <div className="flex min-w-0 flex-1 justify-center px-2">
+            <SearchBox
+              onNotaGit={notSec}
+              onEtikete={etiketAc}
+              onTumunuGor={aramaAc}
+              otomatikOdak={odakIstegi}
+            />
+          </div>
+        )}
+
+        {seritKapali && <div className="flex-1" />}
+
+        {/* Hesap ve ayarlar TEK BİLEŞENDE. Önce burada çıplak bir
+            e-posta ve bir "Çıkış" düğmesi duruyordu: şeridin sağını
+            en seyrek kullanılan iki şey dolduruyordu. */}
+        <AccountMenu user={user} onLogout={logout} kompakt={seritKapali} />
       </header>
 
       {/* YÜZEN KARTLAR. Önce her yüzey kenardan kenara bir dikdörtgendi

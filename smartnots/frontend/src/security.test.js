@@ -12,6 +12,24 @@ import { describe, expect, it } from "vitest";
 
 const KAYNAK = path.join(process.cwd(), "src");
 
+// IZINLI_DEPO, tarayıcı deposuna yazmasına izin verilen dosyalar ve her
+// birinin kullanabileceği anahtarlar.
+//
+// ADR-0027 kural 30 JETONU yasaklıyor, deponun kendisini değil. Liste
+// burada tek yerde duruyor: aşağıdaki iki test de onu okuyor — biri
+// listede olmayan dosyayı, öteki listede olan dosyanın ne sakladığını
+// sınırlıyor.
+const IZINLI_DEPO = {
+  "src/ui/tema.js": ['"smartnots.tema"'],
+  "src/ui/sidebarWidth.js": [
+    '"smartnots.headerCollapsed"',
+    '"smartnots.sidebarCollapsed"',
+    '"smartnots.sidebarWidth"',
+    '"smartnots.tagsCollapsed"',
+    '"smartnots.tagsWidth"',
+  ],
+};
+
 // kaynakDosyalari, src/ altındaki üretim dosyalarını döner.
 // Test dosyaları HARİÇ: onlar yasaklı deseni anlatmak için yazıyor.
 function kaynakDosyalari(dir = KAYNAK, out = []) {
@@ -67,11 +85,13 @@ describe("kaynak ağacı taraması", () => {
     // genişliği saklanıyor (design → karar 18), bu yüzden kural ADR'nin
     // söylediği yere çekildi.
     //
-    // İZİNLİ DOSYA TEK TEK yazılıyor, dizin ya da desenle değil: yeni bir
-    // dosya depoya yazmaya başlarsa bu test kırmızıya düşsün ve biri
-    // bakmak zorunda kalsın. Altındaki test de izinli dosyanın ne
+    // İZİNLİ DOSYALAR TEK TEK yazılıyor, dizin ya da desenle değil: yeni
+    // bir dosya depoya yazmaya başlarsa bu test kırmızıya düşsün ve biri
+    // bakmak zorunda kalsın. Altındaki test her izinli dosyanın ne
     // sakladığını ayrıca sınırlıyor.
-    const izinli = new Set(["src/ui/sidebarWidth.js"]);
+    //
+    // İkincisi 09'dan sonra girdi: seçilen tema (`src/ui/tema.js`).
+    const izinli = new Set(Object.keys(IZINLI_DEPO));
 
     const yasak = /localStorage|sessionStorage|document\.cookie/;
     const ihlaller = dosyalar.filter(
@@ -81,33 +101,31 @@ describe("kaynak ağacı taraması", () => {
     expect(ihlaller.map(kisaYol)).toEqual([]);
   });
 
-  it("depoya izinli dosya jetonla ilgili hiçbir şey tutmaz", () => {
-    // İzin dar: o dosya yalnız bir sayı saklıyor. Jeton, oturum ya da
-    // kullanıcı kimliğine dair bir kelime geçerse izin geçersiz.
-    const dosya = dosyalar.find((d) => kisaYol(d) === "src/ui/sidebarWidth.js");
-    expect(dosya).toBeTruthy();
+  it("depoya izinli dosyalar jetonla ilgili hiçbir şey tutmaz", () => {
+    // İzin dar: bu dosyalar bir sayı ve bir tema adı saklıyor. Jeton,
+    // oturum ya da kullanıcı kimliğine dair bir kelime geçerse izin
+    // geçersiz.
+    for (const [yol, beklenen] of Object.entries(IZINLI_DEPO)) {
+      const dosya = dosyalar.find((d) => kisaYol(d) === yol);
+      expect(dosya, yol + " bulunamadı").toBeTruthy();
 
-    const metin = oku(dosya);
+      const metin = oku(dosya);
 
-    expect(
-      /token|jeton|session|oturum|password|şifre|email|auth/i.test(metin),
-    ).toBe(false);
+      expect(
+        /token|jeton|session|oturum|password|şifre|email|auth/i.test(metin),
+        yol + " jetonla ilgili bir kelime taşıyor",
+      ).toBe(false);
 
-    // Kullandığı anahtarlar TEK TEK sayılı. Desen değil liste: üçüncü
-    // bir anahtar eklenirse bu test kırmızıya düşsün ve biri bakmak
-    // zorunda kalsın.
-    //
-    // İkincisi 06-zengin-metin'de girdi (sağ etiket rayının genişliği).
-    // Deseni `[a-zA-Z.]+` ile serbest bırakmak da bir seçenekti —
-    // reddedildi: o zaman "smartnots." ile başlayan her şey sessizce
-    // geçerdi ve bu testin tek işi tam olarak sessiz geçişi engellemek.
-    const anahtarlar = metin.match(/"smartnots\.[a-zA-Z.]+"/g) || [];
-    expect([...new Set(anahtarlar)].sort()).toEqual([
-      '"smartnots.sidebarCollapsed"',
-      '"smartnots.sidebarWidth"',
-      '"smartnots.tagsCollapsed"',
-      '"smartnots.tagsWidth"',
-    ]);
+      // Kullandığı anahtarlar TEK TEK sayılı. Desen değil liste: yeni
+      // bir anahtar eklenirse bu test kırmızıya düşsün ve biri bakmak
+      // zorunda kalsın.
+      //
+      // Deseni `[a-zA-Z.]+` ile serbest bırakmak da bir seçenekti —
+      // reddedildi: o zaman "smartnots." ile başlayan her şey sessizce
+      // geçerdi ve bu testin tek işi tam olarak sessiz geçişi engellemek.
+      const anahtarlar = metin.match(/"smartnots\.[a-zA-Z.]+"/g) || [];
+      expect([...new Set(anahtarlar)].sort(), yol).toEqual(beklenen);
+    }
   });
 
   it("eski getToken / setToken fonksiyonları kaldırılmıştır", () => {

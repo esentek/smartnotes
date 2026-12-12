@@ -24,7 +24,18 @@ import "@fontsource-variable/inter";
 import "@fontsource-variable/manrope";
 
 import { App } from "./routes.jsx";
+import { temaCiz, temaOku } from "./ui/tema.js";
 import "./index.css";
+
+// TEMA ÇİZİMDEN ÖNCE UYGULANIYOR.
+//
+// React'in içinde uygulansaydı sayfa önce varsayılan temayla çizilir,
+// hemen ardından seçilen temaya geçerdi — her açılışta gözle görülen
+// bir renk sıçraması olurdu.
+//
+// `temaCiz`, `temaKaydet` değil: burada saklanacak yeni bir karar yok,
+// saklanmış olan okunuyor.
+temaCiz(temaOku());
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>

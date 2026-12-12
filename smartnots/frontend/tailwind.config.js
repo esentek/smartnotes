@@ -1,51 +1,58 @@
 /** @type {import('tailwindcss').Config} */
+
+// RENKLER CSS DEĞİŞKENİNDEN OKUNUYOR, SABİT DEĞİL.
+//
+// Önce her ton doğrudan buraya yazılıydı (`ink: "#152128"`) ve tema
+// derleme anında sabitleniyordu. Tema değiştirmek için uygulamayı
+// yeniden derlemek gerekirdi.
+//
+// Şimdi her ton bir değişkenin adı; değerler `index.css` içinde, tema
+// başına bir blok hâlinde duruyor. `<html data-tema="kagit">` yazmak
+// bütün paleti değiştiriyor — tek satır, yeniden derleme yok.
+//
+// DEĞİŞKENLER RGB KANALI TUTUYOR ("21 33 40"), hex değil: Tailwind'in
+// saydamlık ekleri (`border-line/60`, `bg-ink/35`) ancak böyle
+// çalışıyor. `<alpha-value>` o eklerin yerine geçtiği yer; hex bir
+// değişkenin içine saydamlık enjekte edilemiyor ve o sınıflar sessizce
+// bozulurdu.
+const ton = (ad) => `rgb(var(--c-${ad}) / <alpha-value>)`;
+
 export default {
   content: ["./index.html", "./src/**/*.{js,jsx}"],
   theme: {
     extend: {
       colors: {
-        // Palet SERİN. Önceki sürüm sıcak kremdi (#f7f6f3 / #efece6) ve
-        // petrol mavisi vurguyla birlikte eski bir masaüstü uygulaması
-        // gibi duruyordu. Zemin vurguyla aynı tarafa çekildi: camgöbeği
-        // ailesi içinde yedi kademe.
-        ink: "#152128",
-        paper: "#f4f7f8",
-        card: "#e3eef2",
-        mist: "#d1e5ec",
-        line: "#bcd6de",
-        muted: "#5c7079",
-        accent: "#0e7490",
+        ink: ton("ink"),
+        paper: ton("paper"),
+        card: ton("card"),
+        mist: ton("mist"),
+        line: ton("line"),
+        muted: ton("muted"),
+        accent: ton("accent"),
 
         // Vurgunun açık tonu: seçili satırın zemini ve küçük etiketler.
         // `accent`'in kendisi zemin olarak çok koyu, üstündeki yazı
         // okunmuyor.
-        accentSoft: "#cfe6ec",
+        accentSoft: ton("accentSoft"),
 
-        // rail, sol kenar çubuğu zemini. Not yüzeyi BEYAZ oldu
-        // ve ağaç onunla karışmasin diye ayrı bir ton aldı.
-        // `card`tan daha koyu: `card` not satırlarının zemini ve
-        // ikisi aynı olsaydı ağaçla liste aynı görünürdü.
-        rail: "#d8e7ec",
+        // rail, sol kenar çubuğu zemini. Not yüzeyi BEYAZ ve ağaç
+        // onunla karışmasın diye ayrı bir ton aldı. `card`tan daha
+        // koyu: `card` not satırlarının zemini ve ikisi aynı olsaydı
+        // ağaçla liste aynı görünürdü.
+        rail: ton("rail"),
 
-        // İPLİĞİN TONLARI: gövdeden bir tık GRİ.
-        //
-        // Önce sıcak kâğıt tonuydu ve not yüzeyinin yanında sarıya
-        // kaçıyordu. Gri, gövdenin beyazından ayrılmaya yetiyor ama
-        // dikkati metinden çalmıyor — okunan şey hâlâ makale.
-        thread: "#f3f6f7",
-        threadLine: "#dbe5e9",
+        // İPLİĞİN TONLARI: gövdeden bir tık ayrı ama dikkati metinden
+        // çalmayacak kadar yakın — okunan şey hâlâ makale.
+        thread: ton("thread"),
+        threadLine: ton("threadLine"),
 
         // mark, açıklamalı metnin altındaki çizgi ve (i) işareti.
-        //
-        // AÇIK CAMGÖBEĞİ. Önce kırmızıydı (okunan metinde bir
-        // işaretten çok bir HATA gibi duruyordu), sonra koyu turkuaz
-        // (#0d9488 — ağır kalıyordu). Bu ton bağlantının koyu
-        // camgöbeğinden (#0e7490) daha açık, yani ikisi aynı cümlede
-        // ayırt ediliyor.
-        mark: "#06b6d4",
+        // Bağlantının rengi olan `accent`ten AYRI olmak zorunda: ikisi
+        // aynı cümlede geçtiğinde ayırt edilmeleri gerekiyor.
+        mark: ton("mark"),
 
         // markSoft, işaretin üstüne gelince beliren zemin.
-        markSoft: "#ecfbfe",
+        markSoft: ton("markSoft"),
       },
       fontFamily: {
         // ÜÇ AİLE, ÜÇ İŞ.
@@ -54,7 +61,7 @@ export default {
         //   sans     arayüz: ağaç, düğme, pencere
         //   label    küçük başlıklar: "İŞARETLİ CÜMLE", "ETİKETLER"
         //
-        // İkisi de `@fontsource` ile PAKETTEN geliyor (main.jsx):
+        // Üçü de `@fontsource` ile PAKETTEN geliyor (main.jsx):
         // dosyalar bizim sunucumuzdan iniyor, Google'a istek
         // gitmiyor.
 
