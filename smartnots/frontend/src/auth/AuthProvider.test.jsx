@@ -158,14 +158,14 @@ describe("oturum sönmesi bildirilir", () => {
   it("çalışırken düşen oturum kullanıcıya bildirilir", async () => {
     // İstek SESSİZCE DÜŞMEMELİ: kullanıcı yazdığının kaybolduğunu
     // anlamalı (spec → "Yenileme de başarısız").
-    let meSayisi = 0;
+    let meCount = 0;
 
     installFetch((path) => {
       if (path.endsWith("/auth/refresh")) {
         return unauthorized("auth.refresh_invalid");
       }
-      meSayisi++;
-      return meSayisi === 1
+      meCount++;
+      return meCount === 1
         ? ok({ id: "1", email: "omer@example.com" })
         : unauthorized("auth.session_expired");
     });
@@ -214,7 +214,7 @@ describe("çıkış", () => {
       return ok({ id: "1", email: "omer@example.com" });
     });
 
-    function CikisDugmesi() {
+    function LogoutButton() {
       const { status, logout } = useAuth();
       return (
         <div>
@@ -224,7 +224,7 @@ describe("çıkış", () => {
       );
     }
 
-    kur(<CikisDugmesi />);
+    kur(<LogoutButton />);
 
     await waitFor(() =>
       expect(screen.getByTestId("durum").textContent).toBe("authenticated"),
@@ -247,12 +247,12 @@ describe("sayfa yenilemesinde oturum kurtarma", () => {
     // GERÇEK SENARYO: kullanıcı sekmeyi on beş dakikadan uzun açık
     // bıraktı ya da sayfayı yeniledi. Erişim çerezi söndü, yenileme
     // çerezi (on beş gün) duruyor. Giriş ekranı GÖRÜNMEMELİ.
-    let meSayisi = 0;
+    let meCount = 0;
 
     installFetch((path) => {
       if (path.endsWith("/auth/refresh")) return ok(null);
-      meSayisi++;
-      return meSayisi === 1
+      meCount++;
+      return meCount === 1
         ? unauthorized("auth.no_session")
         : ok({ id: "1", email: "omer@example.com", displayName: "Ömer" });
     });

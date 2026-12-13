@@ -2,18 +2,18 @@
 
 import { describe, expect, it } from "vitest";
 
-import { araBasliklar, baslikNumarasi } from "./araBasliklar.js";
+import { subheadings, headingNumber } from "./subheadings.js";
 
-function metin(s) {
+function text(s) {
   return { type: "text", text: s };
 }
 
-function baslik(seviye, s) {
-  return { type: "heading", attrs: { level: seviye }, content: [metin(s)] };
+function title(level, s) {
+  return { type: "heading", attrs: { level: level }, content: [text(s)] };
 }
 
 function paragraf(s) {
-  return { type: "paragraph", content: s ? [metin(s)] : [] };
+  return { type: "paragraph", content: s ? [text(s)] : [] };
 }
 
 function belge(...cocuklar) {
@@ -22,13 +22,13 @@ function belge(...cocuklar) {
 
 describe("ara başlıkların türetilmesi", () => {
   it("gövdedeki başlıklar sırayla çıkıyor", () => {
-    const got = araBasliklar(
+    const got = subheadings(
       belge(
         paragraf("giriş yazısı"),
-        baslik(1, "Aggregate"),
+        title(1, "Aggregate"),
         paragraf("..."),
-        baslik(2, "Sınırlar"),
-        baslik(1, "Kaynaklar"),
+        title(2, "Sınırlar"),
+        title(1, "Kaynaklar"),
       ),
     );
 
@@ -38,45 +38,45 @@ describe("ara başlıkların türetilmesi", () => {
       "Kaynaklar",
     ]);
     // Sıra GÖVDEDEKİ sıra: liste gövdeyle aynı anda çiziliyor.
-    expect(got.map((h) => h.sira)).toEqual([0, 1, 2]);
+    expect(got.map((h) => h.order)).toEqual([0, 1, 2]);
     expect(got.map((h) => h.level)).toEqual([1, 2, 1]);
   });
 
   it("başlık yoksa liste boş, hata yok", () => {
-    expect(araBasliklar(belge(paragraf("yalnız metin")))).toEqual([]);
+    expect(subheadings(belge(paragraf("yalnız metin")))).toEqual([]);
   });
 
   it("boş belgede çökmüyor", () => {
-    expect(araBasliklar(belge())).toEqual([]);
-    expect(araBasliklar(null)).toEqual([]);
-    expect(araBasliklar(undefined)).toEqual([]);
-    expect(araBasliklar({})).toEqual([]);
+    expect(subheadings(belge())).toEqual([]);
+    expect(subheadings(null)).toEqual([]);
+    expect(subheadings(undefined)).toEqual([]);
+    expect(subheadings({})).toEqual([]);
   });
 
   it("boş başlık listeye GİRMİYOR", () => {
     // Kullanıcı başlık biçimi verip metni henüz yazmamış olabiliyor;
     // adsız bir satır tıklanabilir ama nereye gittiği okunamaz olurdu.
-    const got = araBasliklar(
+    const got = subheadings(
       belge(
         { type: "heading", attrs: { level: 1 }, content: [] },
-        baslik(1, "Dolu"),
-        { type: "heading", attrs: { level: 1 }, content: [metin("   ")] },
+        title(1, "Dolu"),
+        { type: "heading", attrs: { level: 1 }, content: [text("   ")] },
       ),
     );
 
     expect(got.map((h) => h.text)).toEqual(["Dolu"]);
     // Sıra BOŞLUKSUZ: atlanan başlıklar numarada boşluk bırakmıyor.
-    expect(got[0].sira).toBe(0);
+    expect(got[0].order).toBe(0);
   });
 
   it("alıntının İÇİNDEKİ başlık da bulunuyor", () => {
     // Başlık yalnız kökte durmuyor. Yalnız kökün çocuklarına
     // bakılsaydı bu başlık listeye hiç girmezdi ve kullanıcı gövdede
     // gördüğünü listede bulamazdı.
-    const got = araBasliklar(
+    const got = subheadings(
       belge({
         type: "blockquote",
-        content: [baslik(2, "Alıntının içindeki")],
+        content: [title(2, "Alıntının içindeki")],
       }),
     );
 
@@ -85,12 +85,12 @@ describe("ara başlıkların türetilmesi", () => {
 
   it("başlığın içindeki biçimli parçalar birleşiyor", () => {
     // Kalınlaştırılmış bir kelime ayrı bir metin düğümü oluyor.
-    const got = araBasliklar(
+    const got = subheadings(
       belge({
         type: "heading",
         attrs: { level: 1 },
         content: [
-          metin("Aggregate "),
+          text("Aggregate "),
           { type: "text", text: "nedir", marks: [{ type: "bold" }] },
         ],
       }),
@@ -101,8 +101,8 @@ describe("ara başlıkların türetilmesi", () => {
 
   it("seviye yoksa 1 sayılıyor", () => {
     // Sunucu da aynısını yapıyor (domain/document.go).
-    const got = araBasliklar(
-      belge({ type: "heading", content: [metin("Seviyesiz")] }),
+    const got = subheadings(
+      belge({ type: "heading", content: [text("Seviyesiz")] }),
     );
     expect(got[0].level).toBe(1);
   });
@@ -110,9 +110,9 @@ describe("ara başlıkların türetilmesi", () => {
 
 describe("ara başlığın numarası", () => {
   it("sayfa numarası ile sıra birleşiyor", () => {
-    expect(baslikNumarasi(2, 0)).toBe("2.1");
-    expect(baslikNumarasi(2, 1)).toBe("2.2");
-    expect(baslikNumarasi(1, 0)).toBe("1.1");
+    expect(headingNumber(2, 0)).toBe("2.1");
+    expect(headingNumber(2, 1)).toBe("2.2");
+    expect(headingNumber(1, 0)).toBe("1.1");
   });
 
   it("seviye numaraya GİRMİYOR", () => {
@@ -122,7 +122,7 @@ describe("ara başlığın numarası", () => {
     //
     // Aynı sayfadaki iki başlık, seviyeleri farklı olsa da sırayla
     // numaralanıyor.
-    expect(baslikNumarasi(3, 0)).toBe("3.1");
-    expect(baslikNumarasi(3, 1)).toBe("3.2");
+    expect(headingNumber(3, 0)).toBe("3.1");
+    expect(headingNumber(3, 1)).toBe("3.2");
   });
 });

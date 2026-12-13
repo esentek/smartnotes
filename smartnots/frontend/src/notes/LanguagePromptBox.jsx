@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 
 import { Sheet } from "../ui/Sheet.jsx";
 import { btn, btnSoft, field, ghost } from "../ui.js";
-import { SEMALAR, promptUret, semaBul } from "./dilPromptu.js";
+import { SEMALAR, promptUret, findSchema } from "./languagePrompt.js";
 
 // DilPromptuKutusu, dil notu için promptu kurar.
 //
@@ -29,24 +29,24 @@ import { SEMALAR, promptUret, semaBul } from "./dilPromptu.js";
 // gerektiren tek özellik. Diğer bütün kutular kendi içinde
 // tamamlanıyor; bu tamamlanmıyor ve bunu ekranın söylemesi gerekiyor
 // (11 design → karar 2).
-export function DilPromptuKutusu({
-  secilenMetin,
+export function LanguagePromptBox({
+  selectedText,
   onClose,
   onKopyalandi,
   onCevabimHazir,
 }) {
   const [adim, setAdim] = useState("uyari");
   const [sema, setSema] = useState("");
-  const [metin, setMetin] = useState(secilenMetin || "");
-  const [soru, setSoru] = useState("");
+  const [text, setMetin] = useState(selectedText || "");
+  const [question, setSoru] = useState("");
   const [kopyalandi, setKopyalandi] = useState(false);
-  const [hata, setHata] = useState("");
+  const [err, setHata] = useState("");
 
-  const secili = semaBul(sema);
+  const selected = findSchema(sema);
 
   const prompt = useMemo(
-    () => promptUret(sema, metin, soru),
-    [sema, metin, soru],
+    () => promptUret(sema, text, question),
+    [sema, text, question],
   );
 
   async function kopyala() {
@@ -111,29 +111,29 @@ export function DilPromptuKutusu({
               type="button"
               onClick={() => setSema(s.id)}
               aria-pressed={sema === s.id}
-              title={s.aciklama}
+              title={s.annotation}
               className={
                 sema === s.id
                   ? "rounded-xl border border-mark bg-mist px-3 py-1.5 text-sm font-medium text-mark"
                   : "rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-sm text-muted hover:border-mark"
               }
             >
-              {s.ad}
+              {s.name}
             </button>
           ))}
         </div>
       </div>
 
-      {secili && (
+      {selected && (
         <>
           <div>
             <p className="mb-1 text-sm font-medium text-ink">
-              {secili.metinEtiketi}
+              {selected.textLabel}
             </p>
             <textarea
               className={field + " h-20"}
-              value={metin}
-              placeholder={secili.metinYerTutucu}
+              value={text}
+              placeholder={selected.textPlaceholder}
               onChange={(e) => setMetin(e.target.value)}
             />
           </div>
@@ -147,7 +147,7 @@ export function DilPromptuKutusu({
             </p>
             <textarea
               className={field + " h-16"}
-              value={soru}
+              value={question}
               placeholder="burada ne demek istiyor?"
               onChange={(e) => setSoru(e.target.value)}
             />
@@ -170,14 +170,14 @@ export function DilPromptuKutusu({
               />
               <p className="mt-1 text-xs leading-5 text-muted">
                 Bu metni değiştirme — uygulama dönen cevabı tanımayabilir. Kendi
-                cümleni yalnız <b>Sorun</b> kutusuna yaz.
+                cümleni yalnız <b>Sorun</b> kutusuna write.
               </p>
             </div>
           )}
         </>
       )}
 
-      {hata && <p className="text-sm leading-6 text-red-700">{hata}</p>}
+      {err && <p className="text-sm leading-6 text-red-700">{err}</p>}
 
       {/* TEK İŞLEM, EN ALTTA. Yanında sıradaki adım yazılı: kutu
           kapandıktan sonra ne yapılacağını kullanıcının hatırlamasına

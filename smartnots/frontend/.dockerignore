@@ -1,0 +1,15 @@
+# Derleme bağlamına GİRMEYECEKLER.
+#
+# Bu dosya olmadan `COPY . .` adımı node_modules'ü (yüz megabaytlarca dosya)
+# imaja taşıyor. İki bedeli var: derleme dakikalarca sürüyor, ve daha kötüsü
+# MAKİNEDEKİ paketler konteynerin kendi kurduklarının ÜZERİNE yazılıyor —
+# yani imaj, makinede ne varsa onunla derleniyor. Bazı npm paketleri
+# işletim sistemine göre derlenmiş ikili dosya taşıyor; Windows'ta kurulmuş
+# bir paket Alpine Linux konteynerinde çalışmıyor.
+node_modules
+dist
+
+# Derleme için gerekmeyenler.
+.env
+.env.*
+*.log

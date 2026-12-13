@@ -35,11 +35,61 @@ let refreshInFlight = null;
 // (kullanıcıya gösterilir) — ADR-0014.
 export class ApiError extends Error {
   constructor(status, code, message) {
-    super(message || "istek başarısız");
+    super(message || defaultMessage(status));
     this.name = "ApiError";
     this.status = status;
     this.code = code;
   }
+}
+
+// varsayilanMesaj, sunucu bir mesaj GÖNDEREMEDİĞİNDE gösterilecek yazı.
+//
+// Buraya düşmek, yanıtın bizim hata gövdemiz OLMADIĞI anlamına geliyor:
+// uygulama yeniden başlıyor ve vekil sunucu 502 veriyordur, ya da araya
+// giren bir katman kendi HTML hata sayfasını döndürmüştür.
+//
+// Önce tek bir "istek başarısız" yazıyordu ve bu yanlıştı: kullanıcı
+// şifresini yanlış yazdığını mı yoksa sunucunun kapalı olduğunu mu
+// anlayacağını bilemiyordu. İkisi FARKLI şeyler — birinde yazdığını
+// düzeltmesi, ötekinde beklemesi gerekiyor.
+function defaultMessage(status) {
+  if (status === 0) {
+    return "Sunucuya ulaşılamadı. Bağlantını kontrol edip tekrar dene.";
+  }
+  if (status >= 500) {
+    return "Sunucu şu an yanıt veremiyor. Birazdan tekrar dene.";
+  }
+  if (status === 401 || status === 403) {
+    return "Bu işlem için yetkin yok.";
+  }
+  return "İstek tamamlanamadı. Tekrar dene.";
+}
+
+// KIMLIK_UCLARI, 401'i "oturum söndü" DİYE OKUNMAYACAK uçlar.
+//
+// Bu uçlarda 401, kullanıcının yazdığı bilginin yanlış olduğunu söylüyor —
+// oturumun öldüğünü değil. Zaten oturum açmak için çağrılıyorlar.
+//
+// Ayrım olmasaydı: başka bir sekmede oturumu açıkken giriş sayfasında
+// şifresini yanlış yazan kullanıcı için istemci yenileme isteği atardı.
+// Yenileme jetonu TEK KULLANIMLIK ve dönüyor; işaretli bir jeton ikinci kez
+// gelirse sunucu bunu hırsızlık sayıp o hesabın BÜTÜN oturumlarını düşürüyor
+// (ADR-0029). Yani bir yazım hatası, çalışan oturumu da düşürebilirdi.
+//
+// Üstelik yenileme başarısız olduğunda `onSessionLost()` çağrılıyor: hiç
+// oturumu olmayan bir ziyaretçi, şifresini yanlış yazdığı için "oturumunuz
+// doldu" uyarısı görüyordu.
+const IDENTITY_PATHS = [
+  "/auth/login",
+  "/auth/register",
+  "/auth/refresh",
+  "/auth/password-reset",
+  "/auth/password-reset-codes",
+  "/auth/verification-codes",
+];
+
+function isIdentityPath(path) {
+  return IDENTITY_PATHS.includes(path);
 }
 
 async function send(path, options = {}) {
@@ -49,7 +99,8 @@ async function send(path, options = {}) {
   // dizesi var ve onu tarayıcı üretiyor. Başlık elle yazılırsa sınır
   // eksik kalıyor ve sunucu gövdeyi hiç çözemiyor — hata da
   // "istekte dosya yok" diye görünüyor, yani sebebi göstermiyor.
-  const dosyaMi = typeof FormData !== "undefined" && options.body instanceof FormData;
+  const isFile =
+    typeof FormData !== "undefined" && options.body instanceof FormData;
 
   const init = {
     ...options,
@@ -57,7 +108,7 @@ async function send(path, options = {}) {
     // oturum çerezini göndermez ve her istek 401 alır.
     credentials: "include",
     headers: {
-      ...(dosyaMi ? {} : { "Content-Type": "application/json" }),
+      ...(isFile ? {} : { "Content-Type": "application/json" }),
       ...(options.headers || {}),
     },
   };
@@ -110,9 +161,19 @@ function refreshOnce() {
 // Bedeli: hiç girmemiş bir ziyaretçi için açılışta bir fazladan istek.
 // Doğru çalışan bir oturumun yanında bu ucuz.
 export async function request(path, options = {}, retry = true) {
-  let res = await send(path, options);
+  let res;
+  try {
+    res = await send(path, options);
+  } catch {
+    // fetch AĞA HİÇ ÇIKAMADIĞINDA fırlatıyor: sunucu kapalı, ağ yok ya da
+    // isim çözülemedi. Durum kodu yok, bu yüzden 0 veriyoruz.
+    //
+    // Yakalanmasaydı kullanıcıya tarayıcının İngilizce "Failed to fetch"
+    // yazısı görünürdü.
+    throw new ApiError(0, "network.unreachable", "");
+  }
 
-  if (res.status === 401 && retry && path !== "/auth/refresh") {
+  if (res.status === 401 && retry && !isIdentityPath(path)) {
     const yenilendi = await refreshOnce();
     if (yenilendi) {
       // İstek tekrarlanıyor; bu kez retry kapalı.

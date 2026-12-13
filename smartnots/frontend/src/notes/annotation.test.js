@@ -7,17 +7,17 @@ import { Editor } from "@tiptap/core";
 import { Fragment, Slice } from "@tiptap/pm/model";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ACIKLAMA_ISARETI, eklentiler } from "./editorSchema.js";
+import { ANNOTATION_MARK, eklentiler } from "./editorSchema.js";
 import { normalleBicimler } from "./pasteNormalize.js";
 
 let editor = null;
-let kutu = null;
+let box = null;
 
 afterEach(() => {
   if (editor) editor.destroy();
   editor = null;
-  if (kutu) kutu.remove();
-  kutu = null;
+  if (box) box.remove();
+  box = null;
 });
 
 // kur, sinanacak editoru kurar.
@@ -26,12 +26,12 @@ afterEach(() => {
 // belgeye eklenen bir editor, paralel kosan baska test dosyalarinin
 // jsdom temizligine karisip sahipsiz hata uretiyordu.
 function kur(content) {
-  kutu = document.createElement("div");
-  editor = new Editor({ element: kutu, extensions: eklentiler(), content });
+  box = document.createElement("div");
+  editor = new Editor({ element: box, extensions: eklentiler(), content });
   return editor;
 }
 
-const KIMLIK = "6512a1b2c3d4e5f6a7b8c9d0";
+const IDENTITY = "6512a1b2c3d4e5f6a7b8c9d0";
 
 describe("açıklama işareti", () => {
   it("metnin altına noktalı çizgi koyuyor, ZEMİN koymuyor", () => {
@@ -40,11 +40,11 @@ describe("açıklama işareti", () => {
     const e = kur("<p>bir iki</p>");
     e.chain()
       .setTextSelection({ from: 1, to: 4 })
-      .setMark(ACIKLAMA_ISARETI, { id: KIMLIK })
+      .setMark(ANNOTATION_MARK, { id: IDENTITY })
       .run();
 
     const html = e.getHTML();
-    expect(html).toContain('data-annotation-id="' + KIMLIK + '"');
+    expect(html).toContain('data-annotation-id="' + IDENTITY + '"');
     expect(html).toContain('class="aciklama"');
 
     // Biçim CSS sınıfında; satır içi `style` ile zemin verilmiyor.
@@ -60,7 +60,7 @@ describe("açıklama işareti", () => {
     e.chain()
       .setTextSelection({ from: 1, to: 4 })
       .setHighlight({ color: "#fef08a" })
-      .setMark(ACIKLAMA_ISARETI, { id: KIMLIK })
+      .setMark(ANNOTATION_MARK, { id: IDENTITY })
       .run();
 
     const html = e.getHTML();
@@ -75,15 +75,15 @@ describe("açıklama işareti", () => {
     const e = kur("<p>bir iki</p>");
     e.chain()
       .setTextSelection({ from: 1, to: 4 })
-      .setMark(ACIKLAMA_ISARETI, { id: KIMLIK })
+      .setMark(ANNOTATION_MARK, { id: IDENTITY })
       .run();
 
     // İmleç işaretin BİTTİĞİ yere konuyor ve yazılıyor.
     e.chain().setTextSelection({ from: 4, to: 4 }).insertContent("X").run();
 
-    const govde = e.getJSON().content[0].content;
-    const isaretli = govde
-      .filter((p) => (p.marks || []).some((m) => m.type === ACIKLAMA_ISARETI))
+    const body = e.getJSON().content[0].content;
+    const isaretli = body
+      .filter((p) => (p.marks || []).some((m) => m.type === ANNOTATION_MARK))
       .map((p) => p.text)
       .join("");
 
@@ -103,16 +103,16 @@ describe("açıklama işareti", () => {
 
     e.chain()
       .setTextSelection({ from: 1, to: 4 })
-      .setMark(ACIKLAMA_ISARETI, { id: KIMLIK })
+      .setMark(ANNOTATION_MARK, { id: IDENTITY })
       .run();
     e.chain()
       .setTextSelection({ from: 1, to: 4 })
-      .setMark(ACIKLAMA_ISARETI, { id: ikinci })
+      .setMark(ANNOTATION_MARK, { id: ikinci })
       .run();
 
     const html = e.getHTML();
     expect(html).toContain(ikinci);
-    expect(html).not.toContain(KIMLIK);
+    expect(html).not.toContain(IDENTITY);
   });
 });
 
@@ -134,7 +134,7 @@ describe("yapıştırmada açıklama", () => {
         content: [
           {
             type: "text",
-            marks: [{ type: ACIKLAMA_ISARETI, attrs: { id: KIMLIK } }],
+            marks: [{ type: ANNOTATION_MARK, attrs: { id: IDENTITY } }],
             text: "açıklamalı cümle",
           },
         ],
@@ -144,8 +144,8 @@ describe("yapıştırmada açıklama", () => {
     const cikan = normalleBicimler(gelen, e.schema);
     const json = cikan.content.toJSON();
 
-    expect(JSON.stringify(json)).not.toContain(ACIKLAMA_ISARETI);
-    expect(JSON.stringify(json)).not.toContain(KIMLIK);
+    expect(JSON.stringify(json)).not.toContain(ANNOTATION_MARK);
+    expect(JSON.stringify(json)).not.toContain(IDENTITY);
     expect(json[0].content[0].text).toBe("açıklamalı cümle");
   });
 
@@ -160,7 +160,7 @@ describe("yapıştırmada açıklama", () => {
           {
             type: "text",
             marks: [
-              { type: ACIKLAMA_ISARETI, attrs: { id: KIMLIK } },
+              { type: ANNOTATION_MARK, attrs: { id: IDENTITY } },
               { type: "bold" },
               { type: "highlight", attrs: { color: "#fef08a" } },
             ],
@@ -170,10 +170,12 @@ describe("yapıştırmada açıklama", () => {
       },
     ]);
 
-    const metin = JSON.stringify(normalleBicimler(gelen, e.schema).content.toJSON());
+    const text = JSON.stringify(
+      normalleBicimler(gelen, e.schema).content.toJSON(),
+    );
 
-    expect(metin).not.toContain(ACIKLAMA_ISARETI);
-    expect(metin).toContain("bold");
-    expect(metin).toContain("#fef08a");
+    expect(text).not.toContain(ANNOTATION_MARK);
+    expect(text).toContain("bold");
+    expect(text).toContain("#fef08a");
   });
 });

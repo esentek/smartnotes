@@ -8,21 +8,21 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { TEMALAR, temaCiz, temaKaydet, temaOku } from "./tema.js";
+import { TEMALAR, applyTheme, temaKaydet, temaOku } from "./theme.js";
 
 // basHarfler, profil dairesinde görünen harfler.
 //
 // Gerçek bir profil resmi YOK: yükleme uçları yok ve bir avatar için
 // resim deposu açmak bu işin on katı. Ad yoksa e-postanın ilk harfi
 // kullanılıyor — daire hiçbir zaman boş kalmıyor.
-export function basHarfler(ad, eposta) {
-  const kaynak = (ad || "").trim();
+export function initials(name, eposta) {
+  const source = (name || "").trim();
 
-  if (kaynak) {
-    const parcalar = kaynak.split(/\s+/).filter(Boolean);
-    const ilk = parcalar[0]?.[0] || "";
-    const son = parcalar.length > 1 ? parcalar[parcalar.length - 1][0] : "";
-    return (ilk + son).toLocaleUpperCase("tr");
+  if (source) {
+    const parts = source.split(/\s+/).filter(Boolean);
+    const first = parts[0]?.[0] || "";
+    const last = parts.length > 1 ? parts[parts.length - 1][0] : "";
+    return (first + last).toLocaleUpperCase("tr");
   }
 
   return ((eposta || "?")[0] || "?").toLocaleUpperCase("tr");
@@ -31,8 +31,14 @@ export function basHarfler(ad, eposta) {
 // `kompakt`, şerit kapalıyken geçerli: ad gizleniyor ve daire ile
 // dişli küçülüyor. Şeridin kapalı hâli ~36 piksel ve normal ölçüler
 // oraya sığmıyor — ad zaten menünün içinde duruyor.
-export function AccountMenu({ user, onLogout, kompakt }) {
-  const [acik, setAcik] = useState(false);
+// onHesapAyarlari, hesap sayfasına götüren geri çağırma.
+//
+// BURADA <Link> YOK ve bu bilinçli: AccountMenu bir ui/ bileşeni, yani
+// yönlendirmeyi bilmiyor. Link konsaydı bileşen bir Router'ın İÇİNDE
+// olmak zorunda kalırdı ve tek başına çizilen testleri kırılırdı.
+// Nereye gidileceğini çağıran taraf (Desk) biliyor.
+export function AccountMenu({ user, onLogout, onHesapAyarlari, kompakt }) {
+  const [open, setAcik] = useState(false);
 
   // temaAcik, tema listesinin açık olup olmadığı. Menü açılınca HER
   // ZAMAN kapalı başlıyor: menünün ilk hâli üç satır, tema isteyen
@@ -49,32 +55,32 @@ export function AccountMenu({ user, onLogout, kompakt }) {
   const [kayitli, setKayitli] = useState(() => temaOku());
   const [onizleme, setOnizleme] = useState(() => temaOku());
 
-  const kutu = useRef(null);
+  const box = useRef(null);
 
   useEffect(() => {
-    if (!acik) return;
+    if (!open) return;
 
     function disariTikla(e) {
-      if (kutu.current && !kutu.current.contains(e.target)) kapat();
+      if (box.current && !box.current.contains(e.target)) close();
     }
-    function tusaBas(e) {
-      if (e.key === "Escape") kapat();
+    function pressKey(e) {
+      if (e.key === "Escape") close();
     }
 
     document.addEventListener("mousedown", disariTikla);
-    document.addEventListener("keydown", tusaBas);
+    document.addEventListener("keydown", pressKey);
     return () => {
       document.removeEventListener("mousedown", disariTikla);
-      document.removeEventListener("keydown", tusaBas);
+      document.removeEventListener("keydown", pressKey);
     };
-  }, [acik]);
+  }, [open]);
 
   // kapat, menüyü kapatır ve DENENEN TEMAYI GERİ ALIR.
   //
   // Uygulanmamış bir deneme ekranda kalsaydı kullanıcı sayfayı
   // yenileyene kadar seçmediği bir temaya bakardı.
-  function kapat() {
-    temaCiz(kayitli);
+  function close() {
+    applyTheme(kayitli);
     setOnizleme(kayitli);
     setAcik(false);
     setTemaAcik(false);
@@ -82,8 +88,8 @@ export function AccountMenu({ user, onLogout, kompakt }) {
 
   // temaDene, temayı yalnız ekrana uygular. Saklamıyor: menü açık
   // kalıyor ve kullanıcı üçünü arka arkaya görebiliyor.
-  function temaDene(deger) {
-    setOnizleme(temaCiz(deger));
+  function tryTheme(value) {
+    setOnizleme(applyTheme(value));
   }
 
   // temaOnayla, denenen temayı kalıcı yapar ve menüyü kapatır.
@@ -93,11 +99,11 @@ export function AccountMenu({ user, onLogout, kompakt }) {
     setTemaAcik(false);
   }
 
-  const ad = (user?.displayName || "").trim();
+  const name = (user?.displayName || "").trim();
   const eposta = user?.email || "";
 
   return (
-    <div className="relative shrink-0" ref={kutu}>
+    <div className="relative shrink-0" ref={box}>
       <div className="flex items-center gap-2">
         {/* PROFİL DAİRESİ VE AD TEK DÜĞMEDE DEĞİL: daire ve ad kimlik
             bilgisi, menüyü açan şey dişli. İkisi aynı düğme olsaydı
@@ -111,7 +117,7 @@ export function AccountMenu({ user, onLogout, kompakt }) {
             (kompakt ? "h-6 w-6 text-[0.625rem]" : "h-8 w-8 text-[0.6875rem]")
           }
         >
-          {basHarfler(ad, eposta)}
+          {initials(name, eposta)}
         </span>
 
         {/* Ad DAR EKRANDA ve ŞERİT KAPALIYKEN GİZLİ: ortadaki arama
@@ -119,22 +125,22 @@ export function AccountMenu({ user, onLogout, kompakt }) {
             daireden ve menüden okunuyor. */}
         {!kompakt && (
           <span className="hidden max-w-[10rem] truncate text-sm text-ink sm:inline">
-            {ad || eposta}
+            {name || eposta}
           </span>
         )}
 
         <button
           type="button"
           aria-label="Ayarlar"
-          aria-expanded={acik}
+          aria-expanded={open}
           aria-haspopup="menu"
-          onClick={() => (acik ? kapat() : setAcik(true))}
+          onClick={() => (open ? close() : setAcik(true))}
           className={
             "flex shrink-0 items-center justify-center rounded-xl " +
             "border border-line text-muted " +
             (kompakt ? "h-6 w-6" : "h-8 w-8") +
             " " +
-            (acik ? "bg-card" : "bg-white hover:bg-card")
+            (open ? "bg-card" : "bg-white hover:bg-card")
           }
         >
           {/* Dişli INLINE SVG: ikon yazı tipi yok ve emoji yazı
@@ -162,7 +168,7 @@ export function AccountMenu({ user, onLogout, kompakt }) {
         </button>
       </div>
 
-      {acik && (
+      {open && (
         <div
           role="menu"
           // SAĞA hizalı: düğme şeridin sağ ucunda, sola hizalı açılsa
@@ -173,11 +179,26 @@ export function AccountMenu({ user, onLogout, kompakt }) {
               hesaptasın" sorusunun cevabı. Düğme gibi çizilseydi
               tıklanınca bir şey olmasını beklerdi. */}
           <div className="px-3 pb-2">
-            {ad && <p className="truncate text-sm text-ink">{ad}</p>}
+            {name && <p className="truncate text-sm text-ink">{name}</p>}
             <p className="truncate text-xs text-muted">{eposta}</p>
           </div>
 
           <div className="my-1 h-px bg-line" />
+
+          {/* HESAP AYARLARI TEMADAN ÖNCE: menüdeki sıra ihtiyaç
+              sıklığına göre değil KAPSAMA göre — hesabın kendisi
+              görünümünden önce gelir. */}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              close();
+              onHesapAyarlari?.();
+            }}
+            className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-card"
+          >
+            Hesap ayarları
+          </button>
 
           <button
             type="button"
@@ -195,14 +216,14 @@ export function AccountMenu({ user, onLogout, kompakt }) {
           {temaAcik && (
             <div role="group" aria-label="Tema">
               {TEMALAR.map((t) => {
-                const bakilan = t.deger === onizleme;
+                const bakilan = t.value === onizleme;
                 return (
                   <button
-                    key={t.deger}
+                    key={t.value}
                     type="button"
                     role="menuitemradio"
                     aria-checked={bakilan}
-                    onClick={() => temaDene(t.deger)}
+                    onClick={() => tryTheme(t.value)}
                     className={
                       "flex w-full items-start gap-2 py-1.5 pl-3 pr-3 text-left hover:bg-card " +
                       (bakilan ? "text-accent" : "")
@@ -213,8 +234,8 @@ export function AccountMenu({ user, onLogout, kompakt }) {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm">
-                        {t.ad}
-                        {t.deger === kayitli && (
+                        {t.name}
+                        {t.value === kayitli && (
                           <span className="ml-1.5 text-xs text-muted">
                             (şu anki)
                           </span>
@@ -260,10 +281,20 @@ export function AccountMenu({ user, onLogout, kompakt }) {
             type="button"
             role="menuitem"
             onClick={() => {
-              kapat();
+              close();
               onLogout();
             }}
-            className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-card"
+            // ÇIKIŞ AYRI ZEMİNDE. Öteki girişler hesabın içinde bir
+            // yere götürüyor; bu uygulamadan ÇIKARIYOR ve geri dönmek
+            // yeniden giriş yapmayı gerektiriyor. Aynı beyaz zeminde
+            // dursaydı yanlışlıkla tıklanan bir satır olurdu.
+            //
+            // Renk kırmızı ailesinden ama "hata" tonundan daha açık:
+            // çıkış bir hata değil, geri alınması pahalı bir eylem.
+            className={
+              "flex w-full items-center px-3 py-2 text-left text-sm " +
+              "bg-red-50 text-red-700 hover:bg-red-100"
+            }
           >
             Çıkış
           </button>

@@ -22,31 +22,31 @@ export function NoteActions({
   // Sayfa işlemleri (ADR-0036). Bölüm eklemek yalnız not listesindeki
   // kutudan yapılabiliyordu; nota girdikten sonra geri dönmek
   // gerekiyordu. İkisi de buradan yapılabiliyor artık.
-  onBolumEkle,
-  onAraBaslikEkle,
+  onAddSection,
+  onAddSubheading,
 }) {
-  const [acik, setAcik] = useState(false);
-  const kutu = useRef(null);
+  const [open, setAcik] = useState(false);
+  const box = useRef(null);
 
   // Dışarı tıklayınca ve Escape ile kapanıyor. İkisi de olmazsa menü
   // açık kalıyor ve sayfanın geri kalanı tıklanamıyormuş gibi duruyor.
   useEffect(() => {
-    if (!acik) return;
+    if (!open) return;
 
     function disariTikla(e) {
-      if (kutu.current && !kutu.current.contains(e.target)) setAcik(false);
+      if (box.current && !box.current.contains(e.target)) setAcik(false);
     }
-    function tusaBas(e) {
+    function pressKey(e) {
       if (e.key === "Escape") setAcik(false);
     }
 
     document.addEventListener("mousedown", disariTikla);
-    document.addEventListener("keydown", tusaBas);
+    document.addEventListener("keydown", pressKey);
     return () => {
       document.removeEventListener("mousedown", disariTikla);
-      document.removeEventListener("keydown", tusaBas);
+      document.removeEventListener("keydown", pressKey);
     };
-  }, [acik]);
+  }, [open]);
 
   function sec(islem) {
     setAcik(false);
@@ -54,11 +54,11 @@ export function NoteActions({
   }
 
   return (
-    <div className="relative shrink-0" ref={kutu}>
+    <div className="relative shrink-0" ref={box}>
       <button
         type="button"
         aria-label="İşlemler"
-        aria-expanded={acik}
+        aria-expanded={open}
         aria-haspopup="menu"
         onClick={() => setAcik((v) => !v)}
         // KUTU HER ZAMAN GÖRÜNÜR. Önce yalnız imleçle beliriyordu;
@@ -67,7 +67,7 @@ export function NoteActions({
         className={
           "rounded-xl border border-line px-2.5 py-1 text-xl leading-none " +
           "text-muted " +
-          (acik ? "bg-card" : "bg-white hover:bg-card")
+          (open ? "bg-card" : "bg-white hover:bg-card")
         }
       >
         {/* Üç nokta TEK KARAKTER (U+22EF): üç ayrı nokta yazıldığında
@@ -75,7 +75,7 @@ export function NoteActions({
         ⋯
       </button>
 
-      {acik && (
+      {open && (
         <div
           role="menu"
           // Menü SOLA hizalı: düğme artık künyenin sol tarafında, sağa
@@ -110,18 +110,18 @@ export function NoteActions({
               İkisi farklı şeye dokunuyor: biri notun kendisine, öteki
               notun sayfalarına. Aynı bölmede dururken "Taşı" ile
               "Bölüm ekle" aynı türden iş gibi okunuyordu. */}
-          {(onBolumEkle || onAraBaslikEkle) && (
+          {(onAddSection || onAddSubheading) && (
             <>
               <Ayirici />
-              {onBolumEkle && (
-                <Oge onClick={() => sec(onBolumEkle)}>Bölüm ekle</Oge>
+              {onAddSection && (
+                <Oge onClick={() => sec(onAddSection)}>Bölüm ekle</Oge>
               )}
               {/* ARA BAŞLIK bölüm DEĞİL: bu sayfanın gövdesine başlık
                   koyuyor (ADR-0036 madde 4). Bölümler düz, iç içe
                   geçmiyor; sayfa içindeki derinlik bununla
                   sağlanıyor. */}
-              {onAraBaslikEkle && (
-                <Oge onClick={() => sec(onAraBaslikEkle)}>Ara başlık ekle</Oge>
+              {onAddSubheading && (
+                <Oge onClick={() => sec(onAddSubheading)}>Ara başlık ekle</Oge>
               )}
             </>
           )}

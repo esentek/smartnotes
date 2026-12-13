@@ -25,9 +25,9 @@
 // Kalıcı bir kimlik gerekmiyor çünkü bu bir SAYFA İÇİ gezinme — kayıt
 // dışına çıkan bir referans değil. Bölümler arası referans için ise
 // bölümün kendi kimliği var (ADR-0036).
-export function araBasliklar(belge) {
+export function subheadings(belge) {
   const out = [];
-  gez(belge, out);
+  walk(belge, out);
   return out;
 }
 
@@ -37,22 +37,22 @@ export function araBasliklar(belge) {
 // alıntının ya da liste maddesinin içinde de olabilir. Yalnız kökün
 // çocuklarına bakılsaydı o başlıklar listeye hiç girmezdi ve
 // kullanıcı gövdede gördüğü başlığı listede bulamazdı.
-function gez(dugum, out) {
-  if (!dugum || typeof dugum !== "object") return;
+function walk(node, out) {
+  if (!node || typeof node !== "object") return;
 
-  if (dugum.type === "heading") {
-    const metin = duzMetin(dugum).trim();
+  if (node.type === "heading") {
+    const text = plainText(node).trim();
 
     // BOŞ BAŞLIK LİSTEYE GİRMİYOR. Kullanıcı başlık biçimi verip
     // metni henüz yazmamış olabiliyor; adsız bir satır tıklanabilir
     // ama nereye gittiği okunamaz olurdu.
-    if (metin !== "") {
+    if (text !== "") {
       out.push({
-        sira: out.length,
+        order: out.length,
         // Seviye yoksa 1 sayılıyor: sunucu da aynısını yapıyor
         // (domain/document.go → temizDugumNitelikleri).
-        level: dugum.attrs?.level || 1,
-        text: metin,
+        level: node.attrs?.level || 1,
+        text: text,
       });
     }
 
@@ -61,16 +61,16 @@ function gez(dugum, out) {
     return;
   }
 
-  for (const c of dugum.content || []) gez(c, out);
+  for (const c of node.content || []) walk(c, out);
 }
 
 // duzMetin, bir düğümün altındaki metni birleştirir.
-function duzMetin(dugum) {
-  if (!dugum || typeof dugum !== "object") return "";
-  if (dugum.type === "text") return dugum.text || "";
+function plainText(node) {
+  if (!node || typeof node !== "object") return "";
+  if (node.type === "text") return node.text || "";
 
   let s = "";
-  for (const c of dugum.content || []) s += duzMetin(c);
+  for (const c of node.content || []) s += plainText(c);
   return s;
 }
 
@@ -84,6 +84,6 @@ function duzMetin(dugum) {
 // seviyelerini tutarlı kullandığını varsaymayı gerektirir. Yapıştırılan
 // bir makalede h1 ve h3 yan yana olabiliyor ve o varsayım tutmuyor.
 // Düz sıra yanlış bir şey söylemiyor.
-export function baslikNumarasi(sayfaNumarasi, sira) {
-  return `${sayfaNumarasi}.${sira + 1}`;
+export function headingNumber(pageNumber, order) {
+  return `${pageNumber}.${order + 1}`;
 }

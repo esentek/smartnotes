@@ -14,7 +14,7 @@ export function LoginPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [hata, setHata] = useState("");
+  const [err, setHata] = useState("");
   const [gonderiliyor, setGonderiliyor] = useState(false);
 
   if (status === AUTH_AUTHENTICATED) {
@@ -85,9 +85,9 @@ export function LoginPage() {
           />
         </label>
 
-        {hata && (
+        {err && (
           <p role="alert" className="text-sm text-red-700">
-            {hata}
+            {err}
           </p>
         )}
 
@@ -103,6 +103,12 @@ export function LoginPage() {
           Hesabın yok mu?{" "}
           <Link to="/register" className="text-accent">
             Kayıt ol
+          </Link>
+        </p>
+
+        <p className="text-center text-sm text-stone-500">
+          <Link to="/forgot-password" className="text-accent">
+            Şifremi unuttum
           </Link>
         </p>
       </form>

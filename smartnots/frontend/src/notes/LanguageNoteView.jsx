@@ -5,7 +5,7 @@
 // Türkçe adlar BURADA, kod adları sunucuda. Sözlük ikisini eşliyor:
 // saklanan alan adları İngilizce (ADR-0024), kullanıcının gördüğü ad
 // Türkçe.
-const ALAN_ADLARI = {
+const FIELD_NAMES = {
   text: "İngilizce",
   translation: "Türkçe",
   meaning: "Açıklama",
@@ -24,16 +24,16 @@ const ALAN_ADLARI = {
 // (kullanıcının dil modeli) ve alanlar düz metin; React metni zaten
 // kaçırarak basıyor, satır sonları `whitespace-pre-wrap` ile korunuyor
 // (ADR-0021).
-export function DilNotuGorunumu({ form }) {
+export function LanguageNoteView({ form }) {
   if (!form) return null;
 
-  const sira =
+  const order =
     form.fieldOrder && form.fieldOrder.length > 0 ? form.fieldOrder : [];
 
   return (
     <div className="space-y-2.5">
-      {sira.map((alan) => (
-        <AlanKutusu key={alan} alan={alan} form={form} />
+      {order.map((field) => (
+        <FieldBox key={field} field={field} form={form} />
       ))}
 
       <Kuyruk form={form} />
@@ -46,9 +46,9 @@ export function DilNotuGorunumu({ form }) {
 // BOŞ ALAN HİÇ ÇİZİLMİYOR: eksik alan için boş kutu göstermek,
 // kullanıcıya "burada bir şey olmalıydı" dedirtirdi. Yapıştırılan çıktı
 // dil modelinden geliyor ve her alanı taşımayabilir.
-function AlanKutusu({ alan, form }) {
-  const govde = alanGovdesi(alan, form);
-  if (!govde) return null;
+function FieldBox({ field, form }) {
+  const body = fieldBody(field, form);
+  if (!body) return null;
 
   return (
     <div className="rounded-xl border border-threadLine bg-white px-3.5 py-2.5">
@@ -58,38 +58,38 @@ function AlanKutusu({ alan, form }) {
           Altı çizgi ve iki nokta "bundan sonrası bunun karşılığı"
           diyor. */}
       <p className="mb-1.5 font-label text-[0.875rem] font-semibold text-mark underline decoration-mark/40 decoration-2 underline-offset-4">
-        {ALAN_ADLARI[alan] || alan}:
+        {FIELD_NAMES[field] || field}:
       </p>
-      {govde}
+      {body}
     </div>
   );
 }
 
 // alanGovdesi, alanın türüne göre gövdesini üretir; boşsa null.
-function alanGovdesi(alan, form) {
-  switch (alan) {
+function fieldBody(field, form) {
+  switch (field) {
     case "otherSenses":
-      return liste(form.otherSenses);
+      return list(form.otherSenses);
 
     case "examples":
       return ornekler(form.examples);
 
     case "words":
-      return sozcukler(form.words);
+      return words(form.words);
 
     default: {
-      const deger = form[alan];
-      if (!deger || !String(deger).trim()) return null;
-      return <Metin>{deger}</Metin>;
+      const value = form[field];
+      if (!value || !String(value).trim()) return null;
+      return <Text>{value}</Text>;
     }
   }
 }
 
-function liste(degerler) {
-  if (!degerler || degerler.length === 0) return null;
+function list(values) {
+  if (!values || values.length === 0) return null;
   return (
     <ul className="space-y-0.5">
-      {degerler.map((d, i) => (
+      {values.map((d, i) => (
         <li key={i} className="font-content text-[0.9375rem] leading-[1.6]">
           {d}
         </li>
@@ -98,11 +98,11 @@ function liste(degerler) {
   );
 }
 
-function ornekler(degerler) {
-  if (!degerler || degerler.length === 0) return null;
+function ornekler(values) {
+  if (!values || values.length === 0) return null;
   return (
     <ul className="space-y-1.5">
-      {degerler.map((o, i) => (
+      {values.map((o, i) => (
         <li key={i}>
           <p className="font-content text-[0.9375rem] leading-[1.6] text-ink">
             {o.text}
@@ -118,11 +118,11 @@ function ornekler(degerler) {
   );
 }
 
-function sozcukler(degerler) {
-  if (!degerler || degerler.length === 0) return null;
+function words(values) {
+  if (!values || values.length === 0) return null;
   return (
     <ul className="space-y-0.5">
-      {degerler.map((s, i) => (
+      {values.map((s, i) => (
         <li key={i} className="font-content text-[0.9375rem] leading-[1.6]">
           <span className="font-medium text-mark">{s.word}</span>
           {s.sense && <span className="text-muted"> — {s.sense}</span>}
@@ -138,15 +138,15 @@ function sozcukler(degerler) {
 // KRONOLOJİK sırada kalıyor: anlama sırayla biriktiği için grup içinde
 // sıra bozulmuyor (11 design → karar 11).
 function Kuyruk({ form }) {
-  const kayitlar = form.entries || [];
-  if (kayitlar.length === 0) return null;
+  const entries = form.entries || [];
+  if (entries.length === 0) return null;
 
   const gruplar = form.groups || [];
   const gruplanan = new Set();
   for (const g of gruplar) {
     for (const s of g.questions || []) gruplanan.add(s);
   }
-  const kalanlar = kayitlar.filter((k) => !gruplanan.has(k.question));
+  const remaining = entries.filter((k) => !gruplanan.has(k.question));
 
   return (
     <div className="space-y-3 pt-0.5">
@@ -157,24 +157,24 @@ function Kuyruk({ form }) {
           </p>
           <div className="space-y-2">
             {(g.questions || [])
-              .map((s) => kayitlar.find((k) => k.question === s))
+              .map((s) => entries.find((k) => k.question === s))
               .filter(Boolean)
               .map((k, j) => (
-                <Kayit key={j} kayit={k} />
+                <Entry key={j} entry={k} />
               ))}
           </div>
         </div>
       ))}
 
-      {kalanlar.length > 0 && (
+      {remaining.length > 0 && (
         <div className="space-y-2">
           {gruplar.length > 0 && (
             <p className="font-label text-[0.75rem] font-semibold uppercase tracking-[0.11em] text-muted">
               Gruplanmamış
             </p>
           )}
-          {kalanlar.map((k, i) => (
-            <Kayit key={i} kayit={k} />
+          {remaining.map((k, i) => (
+            <Entry key={i} entry={k} />
           ))}
         </div>
       )}
@@ -186,24 +186,24 @@ function Kuyruk({ form }) {
 //
 // SORU DA GÖRÜNÜYOR. Cevap tek başına çizilseydi kullanıcı üç ay sonra
 // ipliği okuduğunda cevabın NEYE cevap olduğunu bilemezdi.
-function Kayit({ kayit }) {
+function Entry({ entry }) {
   return (
     <div className="rounded-xl border border-threadLine bg-white px-3.5 py-2.5">
-      {kayit.title && (
+      {entry.title && (
         <p className="mb-1 font-label text-[0.875rem] font-semibold text-mark underline decoration-mark/40 decoration-2 underline-offset-4">
-          {kayit.title}
+          {entry.title}
         </p>
       )}
       <p className="mb-1.5 font-content text-[0.875rem] italic leading-[1.55] text-muted">
-        {kayit.question}
+        {entry.question}
       </p>
-      <Metin>{kayit.answer}</Metin>
+      <Text>{entry.answer}</Text>
     </div>
   );
 }
 
 // Metin, düz metni satır sonlarını koruyarak basar.
-function Metin({ children }) {
+function Text({ children }) {
   return (
     <p className="whitespace-pre-wrap font-content text-[0.9375rem] leading-[1.65] text-ink">
       {children}

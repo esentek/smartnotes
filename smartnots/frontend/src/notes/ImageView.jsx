@@ -4,7 +4,7 @@ import { NodeViewWrapper } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { RESIM_MAX, RESIM_MIN } from "./editorSchema.js";
+import { IMAGE_MAX, IMAGE_MIN } from "./editorSchema.js";
 
 // ResimGorunumu, resmi ve sağ alt köşesindeki tutamağı çizer.
 //
@@ -17,8 +17,8 @@ import { RESIM_MAX, RESIM_MIN } from "./editorSchema.js";
 // GENİŞLİK YÜZDE olarak hesaplanıyor: farenin x'i ile resmin sol kenarı
 // arasındaki mesafe, GÖVDENİN genişliğine bölünüyor. Piksel saklansaydı
 // dar bir ekranda resim kolonu taşardı.
-export function ResimGorunumu({ node, updateAttributes, selected, editor }) {
-  const kutu = useRef(null);
+export function ImageView({ node, updateAttributes, selected, editor }) {
+  const box = useRef(null);
   const [surukleniyor, setSurukleniyor] = useState(false);
 
   // onizleme, sürükleme SIRASINDA gösterilen genişlik.
@@ -51,23 +51,23 @@ export function ResimGorunumu({ node, updateAttributes, selected, editor }) {
     e.preventDefault();
     e.stopPropagation();
 
-    const el = kutu.current;
+    const el = box.current;
     if (!el) return;
 
     // Ölçünün paydası GÖVDENİN genişliği: yüzde ona göre anlamlı.
-    const yazi = editor?.view?.dom;
-    const tam = yazi ? yazi.clientWidth : el.parentElement?.clientWidth;
+    const text2 = editor?.view?.dom;
+    const tam = text2 ? text2.clientWidth : el.parentElement?.clientWidth;
     if (!tam) return;
 
     const sol = el.getBoundingClientRect().left;
     setSurukleniyor(true);
 
-    let son = node.attrs.width || RESIM_MAX;
+    let last = node.attrs.width || IMAGE_MAX;
 
     function hareket(ev) {
       const oran = ((ev.clientX - sol) / tam) * 100;
-      son = Math.round(Math.min(RESIM_MAX, Math.max(RESIM_MIN, oran)));
-      setOnizleme(son);
+      last = Math.round(Math.min(IMAGE_MAX, Math.max(IMAGE_MIN, oran)));
+      setOnizleme(last);
     }
 
     function birak() {
@@ -76,7 +76,7 @@ export function ResimGorunumu({ node, updateAttributes, selected, editor }) {
 
       setSurukleniyor(false);
       setOnizleme(null);
-      updateAttributes({ width: son });
+      updateAttributes({ width: last });
     }
 
     window.addEventListener("mousemove", hareket);
@@ -86,7 +86,7 @@ export function ResimGorunumu({ node, updateAttributes, selected, editor }) {
   return (
     <NodeViewWrapper
       as="span"
-      ref={kutu}
+      ref={box}
       className={"resim-kutu" + (selected ? " secili" : "")}
       style={genislik ? { width: genislik + "%" } : undefined}
       data-drag-handle
@@ -107,7 +107,7 @@ export function ResimGorunumu({ node, updateAttributes, selected, editor }) {
       {/* Sürüklerken oran YAZILI: kullanıcı bıraktığında ne olacağını
           bırakmadan önce görüyor. */}
       {surukleniyor && (
-        <span className="resim-olcu">%{genislik || RESIM_MAX}</span>
+        <span className="resim-olcu">%{genislik || IMAGE_MAX}</span>
       )}
 
       {/* BÜYÜTEÇ: tam ekran açıyor.

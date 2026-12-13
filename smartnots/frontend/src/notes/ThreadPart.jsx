@@ -12,28 +12,28 @@
 //
 // Tonlar paletten geliyor (`accentSoft`, `markSoft`), elle seçilmiş
 // renk değil: üç temada da ayrı duruyorlar.
-const PARCA_YUZEYI = {
+const PART_SURFACE = {
   tags: "bg-accentSoft/60 border-l-accent",
   free: "bg-white border-l-line",
   form: "bg-markSoft border-l-mark",
 };
 
 // PARCA_YAZISI, parça başlığının rengi. Zeminle aynı aileden.
-const PARCA_YAZISI = {
+const PART_TEXT = {
   tags: "text-accent",
   free: "text-muted",
   form: "text-mark",
 };
 
 // PARCA_CIZGISI, başlığın altındaki ortak çizginin rengi.
-const PARCA_CIZGISI = {
+const PART_LINE = {
   tags: "border-accent/30",
   free: "border-line",
   form: "border-mark/30",
 };
 
 // PARCA_ADLARI, parçanın kullanıcıya görünen adı.
-export const PARCA_ADLARI = {
+export const PART_NAMES = {
   tags: "Etiketler",
   free: "Açıklamalar",
   form: "Dil notu",
@@ -48,25 +48,25 @@ export const PARCA_ADLARI = {
 // yolu gerektiriyor. Ok düğmesi `<button>`, yani klavyeyle ve ekran
 // okuyucuyla kendiliğinden çalışıyor — ayrı bir erişilebilirlik yolu
 // yazmaya gerek kalmıyor.
-export function IplikParcasi({
-  parca,
-  sayi,
-  ozet,
-  acik,
+export function ThreadPart({
+  part,
+  count,
+  summary,
+  open,
   onAcKapa,
-  ilkMi,
-  sonMu,
+  isFirst,
+  isLast,
   onYukari,
   onAsagi,
   children,
 }) {
-  const ad = PARCA_ADLARI[parca] || parca;
+  const name = PART_NAMES[part] || part;
 
   // KAPANAMAYAN PARÇA: içinde hiç öğe yoksa kapanmanın anlamı yok ve
   // kapalı bir "Açıklamalar (0)" başlığı kullanıcıya içerik varmış gibi
   // görünürdü. Başlık yine duruyor — taşıma okları oradan geliyor.
-  const kapanabilir = sayi > 0;
-  const govdeAcik = !kapanabilir || acik;
+  const kapanabilir = count > 0;
+  const bodyOpen = !kapanabilir || open;
 
   return (
     // PARÇALAR GÖRSEL OLARAK AYRI: her birinin kendi kutusu, kendi
@@ -79,7 +79,7 @@ export function IplikParcasi({
     <section
       className={
         "rounded-xl border border-threadLine border-l-[4px] " +
-        PARCA_YUZEYI[parca]
+        PART_SURFACE[part]
       }
     >
       <div className="flex items-center gap-1 px-2.5 py-1.5">
@@ -87,16 +87,16 @@ export function IplikParcasi({
           <button
             type="button"
             onClick={onAcKapa}
-            aria-expanded={acik}
+            aria-expanded={open}
             className={
               "flex items-center gap-1.5 rounded-lg px-1 py-0.5 font-label " +
               "text-[0.75rem] font-semibold uppercase tracking-[0.11em] " +
               "hover:opacity-80 " +
-              PARCA_YAZISI[parca]
+              PART_TEXT[part]
             }
           >
             <span aria-hidden="true" className="text-[0.625rem]">
-              {acik ? "▼" : "▶"}
+              {open ? "▼" : "▶"}
             </span>
 
             {/* TABAN HİZASI (`items-baseline`), ortalama DEĞİL.
@@ -111,17 +111,17 @@ export function IplikParcasi({
             <span
               className={
                 "flex items-baseline gap-1.5 border-b-2 pb-[3px] " +
-                PARCA_CIZGISI[parca]
+                PART_LINE[part]
               }
             >
-              <span>{ad}</span>
+              <span>{name}</span>
               {/* ÖZET KAPALI BAŞLIKTA ZORUNLU: kapalı parçanın boş mu
                   dolu mu olduğu başka türlü anlaşılmıyor.
                   HAM SAYI DEĞİL, ANLAMLI METİN olabiliyor. Dil notunda
                   "(1)" yazmak hiçbir şey anlatmıyordu — bir açıklamada
                   zaten en fazla bir dil notu var. */}
               <span className="font-normal normal-case tracking-normal text-muted/90">
-                {ozet || `(${sayi})`}
+                {summary || `(${count})`}
               </span>
             </span>
           </button>
@@ -130,22 +130,22 @@ export function IplikParcasi({
             className={
               "px-1 py-0.5 font-label text-[0.75rem] font-semibold " +
               "uppercase tracking-[0.11em] " +
-              PARCA_YAZISI[parca]
+              PART_TEXT[part]
             }
           >
             <span
               className={
                 "inline-flex items-baseline gap-1.5 border-b-2 pb-[3px] " +
-                PARCA_CIZGISI[parca]
+                PART_LINE[part]
               }
             >
-              <span>{ad}</span>
+              <span>{name}</span>
               {/* ÖZET BURADA DA: parça kapanamıyor diye bilgisiz
                   kalmamalı. Dil notu henüz yokken "— yapıştırma
                   bekliyor" tam burada yazıyor. */}
-              {ozet && (
+              {summary && (
                 <span className="font-normal normal-case tracking-normal text-muted/90">
-                  {ozet}
+                  {summary}
                 </span>
               )}
             </span>
@@ -157,8 +157,8 @@ export function IplikParcasi({
         <button
           type="button"
           onClick={onYukari}
-          disabled={ilkMi}
-          aria-label={ad + " parçasını yukarı taşı"}
+          disabled={isFirst}
+          aria-label={name + " parçasını yukarı taşı"}
           title="Yukarı taşı"
           className="rounded-lg px-1.5 py-0.5 text-xs text-muted hover:bg-white hover:text-mark disabled:cursor-not-allowed disabled:opacity-30"
         >
@@ -167,8 +167,8 @@ export function IplikParcasi({
         <button
           type="button"
           onClick={onAsagi}
-          disabled={sonMu}
-          aria-label={ad + " parçasını aşağı taşı"}
+          disabled={isLast}
+          aria-label={name + " parçasını aşağı taşı"}
           title="Aşağı taşı"
           className="rounded-lg px-1.5 py-0.5 text-xs text-muted hover:bg-white hover:text-mark disabled:cursor-not-allowed disabled:opacity-30"
         >
@@ -176,7 +176,7 @@ export function IplikParcasi({
         </button>
       </div>
 
-      {govdeAcik && (
+      {bodyOpen && (
         <div className="border-t border-threadLine/70 px-3 py-2.5">
           {children}
         </div>
@@ -186,11 +186,11 @@ export function IplikParcasi({
 }
 
 // tasi, bir diziyi verilen konumdan bir adım kaydırır.
-export function tasi(dizi, konum, yon) {
-  const hedef = konum + yon;
-  if (konum < 0 || hedef < 0 || hedef >= dizi.length) return dizi;
+export function move(dizi, pos, yon) {
+  const hedef = pos + yon;
+  if (pos < 0 || hedef < 0 || hedef >= dizi.length) return dizi;
 
-  const kopya = [...dizi];
-  [kopya[konum], kopya[hedef]] = [kopya[hedef], kopya[konum]];
-  return kopya;
+  const copyOf = [...dizi];
+  [copyOf[pos], copyOf[hedef]] = [copyOf[hedef], copyOf[pos]];
+  return copyOf;
 }

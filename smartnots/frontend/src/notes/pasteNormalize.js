@@ -4,9 +4,9 @@
 import { Fragment, Slice } from "@tiptap/pm/model";
 
 import {
-  ACIKLAMA_ISARETI,
-  boyutNormalle,
-  renkNormalle,
+  ANNOTATION_MARK,
+  normalizeSize,
+  normalizeColor,
 } from "./editorSchema.js";
 
 // YAPISTIRMA YUZUNDEN VAR.
@@ -29,7 +29,7 @@ export function normalleBicimler(slice, schema) {
   const json = slice.content.toJSON();
   if (!json) return slice;
 
-  const duzeltilmis = Array.isArray(json) ? json.map(dugum) : dugum(json);
+  const duzeltilmis = Array.isArray(json) ? json.map(node) : node(json);
 
   return new Slice(
     Fragment.fromJSON(schema, duzeltilmis),
@@ -38,16 +38,16 @@ export function normalleBicimler(slice, schema) {
   );
 }
 
-function dugum(n) {
+function node(n) {
   if (!n || typeof n !== "object") return n;
 
   const out = { ...n };
-  if (Array.isArray(n.marks)) out.marks = n.marks.map(isaret).filter(Boolean);
-  if (Array.isArray(n.content)) out.content = n.content.map(dugum);
+  if (Array.isArray(n.marks)) out.marks = n.marks.map(mark).filter(Boolean);
+  if (Array.isArray(n.content)) out.content = n.content.map(node);
   return out;
 }
 
-function isaret(m) {
+function mark(m) {
   if (!m || typeof m !== "object") return m;
 
   // AÇIKLAMA İŞARETİ DÜŞÜYOR, metin geliyor (07 design → karar 9).
@@ -66,13 +66,13 @@ function isaret(m) {
   //
   // İkisi de kullanıcıya "yazdığım kayboldu" ya da "kaydedilemiyor"
   // olarak görünürdü. Burada düşürmek ikisini de kaynakta kesiyor.
-  if (m.type === ACIKLAMA_ISARETI) return null;
+  if (m.type === ANNOTATION_MARK) return null;
 
   if (m.type === "textStyle") {
     const attrs = {
       ...m.attrs,
-      color: renkNormalle(m.attrs?.color),
-      fontSize: boyutNormalle(m.attrs?.fontSize),
+      color: normalizeColor(m.attrs?.color),
+      fontSize: normalizeSize(m.attrs?.fontSize),
     };
 
     // Çevrilemeyen değerler `null` döndü ve nitelik olarak kalkıyor.
@@ -83,9 +83,9 @@ function isaret(m) {
   }
 
   if (m.type === "highlight") {
-    const renk = renkNormalle(m.attrs?.color);
-    if (!renk) return null;
-    return { ...m, attrs: { ...m.attrs, color: renk } };
+    const color = normalizeColor(m.attrs?.color);
+    if (!color) return null;
+    return { ...m, attrs: { ...m.attrs, color: color } };
   }
 
   return m;

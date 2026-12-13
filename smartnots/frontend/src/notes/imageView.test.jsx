@@ -9,9 +9,9 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
-import { RESIM_ONEKI, eklentiler } from "./editorSchema.js";
+import { IMAGE_PREFIX, eklentiler } from "./editorSchema.js";
 
-const BIZIM = RESIM_ONEKI + "6512a1b2c3d4e5f6a7b8c9d0";
+const BIZIM = IMAGE_PREFIX + "6512a1b2c3d4e5f6a7b8c9d0";
 
 // Yuzey, gerçek editörü çizen küçük kabuk.
 //
@@ -48,9 +48,9 @@ describe("resmin çizimi", () => {
     expect(katman).toBeTruthy();
 
     // Büyük resim AYNI dosyayı gösteriyor.
-    const resimler = katman.querySelectorAll("img");
-    expect(resimler.length).toBe(1);
-    expect(resimler[0].getAttribute("src")).toBe(BIZIM);
+    const images = katman.querySelectorAll("img");
+    expect(images.length).toBe(1);
+    expect(images[0].getAttribute("src")).toBe(BIZIM);
   });
 
   it("ESC kapatıyor", async () => {

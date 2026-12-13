@@ -3,9 +3,9 @@
 import { useState } from "react";
 
 import { btnSoft, field, ghost } from "../ui.js";
-import { tasi } from "./IplikParcasi.jsx";
+import { move } from "./ThreadPart.jsx";
 
-const ALAN_ADLARI = {
+const FIELD_NAMES = {
   text: "İngilizce",
   translation: "Türkçe",
   meaning: "Açıklama",
@@ -28,9 +28,9 @@ const ALAN_ADLARI = {
 // sırayla birikiyor, akışı okumak gerekiyor. Kayıtları tek tek dizmek
 // o akışı bozardı; gruplama karışıklığı başlıklarla topluyor, sıra grup
 // içinde korunuyor (11 design → karar 11).
-export function DilNotuDuzeni({ form, onKaydet, onKapat }) {
-  const [ad, setAd] = useState(form.label || "");
-  const [sira, setSira] = useState(form.fieldOrder || []);
+export function LanguageNoteLayout({ form, onKaydet, onClose }) {
+  const [name, setAd] = useState(form.label || "");
+  const [order, setSira] = useState(form.fieldOrder || []);
   const [gruplar, setGruplar] = useState(() =>
     (form.groups || []).map((g) => ({
       title: g.title,
@@ -38,30 +38,30 @@ export function DilNotuDuzeni({ form, onKaydet, onKapat }) {
     })),
   );
   const [yeniGrup, setYeniGrup] = useState("");
-  const [hata, setHata] = useState("");
+  const [err, setHata] = useState("");
   const [calisiyor, setCalisiyor] = useState(false);
 
-  const kayitlar = form.entries || [];
+  const entries = form.entries || [];
 
   // grubuBul, bir kaydın hangi grupta olduğunu döner; yoksa -1.
-  function grubuBul(soru) {
-    return gruplar.findIndex((g) => g.questions.includes(soru));
+  function findGroup(question) {
+    return gruplar.findIndex((g) => g.questions.includes(question));
   }
 
   // kaydiTasi, kaydı bir gruba alır ya da gruptan çıkarır.
   //
   // BİR KAYIT EN FAZLA BİR GRUPTA: önce bütün gruplardan çıkarılıyor,
   // sonra hedefe ekleniyor. Sunucu da aynı kuralı uyguluyor.
-  function kaydiTasi(soru, hedef) {
-    setGruplar((onceki) => {
-      const temiz = onceki.map((g) => ({
+  function moveEntry(question, hedef) {
+    setGruplar((previous) => {
+      const temiz = previous.map((g) => ({
         ...g,
-        questions: g.questions.filter((s) => s !== soru),
+        questions: g.questions.filter((s) => s !== question),
       }));
       if (hedef >= 0 && hedef < temiz.length) {
         temiz[hedef] = {
           ...temiz[hedef],
-          questions: [...temiz[hedef].questions, soru],
+          questions: [...temiz[hedef].questions, question],
         };
       }
       return temiz;
@@ -69,9 +69,9 @@ export function DilNotuDuzeni({ form, onKaydet, onKapat }) {
   }
 
   function grupEkle() {
-    const ad = yeniGrup.trim();
-    if (!ad) return;
-    setGruplar((onceki) => [...onceki, { title: ad, questions: [] }]);
+    const name = yeniGrup.trim();
+    if (!name) return;
+    setGruplar((previous) => [...previous, { title: name, questions: [] }]);
     setYeniGrup("");
   }
 
@@ -82,8 +82,8 @@ export function DilNotuDuzeni({ form, onKaydet, onKapat }) {
       // BOŞ GRUP GÖNDERİLMİYOR: sunucu zaten atıyor ama burada da
       // ayıklamak, kullanıcının gözünde kaybolan bir grup bırakmıyor.
       const dolu = gruplar.filter((g) => g.questions.length > 0);
-      await onKaydet(ad, sira, dolu);
-      onKapat();
+      await onKaydet(name, order, dolu);
+      onClose();
     } catch (ex) {
       setHata(ex.message);
     } finally {
@@ -104,8 +104,8 @@ export function DilNotuDuzeni({ form, onKaydet, onKapat }) {
         <p className="mt-1 text-xs leading-5 text-muted">
           Burada <b>içerik değişmiyor</b>, yalnız nasıl dizildiği değişiyor.
           Kutuların sırasını kendi okuma sırana göre değiştirebilir,
-          soru-cevapları başlık altında toplayabilirsin. Verdiğin düzen
-          saklanıyor ve yeni cevap yapıştırdığında korunuyor.
+          question-cevapları başlık altında toplayabilirsin. Verdiğin düzen
+          saklanıyor ve next cevap yapıştırdığında korunuyor.
         </p>
       </div>
 
@@ -119,7 +119,7 @@ export function DilNotuDuzeni({ form, onKaydet, onKapat }) {
         </p>
         <input
           className={field}
-          value={ad}
+          value={name}
           placeholder='örnek: "cluster of" kalıbı'
           maxLength={80}
           aria-label="Dil notunun adı"
@@ -136,17 +136,17 @@ export function DilNotuDuzeni({ form, onKaydet, onKapat }) {
           onu yukarı taşı.
         </p>
         <ul className="space-y-1">
-          {sira.map((alan, i) => (
-            <li key={alan} className="flex items-center gap-1.5">
+          {order.map((field, i) => (
+            <li key={field} className="flex items-center gap-1.5">
               <span className="flex-1 text-sm text-ink">
-                {ALAN_ADLARI[alan] || alan}
+                {FIELD_NAMES[field] || field}
               </span>
               <button
                 type="button"
-                onClick={() => setSira(tasi(sira, i, -1))}
+                onClick={() => setSira(move(order, i, -1))}
                 disabled={i === 0}
                 aria-label={
-                  (ALAN_ADLARI[alan] || alan) + " kutusunu yukarı taşı"
+                  (FIELD_NAMES[field] || field) + " kutusunu yukarı taşı"
                 }
                 className="rounded-lg px-1.5 py-0.5 text-xs text-muted hover:bg-mist hover:text-mark disabled:cursor-not-allowed disabled:opacity-30"
               >
@@ -154,10 +154,10 @@ export function DilNotuDuzeni({ form, onKaydet, onKapat }) {
               </button>
               <button
                 type="button"
-                onClick={() => setSira(tasi(sira, i, 1))}
-                disabled={i === sira.length - 1}
+                onClick={() => setSira(move(order, i, 1))}
+                disabled={i === order.length - 1}
                 aria-label={
-                  (ALAN_ADLARI[alan] || alan) + " kutusunu aşağı taşı"
+                  (FIELD_NAMES[field] || field) + " kutusunu aşağı taşı"
                 }
                 className="rounded-lg px-1.5 py-0.5 text-xs text-muted hover:bg-mist hover:text-mark disabled:cursor-not-allowed disabled:opacity-30"
               >
@@ -168,7 +168,7 @@ export function DilNotuDuzeni({ form, onKaydet, onKapat }) {
         </ul>
       </div>
 
-      {kayitlar.length > 0 && (
+      {entries.length > 0 && (
         <div className="border-t border-threadLine pt-3">
           <p className="mb-1 font-label text-[0.6875rem] font-semibold uppercase tracking-[0.11em] text-muted">
             Kayıt grupları
@@ -195,7 +195,7 @@ export function DilNotuDuzeni({ form, onKaydet, onKapat }) {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setGruplar(tasi(gruplar, i, -1))}
+                    onClick={() => setGruplar(move(gruplar, i, -1))}
                     disabled={i === 0}
                     aria-label={g.title + " grubunu yukarı taşı"}
                     className="rounded-lg px-1.5 py-0.5 text-xs text-muted hover:bg-mist hover:text-mark disabled:cursor-not-allowed disabled:opacity-30"
@@ -204,7 +204,7 @@ export function DilNotuDuzeni({ form, onKaydet, onKapat }) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setGruplar(tasi(gruplar, i, 1))}
+                    onClick={() => setGruplar(move(gruplar, i, 1))}
                     disabled={i === gruplar.length - 1}
                     aria-label={g.title + " grubunu aşağı taşı"}
                     className="rounded-lg px-1.5 py-0.5 text-xs text-muted hover:bg-mist hover:text-mark disabled:cursor-not-allowed disabled:opacity-30"
@@ -248,20 +248,20 @@ export function DilNotuDuzeni({ form, onKaydet, onKapat }) {
           </div>
 
           <p className="mb-1 text-xs font-medium text-ink">
-            Hangi soru hangi grupta
+            Hangi question hangi grupta
           </p>
           <ul className="space-y-1.5">
-            {kayitlar.map((k, i) => (
+            {entries.map((k, i) => (
               <li key={i} className="flex items-center gap-2">
                 <span className="flex-1 truncate text-sm text-ink">
                   {k.title || k.question}
                 </span>
                 <select
                   className="rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs text-ink"
-                  value={grubuBul(k.question)}
+                  value={findGroup(k.question)}
                   aria-label={(k.title || k.question) + " kaydının grubu"}
                   onChange={(e) =>
-                    kaydiTasi(k.question, Number(e.target.value))
+                    moveEntry(k.question, Number(e.target.value))
                   }
                 >
                   <option value={-1}>Gruplanmamış</option>
@@ -277,7 +277,7 @@ export function DilNotuDuzeni({ form, onKaydet, onKapat }) {
         </div>
       )}
 
-      {hata && <p className="text-xs leading-5 text-red-700">{hata}</p>}
+      {err && <p className="text-xs leading-5 text-red-700">{err}</p>}
 
       <div className="flex items-center gap-2 border-t border-threadLine pt-2.5">
         <button
@@ -288,7 +288,7 @@ export function DilNotuDuzeni({ form, onKaydet, onKapat }) {
         >
           {calisiyor ? "Kaydediliyor…" : "Kaydet"}
         </button>
-        <button type="button" className={ghost} onClick={onKapat}>
+        <button type="button" className={ghost} onClick={onClose}>
           Vazgeç
         </button>
       </div>

@@ -6,17 +6,17 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
-  ACIKLAMA_ISARETI,
-  BOLUM_REFERANSI,
-  BolumReferansi,
-  BOYUTLAR,
-  BOYUT_ALT,
-  BOYUT_UST,
-  RENKLER,
+  ANNOTATION_MARK,
+  SECTION_REF,
+  SectionRef,
+  SIZES,
+  SIZE_MIN,
+  SIZE_MAX,
+  COLORS,
   VURGULAR,
-  YAZI_TIPLERI,
-  boyutNormalle,
-  renkNormalle,
+  FONT_FAMILIES,
+  normalizeSize,
+  normalizeColor,
 } from "./editorSchema.js";
 
 // Sunucunun beyaz listesi Go tarafında. İKİSİ AYNI OLMAK ZORUNDA:
@@ -42,26 +42,26 @@ const GO = readFileSync(
 // içinde kaçışlı tırnak olabiliyor (Times New Roman gibi) ve onu tek
 // bir ifadeyle doğru yakalamak kırılgan. Her satırdaki anahtar geçerli
 // bir JSON dizesi olduğu için çözümü JSON'a bırakıyoruz.
-function goKumesi(ad) {
-  const blok = GO.split("var " + ad + " = map[string]bool{")[1];
-  if (!blok) throw new Error(ad + " kümesi Go dosyasında bulunamadı");
+function goKumesi(name) {
+  const block = GO.split("var " + name + " = map[string]bool{")[1];
+  if (!block) throw new Error(name + " kümesi Go dosyasında bulunamadı");
 
   const kume = new Set();
-  for (const satir of blok.split("}")[0].split("\n")) {
-    const t = satir.trim();
+  for (const row of block.split("}")[0].split("\n")) {
+    const t = row.trim();
     if (!t.startsWith('"')) continue;
 
-    const son = t.lastIndexOf('"');
-    if (son <= 0) continue;
-    kume.add(JSON.parse(t.slice(0, son + 1)));
+    const last = t.lastIndexOf('"');
+    if (last <= 0) continue;
+    kume.add(JSON.parse(t.slice(0, last + 1)));
   }
   return kume;
 }
 
 describe("istemci ve sunucu beyaz listesi", () => {
   it("yazı tipleri aynı", () => {
-    const sunucu = goKumesi("izinliYaziTipleri");
-    const istemci = new Set(YAZI_TIPLERI.map((y) => y.deger));
+    const sunucu = goKumesi("allowedFontFamilies");
+    const istemci = new Set(FONT_FAMILIES.map((y) => y.value));
 
     expect([...istemci].sort()).toEqual([...sunucu].sort());
   });
@@ -70,11 +70,11 @@ describe("istemci ve sunucu beyaz listesi", () => {
     // Boyut sabit liste değil aralık: istemcinin hazır değerleri
     // sunucuya dokunmadan genişleyebiliyor. Sınanan şey listenin
     // aynılığı değil, hepsinin aralığa SIĞMASI.
-    const alt = Number(/minYaziBoyutu = (\d+)/.exec(GO)[1]);
-    const ust = Number(/maxYaziBoyutu = (\d+)/.exec(GO)[1]);
+    const alt = Number(/minFontSize = (\d+)/.exec(GO)[1]);
+    const ust = Number(/maxFontSize = (\d+)/.exec(GO)[1]);
 
-    expect(BOYUTLAR.length).toBeGreaterThan(0);
-    for (const b of BOYUTLAR) {
+    expect(SIZES.length).toBeGreaterThan(0);
+    for (const b of SIZES) {
       expect(b).toMatch(/^\d+px$/);
 
       const n = Number(b.replace("px", ""));
@@ -90,11 +90,11 @@ describe("istemci ve sunucu beyaz listesi", () => {
     //
     // Hazır kutucukların da o biçimde olması gerekiyor, yoksa
     // tıklandığında sessizce atılırlardı.
-    const hepsi = [...RENKLER, ...VURGULAR];
+    const hepsi = [...COLORS, ...VURGULAR];
 
     expect(hepsi.length).toBeGreaterThan(0);
-    for (const renk of hepsi) {
-      expect(renk).toMatch(/^#[0-9a-f]{6}$/);
+    for (const color of hepsi) {
+      expect(color).toMatch(/^#[0-9a-f]{6}$/);
     }
   });
 
@@ -106,12 +106,12 @@ describe("istemci ve sunucu beyaz listesi", () => {
     // BAŞLIK, ALINTI VE KOD BLOĞU ARTIK AÇIK: yapıştırılan makalenin
     // yapısı onlarda duruyordu ve düz paragrafa düşmeleri bilgi
     // kaybıydı. Kapalı kalanlar bir makalede bilgi taşımayanlar.
-    const dugumler = goKumesi("izinliDugumler");
+    const nodes = goKumesi("allowedNodes");
 
     for (const kapali of ["horizontalRule", "table", "tableRow"]) {
-      expect(dugumler.has(kapali)).toBe(false);
+      expect(nodes.has(kapali)).toBe(false);
     }
-    for (const yeni of [
+    for (const next of [
       "heading",
       "blockquote",
       "codeBlock",
@@ -122,16 +122,16 @@ describe("istemci ve sunucu beyaz listesi", () => {
       // listesindeydi: gövde resim taşıyamıyordu.
       "image",
     ]) {
-      expect(dugumler.has(yeni)).toBe(true);
+      expect(nodes.has(next)).toBe(true);
     }
-    for (const acik of [
+    for (const open of [
       "paragraph",
       "text",
       "bulletList",
       "orderedList",
       "listItem",
     ]) {
-      expect(dugumler.has(acik)).toBe(true);
+      expect(nodes.has(open)).toBe(true);
     }
   });
 
@@ -146,7 +146,7 @@ describe("istemci ve sunucu beyaz listesi", () => {
     // yenileyince gitmiş olur.
     const m = /markAnnotation = "([a-zA-Z]+)"/.exec(GO);
     expect(m).not.toBeNull();
-    expect(ACIKLAMA_ISARETI).toBe(m[1]);
+    expect(ANNOTATION_MARK).toBe(m[1]);
   });
 
   it("açıklama işareti sunucunun beyaz listesinde", () => {
@@ -156,16 +156,16 @@ describe("istemci ve sunucu beyaz listesi", () => {
     // deneyle görüldü: satır `// markAnnotation: true,` hâline
     // getirildiğinde — yani işaret beyaz listeden ÇIKARILDIĞINDA — test
     // yeşil kalıyordu, çünkü yorumun içinde de o metin var.
-    const blok = GO.split("var izinliIsaretler = map[string]bool{")[1];
-    expect(blok).toBeTruthy();
+    const block = GO.split("var allowedMarks = map[string]bool{")[1];
+    expect(block).toBeTruthy();
 
-    const satirlar = blok
+    const rows = block
       .split("}")[0]
       .split("\n")
       .map((t) => t.trim())
       .filter((t) => t && !t.startsWith("//"));
 
-    expect(satirlar.some((t) => t.startsWith("markAnnotation:"))).toBe(true);
+    expect(rows.some((t) => t.startsWith("markAnnotation:"))).toBe(true);
   });
 
   it("bölüm referansı işaretinin ADI iki tarafta aynı", () => {
@@ -178,7 +178,7 @@ describe("istemci ve sunucu beyaz listesi", () => {
     // kaydedip yenileyince referans gitmiş olur.
     const m = /markSectionRef = "([a-zA-Z]+)"/.exec(GO);
     expect(m).not.toBeNull();
-    expect(BOLUM_REFERANSI).toBe(m[1]);
+    expect(SECTION_REF).toBe(m[1]);
   });
 
   it("bölüm referansı sunucunun beyaz listesinde", () => {
@@ -186,16 +186,16 @@ describe("istemci ve sunucu beyaz listesi", () => {
     // Yorum satırları ayıklanıyor — açıklama işaretinde deneyle
     // görülmüştü: satır yoruma çevrildiğinde, yani işaret listeden
     // ÇIKARILDIĞINDA, `toContain` ile arayan test yeşil kalıyordu.
-    const blok = GO.split("var izinliIsaretler = map[string]bool{")[1];
-    expect(blok).toBeTruthy();
+    const block = GO.split("var allowedMarks = map[string]bool{")[1];
+    expect(block).toBeTruthy();
 
-    const satirlar = blok
+    const rows = block
       .split("}")[0]
       .split("\n")
       .map((t) => t.trim())
       .filter((t) => t && !t.startsWith("//"));
 
-    expect(satirlar.some((t) => t.startsWith("markSectionRef:"))).toBe(true);
+    expect(rows.some((t) => t.startsWith("markSectionRef:"))).toBe(true);
   });
 
   it("bölüm referansının NİTELİK ADI iki tarafta aynı", () => {
@@ -206,7 +206,7 @@ describe("istemci ve sunucu beyaz listesi", () => {
     // Sunucu tarafında ad JSON etiketinde yazılı.
     expect(GO).toMatch(/json:"sectionId,omitempty"/);
 
-    const sema = BolumReferansi.config.addAttributes();
+    const sema = SectionRef.config.addAttributes();
     expect(Object.keys(sema)).toEqual(["sectionId"]);
   });
 
@@ -215,12 +215,12 @@ describe("istemci ve sunucu beyaz listesi", () => {
     // Birisi kolay yola sapıp referansı `link` olarak üretirse bu test
     // kırmızıya düşmüyor — ama ad ayrı kaldığı sürece iki işaret
     // karışmıyor. Burada sınanan şey ikisinin AYRI olduğu.
-    expect(BOLUM_REFERANSI).not.toBe("link");
-    expect(BOLUM_REFERANSI).not.toBe(ACIKLAMA_ISARETI);
+    expect(SECTION_REF).not.toBe("link");
+    expect(SECTION_REF).not.toBe(ANNOTATION_MARK);
   });
 
   it("sunucunun işaret listesi araç çubuğunu karşılıyor", () => {
-    const isaretler = goKumesi("izinliIsaretler");
+    const marks = goKumesi("allowedMarks");
 
     for (const gereken of [
       "bold",
@@ -231,7 +231,7 @@ describe("istemci ve sunucu beyaz listesi", () => {
       "highlight",
       "link",
     ]) {
-      expect(isaretler.has(gereken)).toBe(true);
+      expect(marks.has(gereken)).toBe(true);
     }
   });
 });
@@ -241,17 +241,17 @@ describe("yapıştırma normalleştirme", () => {
     // Web sayfasından kopyalanan metin rengi böyle geliyor ve sunucu
     // yalnız #rrggbb kabul ediyordu; çevrilmezse kayıt sırasında
     // SESSİZCE atılıyordu.
-    expect(renkNormalle("rgb(14, 116, 144)")).toBe("#0e7490");
-    expect(renkNormalle("rgba(255, 0, 0, 0.5)")).toBe("#ff0000");
-    expect(renkNormalle("rgb(0,0,0)")).toBe("#000000");
+    expect(normalizeColor("rgb(14, 116, 144)")).toBe("#0e7490");
+    expect(normalizeColor("rgba(255, 0, 0, 0.5)")).toBe("#ff0000");
+    expect(normalizeColor("rgb(0,0,0)")).toBe("#000000");
   });
 
   it("kısa altılık kodu uzatıyor", () => {
-    expect(renkNormalle("#abc")).toBe("#aabbcc");
+    expect(normalizeColor("#abc")).toBe("#aabbcc");
   });
 
   it("zaten doğru olanı bozmuyor", () => {
-    expect(renkNormalle("#0E7490")).toBe("#0e7490");
+    expect(normalizeColor("#0E7490")).toBe("#0e7490");
   });
 
   it("çevrilemeyeni null döndürüyor", () => {
@@ -264,26 +264,26 @@ describe("yapıştırma normalleştirme", () => {
       null,
       undefined,
     ]) {
-      expect(renkNormalle(kotu)).toBeNull();
+      expect(normalizeColor(kotu)).toBeNull();
     }
   });
 
   it("ondalık boyutu yuvarlıyor", () => {
     // Web sayfalarından 13.3333px gibi değerler geliyor.
-    expect(boyutNormalle("13.3333px")).toBe("13px");
-    expect(boyutNormalle("16.8px")).toBe("17px");
+    expect(normalizeSize("13.3333px")).toBe("13px");
+    expect(normalizeSize("16.8px")).toBe("17px");
   });
 
   it("aralık dışını kırpıyor", () => {
     // 200px yapıştıran kullanıcının "büyük olsun" niyeti belli;
     // atmak yerine sınıra çekiliyor.
-    expect(boyutNormalle("200px")).toBe(BOYUT_UST + "px");
-    expect(boyutNormalle("2px")).toBe(BOYUT_ALT + "px");
+    expect(normalizeSize("200px")).toBe(SIZE_MAX + "px");
+    expect(normalizeSize("2px")).toBe(SIZE_MIN + "px");
   });
 
   it("px olmayan birimi reddediyor", () => {
     for (const kotu of ["2em", "150%", "calc(10px*9)", "16", "", null]) {
-      expect(boyutNormalle(kotu)).toBeNull();
+      expect(normalizeSize(kotu)).toBeNull();
     }
   });
 });

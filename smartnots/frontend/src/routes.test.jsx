@@ -18,7 +18,7 @@ import {
 import { AppRoutes } from "./routes.jsx";
 import { installFetch, ok } from "./test/fetchMock.js";
 
-const AGAC = [
+const TREE = [
   { id: "a", parentId: "", name: "Yazılım" },
   { id: "b", parentId: "a", name: "Mimari" },
 ];
@@ -28,7 +28,7 @@ const STATULER = [
   { value: "read", label: "Okunanlar" },
 ];
 
-const NOTLAR = [{ id: "n1", title: "Aggregate nedir", sourceUrl: "" }];
+const NOTES = [{ id: "n1", title: "Aggregate nedir", sourceUrl: "" }];
 
 const NOT = {
   id: "n1",
@@ -85,15 +85,15 @@ function sunucu(ekstra) {
     if (path.includes("/notes/counts")) return ok({ counts: [] });
     if (path.includes("/notes/n1")) return ok(NOT);
     if (path.includes("/notes?status=") || path.includes("/notes?"))
-      return ok({ notes: NOTLAR });
+      return ok({ notes: NOTES });
     if (path.includes("/topics/") && path.includes("/notes"))
-      return ok({ notes: NOTLAR });
-    if (path.includes("/topics")) return ok({ topics: AGAC });
+      return ok({ notes: NOTES });
+    if (path.includes("/topics")) return ok({ topics: TREE });
     return ok({});
   });
 }
 
-function ciz(yol, { oturum = AUTH_AUTHENTICATED } = {}) {
+function renderAt(path, { oturum = AUTH_AUTHENTICATED } = {}) {
   return render(
     <AuthContext.Provider
       value={{
@@ -109,7 +109,7 @@ function ciz(yol, { oturum = AUTH_AUTHENTICATED } = {}) {
         dismissExpired: vi.fn(),
       }}
     >
-      <MemoryRouter initialEntries={[yol]}>
+      <MemoryRouter initialEntries={[path]}>
         <AppRoutes />
       </MemoryRouter>
     </AuthContext.Provider>,
@@ -130,9 +130,9 @@ describe("Yollar", () => {
     "/n/n1",
     "/ara/body/aggregate",
     "/n/n1/ara/body/aggregate",
-  ])("%s adresi defteri açıyor", async (yol) => {
+  ])("%s adresi defteri açıyor", async (path) => {
     sunucu();
-    ciz(yol);
+    renderAt(path);
 
     expect(await screen.findByText("SmartNots")).toBeTruthy();
   });
@@ -142,7 +142,7 @@ describe("Yollar", () => {
   // çalışıyor.
   it("arama adresi doğrudan açılınca aramayı çalıştırıyor", async () => {
     const fetchMock = sunucu();
-    ciz("/ara/annotation/aslında");
+    renderAt("/ara/annotation/aslında");
 
     await waitFor(() => {
       const c = fetchMock.calls.find((x) => x.path.includes("/notes/search"));
@@ -155,7 +155,7 @@ describe("Yollar", () => {
 
   it("arama adresi sonucu çiziyor", async () => {
     sunucu();
-    ciz("/ara/body/aggregate");
+    renderAt("/ara/body/aggregate");
 
     expect(await screen.findByText("Aggregate nedir")).toBeTruthy();
     expect(await screen.findByText(/1 sonuç/)).toBeTruthy();
@@ -163,7 +163,7 @@ describe("Yollar", () => {
 
   it("bir notun altındaki arama adresi o notu ARKADA tutuyor", async () => {
     sunucu();
-    ciz("/n/n1/ara/body/aggregate");
+    renderAt("/n/n1/ara/body/aggregate");
 
     // Katman açık ve arkasında not duruyor: ikisi birden çiziliyor.
     expect(await screen.findByText(/1 sonuç/)).toBeTruthy();
@@ -172,7 +172,7 @@ describe("Yollar", () => {
 
   it("uydurma kapsamlı arama adresi katman açmıyor", async () => {
     sunucu();
-    ciz("/ara/uydurma/aggregate");
+    renderAt("/ara/uydurma/aggregate");
 
     // Mod doğrulanıyor: tanınmayan kapsam katman açmıyor, defter
     // normal hâlinde kalıyor.
@@ -182,7 +182,7 @@ describe("Yollar", () => {
 
   it("tanınmayan adres kök adrese düşüyor", async () => {
     sunucu();
-    ciz("/boyle-bir-sey-yok");
+    renderAt("/boyle-bir-sey-yok");
 
     expect(await screen.findByText("SmartNots")).toBeTruthy();
     expect(await screen.findByText(/Soldan bir statü seç/)).toBeTruthy();
@@ -192,9 +192,9 @@ describe("Yollar", () => {
   // dışında kalsaydı, not adresi girişsiz ziyaretçiye açılırdı.
   it.each(["/", "/t/b/to-read", "/n/n1"])(
     "%s adresi oturumsuz ziyaretçiyi girişe gönderiyor",
-    async (yol) => {
+    async (path) => {
       sunucu();
-      ciz(yol, { oturum: AUTH_ANONYMOUS });
+      renderAt(path, { oturum: AUTH_ANONYMOUS });
 
       expect(await screen.findByText("Giriş yap")).toBeTruthy();
 
@@ -208,7 +208,7 @@ describe("Yollar", () => {
 describe("Durum adresten okunuyor", () => {
   it("liste adresi o listeyi çekiyor", async () => {
     const { calls } = sunucu();
-    ciz("/t/b/to-read");
+    renderAt("/t/b/to-read");
 
     // Statü adresteki ADIYLA dolaşıyor; etiketi ağaçtan gelen statü
     // listesinden okunuyor, adresten değil.
@@ -218,7 +218,8 @@ describe("Durum adresten okunuyor", () => {
     await waitFor(() =>
       expect(
         calls.some(
-          (c) => c.path.includes("/topics/b/notes") && c.path.includes("to-read"),
+          (c) =>
+            c.path.includes("/topics/b/notes") && c.path.includes("to-read"),
         ),
       ).toBe(true),
     );
@@ -226,7 +227,7 @@ describe("Durum adresten okunuyor", () => {
 
   it("not adresi o notu çekiyor", async () => {
     const { calls } = sunucu();
-    ciz("/n/n1");
+    renderAt("/n/n1");
 
     expect(
       await screen.findByRole("heading", { name: "Aggregate nedir" }),
@@ -243,27 +244,27 @@ describe("Durum adresten okunuyor", () => {
   it("not yolunda ağaçtaki başlık notun kendisinden işaretleniyor", async () => {
     const user = userEvent.setup();
     sunucu();
-    ciz("/n/n1");
+    renderAt("/n/n1");
 
     // Dal ELLE AÇILIYOR: ağaç ilk çizimde `flat` boş olduğu için
     // kökleri açamıyor ve "Mimari" gizli kalıyor. Bu testin konusu o
     // değil, o yüzden dal açılıp asıl soruya geçiliyor.
     await user.click(
-      (await screen.findAllByLabelText("Aç")).find(
-        (b) => b.parentElement.textContent.includes("Yazılım"),
+      (await screen.findAllByLabelText("Aç")).find((b) =>
+        b.parentElement.textContent.includes("Yazılım"),
       ),
     );
 
     // "Mimari" notun `topicId`'si — adreste YOK. Ağaç onu seçili
     // çizebilmek için notun gelmesini beklemek zorunda.
-    const satir = await screen.findByText("Mimari");
+    const row = await screen.findByText("Mimari");
 
     // İşaret CLASS'ta: seçili satır `bg-mist`, seçili olmayan
     // `hover:bg-mist`. Kalıp boşlukla sınırlı, yoksa ikisi de eşleşirdi.
     await waitFor(() =>
-      expect(
-        /(^|\s)bg-mist(\s|$)/.test(satir.closest("div").className),
-      ).toBe(true),
+      expect(/(^|\s)bg-mist(\s|$)/.test(row.closest("div").className)).toBe(
+        true,
+      ),
     );
   });
 });
@@ -282,10 +283,10 @@ describe("Geçersiz adres", () => {
     /erişim/i,
     /izin/i,
     /yok/i,
-    /hata/i,
+    /err/i,
   ];
 
-  async function bosMu(container) {
+  async function isEmpty(container) {
     // ÖNCE VERİNİN GELMESİ BEKLENİYOR, sonra ekran okunuyor.
     //
     // Bu sıra zorunlu. Açılışta `flat` ve `statuses` boş, o yüzden ekran
@@ -311,26 +312,29 @@ describe("Geçersiz adres", () => {
   it("var olmayan not kimliği boş ekran veriyor", async () => {
     sunucu((path) =>
       path.includes("/notes/yok-boyle-bir-not")
-        ? { status: 404, body: { code: "note.not_found", message: "Not bulunamadı." } }
+        ? {
+            status: 404,
+            body: { code: "note.not_found", message: "Not bulunamadı." },
+          }
         : null,
     );
-    const { container } = ciz("/n/yok-boyle-bir-not");
+    const { container } = renderAt("/n/yok-boyle-bir-not");
 
-    await bosMu(container);
+    await isEmpty(container);
   });
 
   it("var olmayan başlık kimliği boş ekran veriyor", async () => {
     sunucu();
-    const { container } = ciz("/t/yok-boyle-bir-baslik/to-read");
+    const { container } = renderAt("/t/yok-boyle-bir-baslik/to-read");
 
-    await bosMu(container);
+    await isEmpty(container);
   });
 
   it("tanınmayan statü adı boş ekran veriyor", async () => {
     sunucu();
-    const { container } = ciz("/t/b/uydurma-statu");
+    const { container } = renderAt("/t/b/uydurma-statu");
 
-    await bosMu(container);
+    await isEmpty(container);
   });
 });
 
@@ -340,7 +344,7 @@ describe("Etiket sonucunun adresi", () => {
 
   it("/e/<etiket> adresi sonucu açıyor", async () => {
     sunucu();
-    ciz("/e/aggregate");
+    renderAt("/e/aggregate");
 
     expect(await screen.findByRole("dialog")).toBeTruthy();
     expect(screen.getByText("#aggregate")).toBeTruthy();
@@ -350,7 +354,7 @@ describe("Etiket sonucunun adresi", () => {
     // Katmanın arkasında o not duruyor; kapatınca kullanıcı okuduğu
     // yere dönüyor.
     sunucu();
-    ciz("/n/n1/e/aggregate");
+    renderAt("/n/n1/e/aggregate");
 
     expect(await screen.findByRole("dialog")).toBeTruthy();
     expect(
@@ -360,17 +364,17 @@ describe("Etiket sonucunun adresi", () => {
 
   it("boşluklu ve Türkçe harfli ad adreste taşınıyor", async () => {
     const { calls } = sunucu();
-    ciz("/e/" + encodeURIComponent("tasarım notu"));
+    renderAt("/e/" + encodeURIComponent("tasarım notu"));
 
     await screen.findByRole("dialog");
 
-    const istek = calls.find((c) => c.path.includes("/tags/"));
-    expect(decodeURIComponent(istek.path)).toContain("tasarım notu");
+    const req = calls.find((c) => c.path.includes("/tags/"));
+    expect(decodeURIComponent(req.path)).toContain("tasarım notu");
   });
 
   it("etiketsiz adreste katman YOK", async () => {
     sunucu();
-    ciz("/n/n1");
+    renderAt("/n/n1");
 
     expect(
       await screen.findByRole("heading", { name: "Aggregate nedir" }),

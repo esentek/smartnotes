@@ -119,13 +119,13 @@ describe("giriş sayfası", () => {
     // sessizce düşmemeli (spec → "Yenileme de başarısız").
     const user = userEvent.setup();
 
-    let meSayisi = 0;
+    let meCount = 0;
     installFetch((path) => {
       if (path.endsWith("/auth/refresh"))
         return unauthorized("auth.refresh_invalid");
       if (path.endsWith("/me")) {
-        meSayisi++;
-        return meSayisi === 1
+        meCount++;
+        return meCount === 1
           ? ok({ id: "1", email: "omer@example.com" })
           : unauthorized("auth.session_expired");
       }

@@ -4,18 +4,22 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AccountMenu, basHarfler } from "./AccountMenu.jsx";
+import { AccountMenu, initials } from "./AccountMenu.jsx";
 import {
   TEMALAR,
-  VARSAYILAN_TEMA,
-  temaCiz,
+  DEFAULT_THEME,
+  applyTheme,
   temaKaydet,
   temaOku,
-} from "./tema.js";
+} from "./theme.js";
 
-const KULLANICI = { id: "u1", email: "omer@ornek.test", displayName: "Ömer Yıldız" };
+const KULLANICI = {
+  id: "u1",
+  email: "omer@ornek.test",
+  displayName: "Ömer Yıldız",
+};
 
-function ciz(ekstra) {
+function renderAt(ekstra) {
   const onLogout = vi.fn();
   render(<AccountMenu user={KULLANICI} onLogout={onLogout} {...ekstra} />);
   return { onLogout };
@@ -41,30 +45,30 @@ beforeEach(() => {
 
 describe("tema listesi", () => {
   it("üç tema sabit sırayla", () => {
-    expect(TEMALAR.map((t) => t.deger)).toEqual(["deniz", "kagit", "indigo"]);
+    expect(TEMALAR.map((t) => t.value)).toEqual(["deniz", "kagit", "indigo"]);
   });
 
   it("saklanan değerler İngilizce harfle, görünen adlar Türkçe", () => {
     for (const t of TEMALAR) {
       // Değer CSS'teki `data-tema` ile aynı sözcük; Türkçe harf
       // taşısaydı seçici yazarken karışırdı.
-      expect(t.deger).toMatch(/^[a-z]+$/);
-      expect(t.ad.length).toBeGreaterThan(0);
+      expect(t.value).toMatch(/^[a-z]+$/);
+      expect(t.name.length).toBeGreaterThan(0);
     }
   });
 
   it("varsayılan, defterin bugünkü görüntüsü", () => {
-    expect(VARSAYILAN_TEMA).toBe("deniz");
+    expect(DEFAULT_THEME).toBe("deniz");
     expect(temaOku()).toBe("deniz");
   });
 });
 
 describe("çizmek ve saklamak AYRI", () => {
   it("temaCiz sayfaya yazıyor ama SAKLAMIYOR", () => {
-    temaCiz("kagit");
+    applyTheme("kagit");
 
     expect(ekrandakiTema()).toBe("kagit");
-    expect(temaOku()).toBe(VARSAYILAN_TEMA);
+    expect(temaOku()).toBe(DEFAULT_THEME);
   });
 
   it("temaKaydet hem yazıyor hem saklıyor", () => {
@@ -79,9 +83,9 @@ describe("çizmek ve saklamak AYRI", () => {
     // renksiz bırakırdı.
     window.localStorage.setItem("smartnots.tema", "mor");
 
-    expect(temaOku()).toBe(VARSAYILAN_TEMA);
-    expect(temaKaydet("mor")).toBe(VARSAYILAN_TEMA);
-    expect(ekrandakiTema()).toBe(VARSAYILAN_TEMA);
+    expect(temaOku()).toBe(DEFAULT_THEME);
+    expect(temaKaydet("mor")).toBe(DEFAULT_THEME);
+    expect(ekrandakiTema()).toBe(DEFAULT_THEME);
   });
 
   it("DEPO ERİŞİLEMEZSE tema yine de uygulanıyor", () => {
@@ -103,20 +107,20 @@ describe("çizmek ve saklamak AYRI", () => {
 
 describe("profil dairesi", () => {
   it("adın baş harflerini gösteriyor", () => {
-    expect(basHarfler("Ömer Yıldız", "x@y.z")).toBe("ÖY");
+    expect(initials("Ömer Yıldız", "x@y.z")).toBe("ÖY");
   });
 
   it("tek adda tek harf", () => {
-    expect(basHarfler("Ömer", "x@y.z")).toBe("Ö");
+    expect(initials("Ömer", "x@y.z")).toBe("Ö");
   });
 
   it("AD YOKSA e-postanın ilk harfi — daire hiç boş kalmıyor", () => {
-    expect(basHarfler("", "omer@ornek.test")).toBe("O");
-    expect(basHarfler(null, null)).toBe("?");
+    expect(initials("", "omer@ornek.test")).toBe("O");
+    expect(initials(null, null)).toBe("?");
   });
 
   it("büyütme Türkçe kurala göre: i -> İ", () => {
-    expect(basHarfler("ilker", "x@y.z")).toBe("İ");
+    expect(initials("ilker", "x@y.z")).toBe("İ");
   });
 });
 
@@ -124,19 +128,19 @@ describe("profil dairesi", () => {
 
 describe("hesap menüsü", () => {
   it("şeritte ad görünüyor, e-posta GÖRÜNMÜYOR", () => {
-    ciz();
+    renderAt();
     expect(screen.getByText("Ömer Yıldız")).toBeTruthy();
     expect(screen.queryByText("omer@ornek.test")).toBeNull();
   });
 
   it("menü kapalıyken çıkış da tema da yok", () => {
-    ciz();
+    renderAt();
     expect(screen.queryByText("Çıkış")).toBeNull();
     expect(screen.queryByText("Tema ayarları")).toBeNull();
   });
 
   it("ayarlara basınca e-posta, tema ayarları ve çıkış çıkıyor", async () => {
-    ciz();
+    renderAt();
     const user = userEvent.setup();
     await user.click(screen.getByLabelText("Ayarlar"));
 
@@ -146,7 +150,7 @@ describe("hesap menüsü", () => {
   });
 
   it("TEMA LİSTESİ KAPALI BAŞLIYOR, tıklayınca açılıyor", async () => {
-    ciz();
+    renderAt();
     const user = userEvent.setup();
     await user.click(screen.getByLabelText("Ayarlar"));
 
@@ -154,11 +158,11 @@ describe("hesap menüsü", () => {
 
     await user.click(screen.getByText("Tema ayarları"));
 
-    for (const t of TEMALAR) expect(screen.getByText(t.ad)).toBeTruthy();
+    for (const t of TEMALAR) expect(screen.getByText(t.name)).toBeTruthy();
   });
 
   it("menü yeniden açıldığında tema listesi yine kapalı", async () => {
-    ciz();
+    renderAt();
     const user = await temaListesiniAc();
     expect(screen.getByText("Kâğıt")).toBeTruthy();
 
@@ -173,7 +177,7 @@ describe("hesap menüsü", () => {
 
 describe("tema denemek", () => {
   it("bir temaya tıklamak ekranı ANINDA değiştiriyor", async () => {
-    ciz();
+    renderAt();
     const user = await temaListesiniAc();
     await user.click(screen.getByText("Kâğıt"));
 
@@ -181,7 +185,7 @@ describe("tema denemek", () => {
   });
 
   it("DENEME SAKLANMIYOR: uygulanana kadar depo eski temada", async () => {
-    ciz();
+    renderAt();
     const user = await temaListesiniAc();
     await user.click(screen.getByText("Kâğıt"));
 
@@ -189,7 +193,7 @@ describe("tema denemek", () => {
   });
 
   it("MENÜ AÇIK KALIYOR: üçü arka arkaya denenebiliyor", async () => {
-    ciz();
+    renderAt();
     const user = await temaListesiniAc();
 
     await user.click(screen.getByText("Kâğıt"));
@@ -200,7 +204,7 @@ describe("tema denemek", () => {
   });
 
   it("denenen tema işaretli duruyor", async () => {
-    ciz();
+    renderAt();
     const user = await temaListesiniAc();
     await user.click(screen.getByText("İndigo"));
 
@@ -210,7 +214,7 @@ describe("tema denemek", () => {
 
   it("kayıtlı tema '(şu anki)' diye ayrıca işaretli", async () => {
     temaKaydet("indigo");
-    ciz();
+    renderAt();
     const user = await temaListesiniAc();
     await user.click(screen.getByText("Kâğıt"));
 
@@ -222,7 +226,7 @@ describe("tema denemek", () => {
 
 describe("tema uygulamak", () => {
   it("UYGULA seçimi kalıcı yapıyor ve menüyü kapatıyor", async () => {
-    ciz();
+    renderAt();
     const user = await temaListesiniAc();
     await user.click(screen.getByText("Kâğıt"));
     await user.click(screen.getByText("Uygula"));
@@ -233,7 +237,7 @@ describe("tema uygulamak", () => {
   });
 
   it("uygulanacak bir şey yokken UYGULA KAPALI", async () => {
-    ciz();
+    renderAt();
     await temaListesiniAc();
 
     // Hiçbir temaya tıklanmadı: denenen ile kayıtlı aynı.
@@ -241,7 +245,7 @@ describe("tema uygulamak", () => {
   });
 
   it("bir tema denenince UYGULA açılıyor", async () => {
-    ciz();
+    renderAt();
     const user = await temaListesiniAc();
     await user.click(screen.getByText("Kâğıt"));
 
@@ -250,7 +254,7 @@ describe("tema uygulamak", () => {
 
   it("ESC DENEMEYİ GERİ ALIYOR: uygulanmamış tema ekranda kalmıyor", async () => {
     temaKaydet("deniz");
-    ciz();
+    renderAt();
     const user = await temaListesiniAc();
     await user.click(screen.getByText("İndigo"));
     expect(ekrandakiTema()).toBe("indigo");
@@ -263,7 +267,7 @@ describe("tema uygulamak", () => {
 
   it("dışarı tıklamak da denemeyi geri alıyor", async () => {
     temaKaydet("deniz");
-    ciz();
+    renderAt();
     const user = await temaListesiniAc();
     await user.click(screen.getByText("Kâğıt"));
 
@@ -273,14 +277,14 @@ describe("tema uygulamak", () => {
   });
 
   it("uygulanan tema bir dahaki açılışta hatırlanıyor", async () => {
-    ciz();
+    renderAt();
     const user = await temaListesiniAc();
     await user.click(screen.getByText("İndigo"));
     await user.click(screen.getByText("Uygula"));
 
     // Yeni bir açılış: depodan okunup çiziliyor (main.jsx'in yaptığı).
     delete document.documentElement.dataset.tema;
-    temaCiz(temaOku());
+    applyTheme(temaOku());
 
     expect(ekrandakiTema()).toBe("indigo");
   });
@@ -288,7 +292,7 @@ describe("tema uygulamak", () => {
 
 describe("çıkış", () => {
   it("hem menüyü kapatıyor hem çıkışı çağırıyor", async () => {
-    const { onLogout } = ciz();
+    const { onLogout } = renderAt();
     const user = userEvent.setup();
     await user.click(screen.getByLabelText("Ayarlar"));
     await user.click(screen.getByText("Çıkış"));
@@ -299,12 +303,56 @@ describe("çıkış", () => {
 
   it("uygulanmamış denemeyi de geri alıyor", async () => {
     temaKaydet("deniz");
-    const { onLogout } = ciz();
+    const { onLogout } = renderAt();
     const user = await temaListesiniAc();
     await user.click(screen.getByText("Kâğıt"));
     await user.click(screen.getByText("Çıkış"));
 
     expect(onLogout).toHaveBeenCalledTimes(1);
     expect(ekrandakiTema()).toBe("deniz");
+  });
+});
+
+// --- menü girişleri ----------------------------------------------------
+
+describe("menü girişleri", () => {
+  it("hesap ayarlarına götüren bir giriş taşır", async () => {
+    const onHesapAyarlari = vi.fn();
+    renderAt({ onHesapAyarlari });
+
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText("Ayarlar"));
+    await user.click(screen.getByText("Hesap ayarları"));
+
+    expect(onHesapAyarlari).toHaveBeenCalledTimes(1);
+    // Menü KAPANIYOR: sayfa değişirken arkada açık bir menü kalmamalı.
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("çıkış diğer girişlerle aynı zemini paylaşmaz", async () => {
+    // Öteki girişler hesabın içinde bir yere götürüyor; çıkış
+    // uygulamadan ÇIKARIYOR ve geri dönmek yeniden giriş gerektiriyor.
+    // Aynı beyaz zeminde dursaydı yanlışlıkla tıklanan bir satır olurdu.
+    renderAt();
+
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText("Ayarlar"));
+
+    const cikis = screen.getByText("Çıkış");
+    const hesap = screen.getByText("Hesap ayarları");
+
+    expect(cikis.className).not.toBe(hesap.className);
+    expect(cikis.className).toContain("bg-red-50");
+    expect(hesap.className).not.toContain("bg-red-50");
+  });
+
+  it("çıkış hâlâ çalışıyor", async () => {
+    const { onLogout } = renderAt();
+
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText("Ayarlar"));
+    await user.click(screen.getByText("Çıkış"));
+
+    expect(onLogout).toHaveBeenCalledTimes(1);
   });
 });

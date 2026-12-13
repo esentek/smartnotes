@@ -5,20 +5,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { notes as notesApi } from "../api/notes.js";
 import { ParentPicker } from "../topics/ParentPicker.jsx";
-import { BosEkran } from "../ui/BosEkran.jsx";
+import { EmptyScreen } from "../ui/EmptyScreen.jsx";
 import { Sheet } from "../ui/Sheet.jsx";
-import { btn, field, ghost, kolon } from "../ui.js";
-import {
-  BOS_BELGE,
-  ayniMi,
-  plainText,
-  resimleriSatirIciYap,
-} from "./document.js";
+import { btn, btnSoft, field, ghost, column } from "../ui.js";
+import { EMPTY_DOC, ayniMi, plainText, inlineImages } from "./document.js";
 import { numarala, sections as sectionsApi } from "../api/sections.js";
-import { araBasliklar } from "./araBasliklar.js";
+import { subheadings } from "./subheadings.js";
 import { AddHeadingDialog } from "./AddHeadingDialog.jsx";
 import { AddSectionDialog } from "./AddSectionDialog.jsx";
-import { notKapisi } from "./aciklamaKapisi.js";
+import { notKapisi } from "./annotationGate.js";
 import { MAX_BODY } from "./limits.js";
 import { noteContents } from "./noteContents.js";
 import { BodyEditor } from "./BodyEditor.jsx";
@@ -35,13 +30,13 @@ import { TagRail } from "./TagRail.jsx";
 //
 // Literata bu boyda tasarlandı: gövde harfleri yüksek, 1.8 aralık
 // satırları ayırıyor ama koparmıyor.
-const GOVDE_TIPI = "font-content text-[1.1875rem] leading-[1.8]";
+const BODY_TYPE = "font-content text-[1.1875rem] leading-[1.8]";
 
 // OTO_KAYIT_MS, yazma durduktan sonra kaydetmeye kadar beklenen süre.
 //
 // Her tuşta kaydetmek yüz istek/dakika demek olurdu. Çok uzun tutmak ise
 // sekmeyi kapatan kullanıcının son cümlesini kaybettiriyor.
-const OTO_KAYIT_MS = 1200;
+const AUTOSAVE_MS = 1200;
 
 // NotePage, bir notu gösterir ve düzenletir.
 //
@@ -64,9 +59,9 @@ export function NotePage({
   flat,
   statuses,
   onChanged,
-  onEtiket,
-  onSayfa,
-  onBolumSec,
+  onTag,
+  onPage,
+  onSelectSection,
 }) {
   const [note, setNote] = useState(null);
   const [err, setErr] = useState("");
@@ -74,12 +69,12 @@ export function NotePage({
   // yok, "adresteki kimlik bu kullanıcıda karşılık bulmadı" demek.
   // `err`'den AYRI tutuluyor: err ekrana yazılıyor, bu yazılmıyor.
   const [yok, setYok] = useState(false);
-  const [draft, setDraft] = useState(BOS_BELGE);
+  const [draft, setDraft] = useState(EMPTY_DOC);
 
   // editor, araç çubuğunun da gördüğü editör örneği. Araçlar künyenin
   // SAĞINDA, yani editör bileşeninin dışında duruyor.
   const [editor, setEditor] = useState(null);
-  const [kayit, setKayit] = useState("");
+  const [entry, setKayit] = useState("");
   const [dialog, setDialog] = useState(null);
 
   // bolumler, notun bölüm listesi — GÖVDESİZ.
@@ -87,12 +82,12 @@ export function NotePage({
   // İki şey için gerekiyor: etiket rayının notun BÜTÜN sayfalarının
   // etiketlerini göstermesi (`tag-index` spec'i) ve silme onayının kaç
   // bölümün gideceğini sayması (`reading-notes` spec'i).
-  const [bolumler, setBolumler] = useState([]);
+  const [sections, setBolumler] = useState([]);
 
   // zamanlayici, bekleyen oto-kayıt. sonYazilan, sunucuya en son giden
   // metin: aynı metni iki kere göndermemek için.
   const zamanlayici = useRef(null);
-  const sonYazilan = useRef(BOS_BELGE);
+  const lastWritten = useRef(EMPTY_DOC);
   const canli = useRef(true);
 
   // Kutu İÇERİĞE GÖRE büyüyor: yüksekliği sıfırlanıp `scrollHeight`
@@ -139,10 +134,10 @@ export function NotePage({
         // ESKİ KAYITLARDAKİ BLOK RESİMLER paragrafa alınıyor.
         // Alınmazsa editör onları şemaya uymadığı için sessizce
         // atar ve kullanıcı resimlerinin kaybolduğunu görür.
-        const govde = resimleriSatirIciYap(n?.body || BOS_BELGE);
+        const body = inlineImages(n?.body || EMPTY_DOC);
 
-        setDraft(govde);
-        sonYazilan.current = govde;
+        setDraft(body);
+        lastWritten.current = body;
       })
       .catch((ex) => {
         if (iptal) return;
@@ -176,49 +171,49 @@ export function NotePage({
   // kuruyorsa effect sonsuz döngüye girerdi. Kimlik değişmediği sürece
   // yeniden çağırmanın da bir faydası yok.
   useEffect(() => {
-    if (!onSayfa || !note) return;
+    if (!onPage || !note) return;
 
-    onSayfa({
+    onPage({
       id: noteId,
       title: note.title,
       topicId: note.topicId,
       status: note.status,
       sectionId: null,
-      bolumler,
-      araBasliklar: araBasliklar(draft),
+      sections,
+      subheadings: subheadings(draft),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [noteId, note, bolumler, draft]);
+  }, [noteId, note, sections, draft]);
 
   // bolumVarMi, bir referans hedefinin bu notta var olup olmadığı.
   //
   // `useCallback` ZORUNLU: BodyEditor bu işlevi effect bağımlılığında
   // taşıyor ve her çizimde yeni bir işlev verilirse effect her
   // çizimde yeniden koşar — gövde her tuşta yeniden taranırdı.
-  const bolumVarMi = useCallback(
-    (id) => bolumler.some((s) => s.id === id),
-    [bolumler],
+  const hasSection = useCallback(
+    (id) => sections.some((s) => s.id === id),
+    [sections],
   );
 
   // onBolumReferansi, referansa tıklanınca o bölümün sayfasına gider.
-  const onBolumReferansi = useCallback(
+  const onSectionRef = useCallback(
     (id) => {
-      if (onBolumSec) onBolumSec(id);
+      if (onSelectSection) onSelectSection(id);
     },
-    [onBolumSec],
+    [onSelectSection],
   );
 
   // govdeKaydet, gövdeyi sunucuya yazar.
   //
   // `id` PARAMETRE olarak geliyor, kapanıştan okunmuyor: bekleyen bir
   // kayıt varken kullanıcı başka nota geçerse metin doğru nota gitmeli.
-  async function govdeKaydet(id, metin, listeyiTazele) {
-    if (ayniMi(metin, sonYazilan.current)) return;
+  async function saveBody(id, text, refreshList) {
+    if (ayniMi(text, lastWritten.current)) return;
 
     setKayit("kaydediliyor");
     try {
-      const n = await notesApi.updateBody(id, metin);
-      sonYazilan.current = metin;
+      const n = await notesApi.updateBody(id, text);
+      lastWritten.current = text;
       if (!canli.current) return;
       setKayit("kaydedildi");
       if (id === noteId) setNote(n);
@@ -227,7 +222,7 @@ export function NotePage({
       // tazelenseydi ağaç, sayılar ve liste saniyede bir yeniden
       // çekilirdi; dahası liste "en son dokunulan üstte" sıralı, yani
       // kullanıcı yazarken satırlar altından kayardı.
-      if (listeyiTazele) await onChanged();
+      if (refreshList) await onChanged();
     } catch (ex) {
       if (canli.current) {
         setErr(ex.message);
@@ -236,18 +231,18 @@ export function NotePage({
     }
   }
 
-  function govdeDegisti(metin) {
-    setDraft(metin);
+  function bodyChanged(text) {
+    setDraft(text);
     setKayit("");
     setErr("");
 
     if (zamanlayici.current) clearTimeout(zamanlayici.current);
-    if (plainText(metin).length > MAX_BODY) return;
+    if (plainText(text).length > MAX_BODY) return;
 
     const id = noteId;
     zamanlayici.current = setTimeout(() => {
-      govdeKaydet(id, metin, false);
-    }, OTO_KAYIT_MS);
+      saveBody(id, text, false);
+    }, AUTOSAVE_MS);
   }
 
   // govdeBirakildi, odak gövdeden çıkınca bekleyeni HEMEN yazar.
@@ -255,10 +250,10 @@ export function NotePage({
   // Kullanıcının listeden başka bir nota tıklaması önce odağı
   // düşürüyor, sonra sayfayı değiştiriyor — yani son cümle bu yolla
   // kurtuluyor.
-  function govdeBirakildi() {
+  function bodyBlurred() {
     if (zamanlayici.current) clearTimeout(zamanlayici.current);
     if (plainText(draft).length > MAX_BODY) return;
-    govdeKaydet(noteId, draft, true);
+    saveBody(noteId, draft, true);
   }
 
   async function statuDegistir(value) {
@@ -275,11 +270,11 @@ export function NotePage({
   // Seçim yapılmamış ekranın AYNISI. Ayrı bir ekran olsaydı, uydurma bir
   // kimlikle gelen kullanıcı "bu adres bir şeye denk geldi mi" sorusunun
   // cevabını ekranın şeklinden okurdu.
-  if (yok) return <BosEkran />;
+  if (yok) return <EmptyScreen />;
 
   if (err && !note) {
     return (
-      <div className={kolon + " py-10"}>
+      <div className={column + " py-10"}>
         <p className="text-sm leading-6 text-red-700">{err}</p>
       </div>
     );
@@ -291,8 +286,8 @@ export function NotePage({
   // Sınır METİN İÇERİĞİ üzerinden sayılıyor, belgenin ağırlığı değil:
   // kullanıcı yazdığını sayabiliyor, JSON'un ağırlığını sayamıyor.
   // Kural sunucudakiyle aynı.
-  const govdeMetni = plainText(draft);
-  const asim = govdeMetni.length > MAX_BODY;
+  const bodyText = plainText(draft);
+  const asim = bodyText.length > MAX_BODY;
 
   return (
     <div>
@@ -305,7 +300,7 @@ export function NotePage({
           grup 7'de geliyor, o yüzden sağ bölme şimdilik boş — çalışmayan
           bir araç çubuğu çizmek olmayan bir özelliği varmış gibi
           gösterirdi. */}
-      <div className={kolon + " flex items-stretch pb-3 pt-5"}>
+      <div className={column + " flex items-stretch pb-3 pt-5"}>
         <div className="min-w-0 flex-1 pr-5">
           {/* MENÜ ADIN SOLUNDA, AYNI SATIRDA. Altında dururken künyeye
               üçüncü bir satır yüksekliği ekliyordu; künye gereğinden
@@ -318,8 +313,8 @@ export function NotePage({
               onRename={() => setDialog("rename")}
               onMove={() => setDialog("move")}
               onDelete={() => setDialog("delete")}
-              onBolumEkle={() => setDialog("bolum")}
-              onAraBaslikEkle={() => setDialog("arabaslik")}
+              onAddSection={() => setDialog("bolum")}
+              onAddSubheading={() => setDialog("arabaslik")}
             />
 
             {/* Not adı İÇERİK yazı tipinde: okunan şey içerik, arayüz
@@ -348,7 +343,7 @@ export function NotePage({
             veriyor — gövde bandında, araçlar künyede. */}
         <div
           className="hidden min-w-0 flex-1 pl-5 lg:block"
-          data-alan="bicim-araclari"
+          data-field="bicim-araclari"
         >
           <EditorToolbar editor={editor} />
         </div>
@@ -371,7 +366,7 @@ export function NotePage({
           araçlarına ayrıldı ve ray oradan geçseydi ikisi üst üste
           binerdi. */}
       <div className="flex items-stretch">
-        <div className={kolon + " min-w-0 flex-1 py-8"}>
+        <div className={column + " min-w-0 flex-1 py-8"}>
           {err && <p className="mb-3 text-sm leading-6 text-red-700">{err}</p>}
 
           {/* GÖVDE: çerçevesiz, zeminsiz, sayfanın kendisi. Yüksekliği
@@ -381,23 +376,23 @@ export function NotePage({
               `textarea` DEĞİL: bir yazı kutusunun içine renk, kalınlık
               ve liste konamıyor. Editör aynı duyguyu koruyor —
               "düzenle" adımı yok, tıkla ve yaz. */}
-          {/* `data-alan="govde"`: ara başlığa tıklandığında kaydırma
+          {/* `data-field="govde"`: ara başlığa tıklandığında kaydırma
               bu alanın içindeki başlıkları sayıyor. Sayfanın başka
               yerlerinde de başlık elemanları var (not adı bir `h1`) ve
               belgedeki sıra onlarla karışırsa kaydırma yanlış yere
               gider. */}
-          <div className={GOVDE_TIPI} data-alan="govde" onBlur={govdeBirakildi}>
+          <div className={BODY_TYPE} data-field="govde" onBlur={bodyBlurred}>
             <BodyEditor
               belge={draft}
-              onDegisti={govdeDegisti}
+              onChanged={bodyChanged}
               onEditor={setEditor}
               yerTutucu="Makaleyi buraya yapıştır…"
               noteId={noteId}
               kapi={notKapisi(noteId)}
-              aciklamalar={note.annotations}
-              onAciklamaDegisti={setNote}
-              onBolumReferansi={onBolumReferansi}
-              bolumVarMi={bolumVarMi}
+              annotations={note.annotations}
+              onAnnotationChange={setNote}
+              onSectionRef={onSectionRef}
+              hasSection={hasSection}
             />
           </div>
 
@@ -410,12 +405,12 @@ export function NotePage({
               tanımlanacak, şimdiki sayı yanıltıcı olurdu. Aşım hâlinde
               uyarı duruyor — sessizce kaybolan yazı en kötüsü. */}
           <p className="mt-3 text-xs text-muted">
-            {kayit === "kaydediliyor" && "Kaydediliyor…"}
-            {kayit === "kaydedildi" && "Kaydedildi"}
+            {entry === "kaydediliyor" && "Kaydediliyor…"}
+            {entry === "kaydedildi" && "Kaydedildi"}
             {asim && (
               <span className="text-red-700">
                 Gövde en fazla {MAX_BODY.toLocaleString("tr")} karakter olabilir
-                — şu an {govdeMetni.length.toLocaleString("tr")}. Kaydedilmiyor.
+                — şu an {bodyText.length.toLocaleString("tr")}. Kaydedilmiyor.
               </span>
             )}
           </p>
@@ -426,7 +421,7 @@ export function NotePage({
           <SourcesSection
             noteId={noteId}
             sources={note.sources}
-            onDegisti={setNote}
+            onChanged={setNote}
           />
         </div>
 
@@ -434,9 +429,9 @@ export function NotePage({
             bu notta olduğunu oradan biliyor. Sayılar ise defterin
             tamamından (08 design → karar 7). */}
         <TagRail
-          aciklamalar={note.annotations}
-          bolumEtiketleri={bolumler.flatMap((s) => s.tags || [])}
-          onEtiket={onEtiket}
+          annotations={note.annotations}
+          sectionTags={sections.flatMap((s) => s.tags || [])}
+          onTag={onTag}
         />
       </div>
 
@@ -468,7 +463,7 @@ export function NotePage({
       {dialog === "bolum" && (
         <AddSectionDialog
           noteId={noteId}
-          bolumler={bolumler}
+          sections={sections}
           onClose={() => setDialog(null)}
           onDone={async () => {
             setDialog(null);
@@ -488,12 +483,12 @@ export function NotePage({
           // GÖVDE EKRANDAKİ HÂLİYLE gidiyor, `note.body` değil:
           // kullanıcı az önce bir resim yapıştırmış ve oto-kayıt
           // henüz gitmemiş olabilir. Onay, gördüğü şeyi saymalı.
-          govde={draft}
+          body={draft}
           // BÖLÜMLER DE SAYILIYOR: not silinince onlar da gidiyor
           // (`reading-notes` spec'i). Onay yalnız birinci sayfayı
           // sayarsa kullanıcı on bölümlük bir notu "boş" sanıp
           // silebilir.
-          bolumler={bolumler}
+          sections={sections}
           onClose={() => setDialog(null)}
           onDone={async () => {
             setDialog(null);
@@ -609,14 +604,14 @@ function MoveNoteDialog({ flat, note, onClose, onDone }) {
 //
 // Onay uygulama içi pencerede ve red aynı pencerede kalıyor — konu
 // başlığı silmedeki kalıbın aynısı (03-topic-tree, karar 14).
-function DeleteNoteDialog({ note, govde, bolumler, onClose, onDone }) {
+function DeleteNoteDialog({ note, body, sections, onClose, onDone }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
   // icerik, notun NE TAŞIDIĞI. Onayın asıl işi bunu söylemek:
   // "silinecek" cümlesi tek başına neyin gittiğini anlatmıyordu ve
   // çöp kutusu yok (ADR-0010) — öğrenmenin ikinci bir şansı yok.
-  const icerik = noteContents(note, govde, bolumler);
+  const content = noteContents(note, body, sections);
 
   async function sil() {
     setErr("");
@@ -652,7 +647,7 @@ function DeleteNoteDialog({ note, govde, bolumler, onClose, onDone }) {
                 uzun bir uyarı çıkarmak, gerçek uyarıyı da
                 değersizleştirirdi — her seferinde aynı kutuyu gören
                 kullanıcı okumayı bırakıyor. */}
-            {!icerik.empty && (
+            {!content.empty && (
               <div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-4">
                 <p className="font-label text-[0.75rem] font-semibold uppercase tracking-[0.11em] text-amber-900/70">
                   Bu notta ne var
@@ -662,34 +657,36 @@ function DeleteNoteDialog({ note, govde, bolumler, onClose, onDone }) {
                   {/* BÖLÜMLER EN ÜSTTE: en ağır kayıp onlar. Her biri
                       kendi gövdesini ve açıklamalarını taşıyor ve
                       notla birlikte gidiyor (ADR-0036). */}
-                  {icerik.sections > 0 && (
+                  {content.sections > 0 && (
                     <li>
                       <span className="font-medium">
-                        {icerik.sections} bölüm
+                        {content.sections} bölüm
                       </span>
                       {" — her biri kendi yazısıyla birlikte"}
                     </li>
                   )}
 
-                  {icerik.annotations > 0 && (
+                  {content.annotations > 0 && (
                     <li>
                       <span className="font-medium">
-                        {icerik.annotations} açıklama
+                        {content.annotations} açıklama
                       </span>
-                      {icerik.turns > 0 && ` — içinde ${icerik.turns} yazı`}
+                      {content.turns > 0 && ` — içinde ${content.turns} yazı`}
                     </li>
                   )}
 
-                  {icerik.images > 0 && (
-                    <li>
-                      <span className="font-medium">{icerik.images} resim</span>
-                    </li>
-                  )}
-
-                  {icerik.sources > 0 && (
+                  {content.images > 0 && (
                     <li>
                       <span className="font-medium">
-                        {icerik.sources} kaynak bağlantısı
+                        {content.images} resim
+                      </span>
+                    </li>
+                  )}
+
+                  {content.sources > 0 && (
+                    <li>
+                      <span className="font-medium">
+                        {content.sources} kaynak bağlantısı
                       </span>
                     </li>
                   )}
@@ -698,13 +695,13 @@ function DeleteNoteDialog({ note, govde, bolumler, onClose, onDone }) {
                       "2 etiket" bir şey anlatmıyor; `#aggregate`
                       görünce kullanıcı o notun defterdeki yerini
                       hatırlıyor ve kararı ona göre veriyor. */}
-                  {icerik.tags.length > 0 && (
+                  {content.tags.length > 0 && (
                     <li>
                       <span className="font-medium">
-                        {icerik.tags.length} etiket
+                        {content.tags.length} etiket
                       </span>
                       <span className="ml-1.5 inline-flex flex-wrap gap-1.5 align-middle">
-                        {icerik.tags.map((e) => (
+                        {content.tags.map((e) => (
                           <span
                             key={e}
                             className="rounded-lg border border-amber-300/70 bg-white/70 px-2 py-0.5 font-label text-[0.8125rem] font-medium"
@@ -717,7 +714,7 @@ function DeleteNoteDialog({ note, govde, bolumler, onClose, onDone }) {
                   )}
                 </ul>
 
-                {icerik.tags.length > 0 && (
+                {content.tags.length > 0 && (
                   <p className="text-sm leading-6 text-amber-900/80">
                     Bu etiketlerden gelen bağlar kopuyor. Etiketlerin kendisi
                     duruyor: aynı adlar başka notlardaki cümlelerde varsa orada

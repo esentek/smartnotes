@@ -16,7 +16,7 @@ import { request } from "./client.js";
 // sunucudan geliyor ve onaltılık ama adres kurma alışkanlığı her yerde
 // aynı olmalı — bir gün kullanıcı metninden gelen bir parça eklenirse
 // kaçırma zaten yerinde durur.
-function bolumYolu(noteId, sectionId) {
+function sectionPath(noteId, sectionId) {
   return (
     `/notes/${encodeURIComponent(noteId)}` +
     `/sections/${encodeURIComponent(sectionId)}`
@@ -31,7 +31,7 @@ export const sections = {
   list: (noteId) => request(`/notes/${encodeURIComponent(noteId)}/sections`),
 
   // get, tek bölümü gövdesiyle getirir.
-  get: (noteId, sectionId) => request(bolumYolu(noteId, sectionId)),
+  get: (noteId, sectionId) => request(sectionPath(noteId, sectionId)),
 
   // referrers, bu bölüme referans veren SAYFALARI getirir.
   //
@@ -42,7 +42,7 @@ export const sections = {
   // Dönen kayıtta `sectionId` boşsa referans notun kendi gövdesinde,
   // yani birinci sayfada.
   referrers: (noteId, sectionId) =>
-    request(`${bolumYolu(noteId, sectionId)}/referrers`),
+    request(`${sectionPath(noteId, sectionId)}/referrers`),
 
   // create, nota bölüm ekler.
   //
@@ -56,13 +56,13 @@ export const sections = {
     }),
 
   rename: (noteId, sectionId, title) =>
-    request(`${bolumYolu(noteId, sectionId)}/title`, {
+    request(`${sectionPath(noteId, sectionId)}/title`, {
       method: "PATCH",
       body: JSON.stringify({ title }),
     }),
 
   updateBody: (noteId, sectionId, body) =>
-    request(`${bolumYolu(noteId, sectionId)}/body`, {
+    request(`${sectionPath(noteId, sectionId)}/body`, {
       method: "PATCH",
       body: JSON.stringify({ body }),
     }),
@@ -76,7 +76,7 @@ export const sections = {
   // Liste dönüyor çünkü taşıma aradaki bütün bölümlerin sırasını
   // değiştiriyor; tek kayıt dönseydi istemci diğerlerini eski bilirdi.
   reorder: (noteId, sectionId, order) =>
-    request(`${bolumYolu(noteId, sectionId)}/order`, {
+    request(`${sectionPath(noteId, sectionId)}/order`, {
       method: "PATCH",
       body: JSON.stringify({ order }),
     }),
@@ -86,7 +86,7 @@ export const sections = {
   // İÇİ DOLUYKEN DE SİLİYOR (10 design → karar 6). Ne gittiğini sayıp
   // onay istemek ÇAĞIRANIN işi: sunucu onay beklemiyor.
   remove: (noteId, sectionId) =>
-    request(bolumYolu(noteId, sectionId), { method: "DELETE" }),
+    request(sectionPath(noteId, sectionId), { method: "DELETE" }),
 
   // AÇIKLAMA UÇLARI.
   //
@@ -100,21 +100,21 @@ export const sections = {
   // kaydı karşılığı olmayan ipliği düşürüyor (07 design → karar 13).
 
   addAnnotation: (noteId, sectionId, selectedText) =>
-    request(`${bolumYolu(noteId, sectionId)}/annotations`, {
+    request(`${sectionPath(noteId, sectionId)}/annotations`, {
       method: "POST",
       body: JSON.stringify({ selectedText }),
     }),
 
   addTurn: (noteId, sectionId, annotationId, payload) =>
     request(
-      `${bolumYolu(noteId, sectionId)}` +
+      `${sectionPath(noteId, sectionId)}` +
         `/annotations/${encodeURIComponent(annotationId)}/turns`,
       { method: "POST", body: JSON.stringify({ payload }) },
     ),
 
   updateTurn: (noteId, sectionId, annotationId, turnId, payload) =>
     request(
-      `${bolumYolu(noteId, sectionId)}` +
+      `${sectionPath(noteId, sectionId)}` +
         `/annotations/${encodeURIComponent(annotationId)}` +
         `/turns/${encodeURIComponent(turnId)}`,
       { method: "PATCH", body: JSON.stringify({ payload }) },
@@ -122,7 +122,7 @@ export const sections = {
 
   deleteTurn: (noteId, sectionId, annotationId, turnId) =>
     request(
-      `${bolumYolu(noteId, sectionId)}` +
+      `${sectionPath(noteId, sectionId)}` +
         `/annotations/${encodeURIComponent(annotationId)}` +
         `/turns/${encodeURIComponent(turnId)}`,
       { method: "DELETE" },
@@ -132,7 +132,7 @@ export const sections = {
   // taşıyor.
   setForm: (noteId, sectionId, annotationId, schemaId, pasted) =>
     request(
-      `${bolumYolu(noteId, sectionId)}` +
+      `${sectionPath(noteId, sectionId)}` +
         `/annotations/${encodeURIComponent(annotationId)}/form`,
       { method: "PUT", body: JSON.stringify({ schemaId, pasted }) },
     ),
@@ -147,7 +147,7 @@ export const sections = {
     groups,
   ) =>
     request(
-      `${bolumYolu(noteId, sectionId)}` +
+      `${sectionPath(noteId, sectionId)}` +
         `/annotations/${encodeURIComponent(annotationId)}` +
         `/turns/${encodeURIComponent(turnId)}/layout`,
       { method: "PUT", body: JSON.stringify({ label, fieldOrder, groups }) },
@@ -155,7 +155,7 @@ export const sections = {
 
   setPartOrder: (noteId, sectionId, annotationId, partOrder) =>
     request(
-      `${bolumYolu(noteId, sectionId)}` +
+      `${sectionPath(noteId, sectionId)}` +
         `/annotations/${encodeURIComponent(annotationId)}/part-order`,
       { method: "PUT", body: JSON.stringify({ partOrder }) },
     ),
@@ -166,14 +166,14 @@ export const sections = {
   // anında ekleniyor (08 design → karar 5).
   addTag: (noteId, sectionId, annotationId, tag) =>
     request(
-      `${bolumYolu(noteId, sectionId)}` +
+      `${sectionPath(noteId, sectionId)}` +
         `/annotations/${encodeURIComponent(annotationId)}/tags`,
       { method: "POST", body: JSON.stringify({ tag }) },
     ),
 
   removeTag: (noteId, sectionId, annotationId, tag) =>
     request(
-      `${bolumYolu(noteId, sectionId)}` +
+      `${sectionPath(noteId, sectionId)}` +
         `/annotations/${encodeURIComponent(annotationId)}` +
         `/tags/${encodeURIComponent(tag)}`,
       { method: "DELETE" },
@@ -185,7 +185,7 @@ export const sections = {
 // Not birinci sayfadır (ADR-0036 madde 2), yani bölümler İKİNCİ
 // sayfadan başlıyor. Sabit olarak duruyor çünkü üç yer buna dayanıyor:
 // sol ray, bölüm kutusundaki liste ve bölüm sayfasının künyesi.
-export const SAYFA_BIR = 1;
+export const PAGE_ONE = 1;
 
 // numarala, bölüm listesine SAYFA numaralarını ekler.
 //
@@ -202,11 +202,11 @@ export const SAYFA_BIR = 1;
 // Tek kural: NOT BİRİNCİ SAYFA, bölümler ondan sonra. Hesap burada,
 // çizim bileşenlerinde değil — üç yer aynı numarayı gösteriyor ve üç
 // ayrı hesap biri değiştiğinde ötekileri sessizce ayrı düşürürdü.
-export function numarala(liste) {
-  return (liste || []).map((s, i) => ({ ...s, numara: i + SAYFA_BIR + 1 }));
+export function numarala(list) {
+  return (list || []).map((s, i) => ({ ...s, numara: i + PAGE_ONE + 1 }));
 }
 
 // sayfaSayisi, notun toplam sayfa sayısı: birinci sayfa + bölümler.
-export function sayfaSayisi(bolumler) {
-  return (bolumler || []).length + SAYFA_BIR;
+export function pageCount(sections) {
+  return (sections || []).length + PAGE_ONE;
 }

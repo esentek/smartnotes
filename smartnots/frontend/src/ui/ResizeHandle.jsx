@@ -33,31 +33,28 @@ export function ResizeHandle({
   onCommit,
   ters = false,
 }) {
-  const isaret = ters ? -1 : 1;
+  const mark = ters ? -1 : 1;
 
-  function suruklemeBasla(e) {
+  function startDrag(e) {
     e.preventDefault();
 
-    const baslangicX = e.clientX;
-    const baslangicGenislik = width;
+    const startX = e.clientX;
+    const startWidth = width;
 
     // Son genişlik BURADA tutuluyor, bileşenin durumunda değil: `birak`
     // kapanışı sürükleme başladığı andaki çizimden geliyor ve o çizimin
     // `width` değeri sürükleme bitince eskimiş olurdu.
-    let son = baslangicGenislik;
+    let last = startWidth;
 
     function hareket(ev) {
-      son = clampWidth(
-        ayar,
-        baslangicGenislik + isaret * (ev.clientX - baslangicX),
-      );
-      onChange(son);
+      last = clampWidth(ayar, startWidth + mark * (ev.clientX - startX));
+      onChange(last);
     }
 
     function birak() {
       window.removeEventListener("mousemove", hareket);
       window.removeEventListener("mouseup", birak);
-      onCommit(son);
+      onCommit(last);
     }
 
     window.addEventListener("mousemove", hareket);
@@ -67,10 +64,10 @@ export function ResizeHandle({
   function tus(e) {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
-    const adim = (e.key === "ArrowRight" ? ADIM : -ADIM) * isaret;
-    const yeni = clampWidth(ayar, width + adim);
-    onChange(yeni);
-    onCommit(yeni);
+    const adim = (e.key === "ArrowRight" ? ADIM : -ADIM) * mark;
+    const next = clampWidth(ayar, width + adim);
+    onChange(next);
+    onCommit(next);
   }
 
   return (
@@ -80,7 +77,7 @@ export function ResizeHandle({
       aria-label={label}
       aria-valuenow={width}
       tabIndex={0}
-      onMouseDown={suruklemeBasla}
+      onMouseDown={startDrag}
       onKeyDown={tus}
       className="group flex w-1.5 shrink-0 cursor-col-resize items-center justify-center focus:outline-none"
     >

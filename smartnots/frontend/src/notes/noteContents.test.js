@@ -6,7 +6,7 @@ import { noteContents } from "./noteContents.js";
 
 // GOVDE, iki resimli bir belge. Resimler PARAGRAF İÇİNDE: 07
 // düzeltmesinden beri satır içi duruyorlar.
-const GOVDE = {
+const BODY = {
   type: "doc",
   content: [
     {
@@ -33,7 +33,7 @@ const NOT = {
 
 describe("not dökümü", () => {
   it("açıklamayı, yazıyı, resmi ve kaynağı sayıyor", () => {
-    const d = noteContents(NOT, GOVDE);
+    const d = noteContents(NOT, BODY);
 
     expect(d.annotations).toBe(2);
     expect(d.turns).toBe(2);
@@ -47,13 +47,13 @@ describe("not dökümü", () => {
   it("aynı etiketi İKİ KERE saymıyor", () => {
     // `ddd` iki açıklamada birden takılı. "3 etiket" demek, gözüyle
     // iki ad gören kullanıcıyı yanıltırdı.
-    expect(noteContents(NOT, GOVDE).tags).toEqual(["aggregate", "ddd"]);
+    expect(noteContents(NOT, BODY).tags).toEqual(["aggregate", "ddd"]);
   });
 
   it("gövde PARAMETREDEN okunuyor, kayıttan değil", () => {
     // Kullanıcı az önce resim yapıştırmış ve oto-kayıt henüz
     // gitmemiş olabilir; onay ekranda GÖRDÜĞÜ şeyi saymalı.
-    const kayitli = { ...NOT, body: GOVDE };
+    const kayitli = { ...NOT, body: BODY };
     const ekrandaki = {
       type: "doc",
       content: [
@@ -96,12 +96,12 @@ describe("not dökümü", () => {
 // --- Bölümler (ADR-0036, görev 11.1 ve 11.2) ---
 
 describe("bölümlerin sayımı", () => {
-  const BOS_NOT = { annotations: [], sources: [] };
+  const EMPTY_NOTE = { annotations: [], sources: [] };
 
   it("bölüm sayısı dökümde yer alıyor", () => {
     // Not silinince bölümleri de gidiyor; onay yalnız birinci sayfayı
     // sayarsa kullanıcı on bölümlük bir notu "boş" sanıp silebilir.
-    const got = noteContents(BOS_NOT, null, [
+    const got = noteContents(EMPTY_NOTE, null, [
       { id: "b1", title: "Giriş" },
       { id: "b2", title: "Aggregate" },
     ]);
@@ -113,12 +113,12 @@ describe("bölümlerin sayımı", () => {
   it("bölüm listesi GELMEZSE bölümsüz sayılıyor", () => {
     // Listeyi çekemeyen bir ekranda dökümün tamamen kaybolmasından
     // iyi: geri kalanı yine sayılıyor.
-    expect(noteContents(BOS_NOT, null).sections).toBe(0);
-    expect(noteContents(BOS_NOT, null, null).sections).toBe(0);
+    expect(noteContents(EMPTY_NOTE, null).sections).toBe(0);
+    expect(noteContents(EMPTY_NOTE, null, null).sections).toBe(0);
   });
 
   it("bölümlerin etiketleri de dökümde", () => {
-    const got = noteContents(BOS_NOT, null, [
+    const got = noteContents(EMPTY_NOTE, null, [
       { id: "b1", title: "Giriş", tags: ["Aggregate", "CQRS"] },
       { id: "b2", title: "İki", tags: ["CQRS"] },
     ]);
@@ -132,12 +132,12 @@ describe("bölümlerin sayımı", () => {
     // `empty` dökümün hiç gösterilmemesini belirliyor. Bölüm varken
     // boş sayılsaydı on bölümlük bir not "kaybedilecek şey yok" diye
     // silinirdi.
-    const got = noteContents(BOS_NOT, null, [{ id: "b1", title: "Giriş" }]);
+    const got = noteContents(EMPTY_NOTE, null, [{ id: "b1", title: "Giriş" }]);
     expect(got.empty).toBe(false);
   });
 
   it("hiç bölümü, açıklaması, resmi ve kaynağı olmayan not BOŞ", () => {
-    const got = noteContents(BOS_NOT, null, []);
+    const got = noteContents(EMPTY_NOTE, null, []);
     expect(got.empty).toBe(true);
     expect(got.sections).toBe(0);
   });
@@ -146,7 +146,7 @@ describe("bölümlerin sayımı", () => {
     // Bölüm listesi gövdesiz geliyor (10 design → karar 4).
     // Gövdeleri de saymak her bölüm için bir istek demekti ve silme
     // onayı on istek atmazdı.
-    const got = noteContents(BOS_NOT, null, [
+    const got = noteContents(EMPTY_NOTE, null, [
       { id: "b1", title: "Giriş" },
       { id: "b2", title: "İki" },
     ]);

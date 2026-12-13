@@ -28,6 +28,14 @@ export const notes = {
   // yapılsaydı yirmi başlıklı bir ağaçta seksen istek olurdu.
   counts: () => request("/notes/counts"),
 
+  // summary, defterin dört sayısını getirir: not, konu başlığı, açıklama
+  // ve etiket.
+  //
+  // Sayılar SUNUCUDAN geliyor, istemci kendi elindeki listeden saymıyor:
+  // ekranda o an yalnız açık konu başlığının notları duruyor, yani
+  // elindeki liste defterin tamamı değil.
+  summary: () => request("/notes/summary"),
+
   // get, tek bir notu getirir.
   get: (id) => request(`/notes/${encodeURIComponent(id)}`),
 

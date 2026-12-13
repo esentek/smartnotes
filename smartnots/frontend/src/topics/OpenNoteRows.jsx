@@ -1,6 +1,6 @@
 // Konu ağacında açık olan notun sayfaları (ADR-0036).
 
-import { baslikNumarasi } from "../notes/araBasliklar.js";
+import { headingNumber } from "../notes/subheadings.js";
 // GIRINTI ağacın kendi ölçüsünden geliyor, burada
 // tekrarlanmıyor: ayrı düşerse bölüm satırları konu başlığı
 // satırlarıyla hizalanmaz.
@@ -23,76 +23,76 @@ import { GIRINTI } from "./TopicTree.jsx";
 // `ink`, ara başlık `muted` ve bir kademe daha girintili.
 export function OpenNoteRows({
   depth,
-  acikNot,
-  bolumler,
-  acikBolumId,
-  araBasliklar,
+  openNote,
+  sections,
+  openSectionId,
+  subheadings,
   onNot,
-  onBolum,
-  onAraBaslik,
+  onSection,
+  onSubheading,
 }) {
-  if (!acikNot) return null;
+  if (!openNote) return null;
 
-  const sayfalar = bolumler || [];
+  const pages = sections || [];
 
   // Birinci sayfanın numarası 1; bölümler ondan sonra başlıyor
   // (ADR-0036 madde 2: notun kendisi birinci sayfa).
-  const birinciSayfadayiz = !acikBolumId;
+  const birinciSayfadayiz = !openSectionId;
 
   return (
     <ul style={{ paddingLeft: depth * GIRINTI + 28 + "px" }}>
       {/* NOTUN ADI = BİRİNCİ SAYFANIN ADI (ADR-0036 madde 2). Ayrı bir
           "birinci sayfa" satırı çizilmiyor; notun kendisi o sayfa. */}
       <li>
-        <SatirDugmesi
-          secili={birinciSayfadayiz}
+        <RowButton
+          selected={birinciSayfadayiz}
           vurgulu
-          onClick={() => onNot(acikNot.id)}
+          onClick={() => onNot(openNote.id)}
         >
           <span aria-hidden="true" className="mr-1 text-muted">
             1.
           </span>
-          {acikNot.title}
-        </SatirDugmesi>
+          {openNote.title}
+        </RowButton>
 
         {/* Birinci sayfadaysak ara başlıklar NOTUN altında. */}
         {birinciSayfadayiz && (
-          <AraBaslikSatirlari
+          <SubheadingRows
             depth={depth + 1}
-            sayfaNumarasi={1}
-            basliklar={araBasliklar}
-            onAraBaslik={onAraBaslik}
+            pageNumber={1}
+            topics={subheadings}
+            onSubheading={onSubheading}
           />
         )}
       </li>
 
-      {sayfalar.map((s) => {
+      {pages.map((s) => {
         // NUMARA LİSTEDEN GELİYOR, burada hesaplanmıyor:
         // `api/sections.js` → `numarala` onu veriyor. Burada ayrıca
         // hesaplansaydı iki yer aynı sayıyı iki ayrı yoldan üretirdi
         // — düzeltilen hata tam olarak buydu.
         const numara = s.numara;
-        const acikMi = s.id === acikBolumId;
+        const isOpen = s.id === openSectionId;
 
         return (
           <li key={s.id}>
-            <SatirDugmesi secili={acikMi} onClick={() => onBolum(s.id)}>
+            <RowButton selected={isOpen} onClick={() => onSection(s.id)}>
               <span aria-hidden="true" className="mr-1 text-muted">
                 {numara}.
               </span>
               {s.title}
-            </SatirDugmesi>
+            </RowButton>
 
             {/* ARA BAŞLIKLAR YALNIZ AÇIK SAYFANIN ALTINDA.
                 Bütün bölümlerin ara başlıkları listelenseydi hepsinin
                 gövdesini çekmek gerekirdi — liste gövdesiz olmasının
                 anlamı kalmazdı (10 design → karar 4). */}
-            {acikMi && (
-              <AraBaslikSatirlari
+            {isOpen && (
+              <SubheadingRows
                 depth={depth + 1}
-                sayfaNumarasi={numara}
-                basliklar={araBasliklar}
-                onAraBaslik={onAraBaslik}
+                pageNumber={numara}
+                topics={subheadings}
+                onSubheading={onSubheading}
               />
             )}
           </li>
@@ -103,22 +103,22 @@ export function OpenNoteRows({
 }
 
 // AraBaslikSatirlari, bir sayfanın ara başlıkları.
-function AraBaslikSatirlari({ depth, sayfaNumarasi, basliklar, onAraBaslik }) {
-  const liste = basliklar || [];
+function SubheadingRows({ depth, pageNumber, topics, onSubheading }) {
+  const list = topics || [];
 
   // BAŞLIK YOKSA HİÇBİR ŞEY ÇİZİLMİYOR, "başlık yok" da yazılmıyor:
   // ağaç bir gezinme aracı ve her sayfanın altına bir boş satır
   // koymak onu okunmaz yapardı. Boş durum "Bölümler" kutusunda
   // yazılıyor, orada kullanıcı o soruyu soruyor.
-  if (liste.length === 0) return null;
+  if (list.length === 0) return null;
 
   return (
     <ul style={{ paddingLeft: depth * GIRINTI + "px" }}>
-      {liste.map((h) => (
-        <li key={h.sira}>
+      {list.map((h) => (
+        <li key={h.order}>
           <button
             type="button"
-            onClick={() => onAraBaslik(h.sira)}
+            onClick={() => onSubheading(h.order)}
             // SEVİYE GİRİNTİYE ÇEVRİLİYOR: h2 h1'den bir kademe
             // içeride duruyor. Yapıştırılan makalede seviyeler
             // tutarsız olabiliyor, o yüzden girinti bir ipucu —
@@ -127,7 +127,7 @@ function AraBaslikSatirlari({ depth, sayfaNumarasi, basliklar, onAraBaslik }) {
             className="flex w-full items-center gap-2 rounded-xl py-0.5 pr-2 text-left text-xs text-muted hover:bg-mist"
           >
             <span aria-hidden="true" className="shrink-0">
-              {baslikNumarasi(sayfaNumarasi, h.sira)}
+              {headingNumber(pageNumber, h.order)}
             </span>
             <span className="min-w-0 flex-1 truncate">{h.text}</span>
           </button>
@@ -144,15 +144,15 @@ function AraBaslikSatirlari({ depth, sayfaNumarasi, basliklar, onAraBaslik }) {
 // açık olan `accent`. Ayrıca bu satırlarda konu başlığı işlem
 // düğmeleri (taşıma, alt başlık ekleme, silme) HİÇ YOK — onlar konu
 // başlığına ait.
-function SatirDugmesi({ secili, vurgulu, onClick, children }) {
+function RowButton({ selected, vurgulu, onClick, children }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-current={secili ? "true" : undefined}
+      aria-current={selected ? "true" : undefined}
       className={
         "flex w-full items-center gap-2 rounded-xl px-2 py-1 text-left text-sm " +
-        (secili ? "bg-mist font-medium text-accent " : "hover:bg-mist ") +
+        (selected ? "bg-mist font-medium text-accent " : "hover:bg-mist ") +
         (vurgulu ? "font-content " : "")
       }
     >

@@ -165,11 +165,11 @@ describe("flattenVisible", () => {
 
   it("Notlar satırı kimliğinden ayırt edilir", () => {
     const rows = flattenVisible(buildTree(flat), new Set(["a"]));
-    const notlar = rows.find((r) => r.name === "Notlar");
+    const notes = rows.find((r) => r.name === "Notlar");
 
-    expect(notlar.kind).toBe("notes");
-    expect(notlar.id).toBe(notesIdFor("a"));
-    expect(notlar.parentId).toBe("a");
+    expect(notes.kind).toBe("notes");
+    expect(notes.id).toBe(notesIdFor("a"));
+    expect(notes.parentId).toBe("a");
   });
 
   it("konu başlığı satırları topic türünde", () => {
@@ -194,17 +194,17 @@ describe("flattenVisible", () => {
 
   it("Notlar kapalıyken isExpanded false", () => {
     const rows = flattenVisible(buildTree(flat), new Set(["a"]));
-    const notlar = rows.find((r) => r.name === "Notlar");
+    const notes = rows.find((r) => r.name === "Notlar");
 
-    expect(notlar.isExpanded).toBe(false);
+    expect(notes.isExpanded).toBe(false);
   });
 
   it("Notlar açıkken isExpanded true", () => {
-    const acik = new Set(["a", notesIdFor("a")]);
-    const rows = flattenVisible(buildTree(flat), acik);
-    const notlar = rows.find((r) => r.name === "Notlar");
+    const open = new Set(["a", notesIdFor("a")]);
+    const rows = flattenVisible(buildTree(flat), open);
+    const notes = rows.find((r) => r.name === "Notlar");
 
-    expect(notlar.isExpanded).toBe(true);
+    expect(notes.isExpanded).toBe(true);
   });
 });
 
@@ -248,7 +248,7 @@ describe("descendantIds", () => {
 });
 
 describe("pickerRows", () => {
-  const AGAC = [
+  const TREE = [
     { id: "a", parentId: "", name: "Yazılım" },
     { id: "b", parentId: "a", name: "Mimari" },
     { id: "c", parentId: "b", name: "DDD" },
@@ -259,7 +259,7 @@ describe("pickerRows", () => {
   it("her satır derinliğini taşır, yolunu taşımaz", () => {
     // Seçici girintiyle çiziliyor. Yol taşınsaydı satırda "Yazılım /
     // Mimari / DDD" yazardı ve atalar her satırda tekrarlanırdı.
-    const rows = pickerRows(AGAC);
+    const rows = pickerRows(TREE);
 
     expect(rows.map((r) => [r.name, r.depth])).toEqual([
       ["Spor", 0],
@@ -272,14 +272,14 @@ describe("pickerRows", () => {
   });
 
   it("ağaç sırasını korur: çocuk kendi üstünün hemen ardından gelir", () => {
-    const rows = pickerRows(AGAC);
+    const rows = pickerRows(TREE);
     const mimari = rows.findIndex((r) => r.name === "Mimari");
 
     expect(rows[mimari + 1].name).toBe("DDD");
   });
 
   it("exclude verilen konu başlığı listede yok", () => {
-    const rows = pickerRows(AGAC, new Set(["b"]));
+    const rows = pickerRows(TREE, new Set(["b"]));
 
     expect(rows.find((r) => r.name === "Mimari")).toBeUndefined();
   });
@@ -288,10 +288,10 @@ describe("pickerRows", () => {
     // Taşıma penceresi konu başlığının kendisini ve torunlarını birlikte veriyor.
     // Dalın tamamı düşmeli — yoksa torunlar kök seviyesinde belirir ve
     // ağaç yalan söyler.
-    const exclude = descendantIds(AGAC, "b");
+    const exclude = descendantIds(TREE, "b");
     exclude.add("b");
 
-    const rows = pickerRows(AGAC, exclude);
+    const rows = pickerRows(TREE, exclude);
 
     expect(rows.map((r) => r.name)).toEqual(["Spor", "Yazılım", "Go"]);
   });
@@ -303,22 +303,22 @@ describe("pickerRows", () => {
 });
 
 describe("topicPath", () => {
-  const AGAC = [
+  const TREE = [
     { id: "a", parentId: "", name: "Yazılım" },
     { id: "b", parentId: "a", name: "Mimari" },
     { id: "c", parentId: "b", name: "DDD" },
   ];
 
   it("kökten itibaren yolu yazar", () => {
-    expect(topicPath(AGAC, "c")).toBe("Yazılım / Mimari / DDD");
+    expect(topicPath(TREE, "c")).toBe("Yazılım / Mimari / DDD");
   });
 
   it("kök konu başlığının yolu kendi adıdır", () => {
-    expect(topicPath(AGAC, "a")).toBe("Yazılım");
+    expect(topicPath(TREE, "a")).toBe("Yazılım");
   });
 
   it("bulunmayan kimlik için boş döner", () => {
-    expect(topicPath(AGAC, "yok")).toBe("");
+    expect(topicPath(TREE, "yok")).toBe("");
   });
 
   it("zincirde kayıp halka varsa bulunan kadarını yazar", () => {

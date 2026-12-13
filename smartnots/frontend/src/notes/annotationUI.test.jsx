@@ -12,19 +12,19 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { installFetch, ok } from "../test/fetchMock.js";
 import { AnnotationBubble } from "./AnnotationBubble.jsx";
-import { gidenAciklamalar, kesisiyorMu } from "./annotations.js";
-import { ACIKLAMA_ISARETI, eklentiler } from "./editorSchema.js";
+import { removedAnnotations, kesisiyorMu } from "./annotations.js";
+import { ANNOTATION_MARK, eklentiler } from "./editorSchema.js";
 import { NotePage } from "./NotePage.jsx";
-import { notKapisi } from "./aciklamaKapisi.js";
+import { notKapisi } from "./annotationGate.js";
 
 let editor = null;
-let kutu = null;
+let box = null;
 
 afterEach(() => {
   if (editor) editor.destroy();
   editor = null;
-  if (kutu) kutu.remove();
-  kutu = null;
+  if (box) box.remove();
+  box = null;
 });
 
 // kur, gerçek bir editör kurar.
@@ -33,9 +33,9 @@ afterEach(() => {
 // görünümünden soruyor ve kopuk bir eleman üzerinde o soru
 // cevaplanamıyor.
 function kur(content) {
-  kutu = document.createElement("div");
-  document.body.appendChild(kutu);
-  editor = new Editor({ element: kutu, extensions: eklentiler(), content });
+  box = document.createElement("div");
+  document.body.appendChild(box);
+  editor = new Editor({ element: box, extensions: eklentiler(), content });
   return editor;
 }
 
@@ -43,7 +43,7 @@ function kur(content) {
 function isaretle(e, from, to, id) {
   e.chain()
     .setTextSelection({ from, to })
-    .setMark(ACIKLAMA_ISARETI, { id })
+    .setMark(ANNOTATION_MARK, { id })
     .run();
 }
 
@@ -137,9 +137,9 @@ describe("seçim balonu", () => {
     await user.click(await screen.findByText("Açıklama ekle"));
 
     // İstek gitti ve işaretli metin gövdeyi değil SEÇİMİ taşıyor.
-    const istek = calls.find((c) => /\/annotations$/.test(c.path));
-    expect(istek).toBeTruthy();
-    expect(JSON.parse(istek.init.body)).toEqual({ selectedText: "bir" });
+    const req = calls.find((c) => /\/annotations$/.test(c.path));
+    expect(req).toBeTruthy();
+    expect(JSON.parse(req.init.body)).toEqual({ selectedText: "bir" });
 
     // Kimlik SUNUCUDAN gelen kimlik; istemci kimlik üretmiyor.
     await waitFor(() => {
@@ -186,7 +186,7 @@ describe("seçim balonu", () => {
     const e = kur("<p>bir iki uc</p>");
     e.chain()
       .setTextSelection({ from: 1, to: 4 })
-      .setMark(ACIKLAMA_ISARETI, { id: A1 })
+      .setMark(ANNOTATION_MARK, { id: A1 })
       .run();
 
     render(
@@ -269,7 +269,7 @@ describe("silme kararı", () => {
 
     const tr = e.state.tr.delete(1, 4);
 
-    expect(gidenAciklamalar(e.state.doc, tr.doc)).toEqual([A1]);
+    expect(removedAnnotations(e.state.doc, tr.doc)).toEqual([A1]);
   });
 
   it("KISMİ silme götürmüyor — onay istenmiyor", () => {
@@ -281,7 +281,7 @@ describe("silme kararı", () => {
 
     const tr = e.state.tr.delete(1, 3);
 
-    expect(gidenAciklamalar(e.state.doc, tr.doc)).toEqual([]);
+    expect(removedAnnotations(e.state.doc, tr.doc)).toEqual([]);
   });
 
   it("ÜÇ açıklamalı bölgede TEK karar, üç kimlik", () => {
@@ -293,11 +293,11 @@ describe("silme kararı", () => {
     isaretle(e, 5, 8, A2);
     isaretle(e, 9, 11, A3);
 
-    const son = e.state.doc.content.size;
-    const tr = e.state.tr.delete(1, son - 1);
+    const last = e.state.doc.content.size;
+    const tr = e.state.tr.delete(1, last - 1);
 
-    const giden = gidenAciklamalar(e.state.doc, tr.doc);
-    expect(giden.sort()).toEqual([A1, A2, A3].sort());
+    const removed = removedAnnotations(e.state.doc, tr.doc);
+    expect(removed.sort()).toEqual([A1, A2, A3].sort());
   });
 
   it("dokunulmayan açıklama kararda GEÇMİYOR", () => {
@@ -311,7 +311,7 @@ describe("silme kararı", () => {
     // Yalnız BİRİNCİ paragraf siliniyor.
     const tr = e.state.tr.delete(1, 4);
 
-    expect(gidenAciklamalar(e.state.doc, tr.doc)).toEqual([A1]);
+    expect(removedAnnotations(e.state.doc, tr.doc)).toEqual([A1]);
   });
 });
 
@@ -346,7 +346,7 @@ describe("not değişimi", () => {
   // O yüzden bu test bir ileriye dönük bekçi: sayfa bir gün editörü
   // sökmeden not değiştirirse kırmızıya düşüyor.
   it("açıklamalı nottan başka nota geçmek onay İSTEMİYOR", async () => {
-    const ISARETLI = {
+    const MARKED = {
       id: "n1",
       title: "Birinci",
       topicId: "a",
@@ -359,7 +359,7 @@ describe("not değişimi", () => {
             content: [
               {
                 type: "text",
-                marks: [{ type: ACIKLAMA_ISARETI, attrs: { id: A1 } }],
+                marks: [{ type: ANNOTATION_MARK, attrs: { id: A1 } }],
                 text: "işaretli cümle",
               },
             ],
@@ -369,7 +369,7 @@ describe("not değişimi", () => {
       annotations: [{ id: A1, selectedText: "işaretli cümle", turns: [] }],
     };
 
-    const TEMIZ = {
+    const CLEAN = {
       id: "n2",
       title: "İkinci",
       topicId: "a",
@@ -384,8 +384,8 @@ describe("not değişimi", () => {
     };
 
     installFetch((path) => {
-      if (path.endsWith("/notes/n2")) return ok(TEMIZ);
-      if (path.endsWith("/notes/n1")) return ok(ISARETLI);
+      if (path.endsWith("/notes/n2")) return ok(CLEAN);
+      if (path.endsWith("/notes/n1")) return ok(MARKED);
       return ok({});
     });
 

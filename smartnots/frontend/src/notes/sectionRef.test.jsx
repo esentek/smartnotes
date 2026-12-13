@@ -6,11 +6,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installFetch, ok } from "../test/fetchMock.js";
 import { AnnotationBubble } from "./AnnotationBubble.jsx";
-import { notKapisi, bolumKapisi } from "./aciklamaKapisi.js";
-import { BOLUM_REFERANSI, BolumReferansi } from "./editorSchema.js";
+import { notKapisi, sectionGate } from "./annotationGate.js";
+import { SECTION_REF, SectionRef } from "./editorSchema.js";
 import { SectionRefPicker } from "./SectionRefPicker.jsx";
 
-const BOLUMLER = [
+const SECTIONS = [
   { id: "b1", noteId: "n1", order: 0, title: "Giriş" },
   { id: "b2", noteId: "n1", order: 1, title: "Aggregate" },
 ];
@@ -19,7 +19,7 @@ const BOLUMLER = [
 //
 // Gerçek TipTap örneği kurulmuyor: sınanan şey HANGİ işaretin HANGİ
 // nitelikle konulduğu, editörün kendi davranışı değil.
-function sahteEditor() {
+function fakeEditor() {
   const cagrilar = [];
   const zincir = {
     focus: () => zincir,
@@ -71,8 +71,8 @@ function sahteEditor() {
       schema: { marks: {} },
     },
 
-    on: (ad, fn) => {
-      dinleyiciler[ad] = fn;
+    on: (name, fn) => {
+      dinleyiciler[name] = fn;
     },
     off: () => {},
     tetikle: () => {
@@ -96,8 +96,8 @@ describe("işaretin şeması", () => {
     // editorSchema.test.js karşılaştırıyor. Burada sınanan şey
     // niteliğin TEK olduğu: `href` ya da başka bir alan eklenirse iç
     // referans dışa açılan bir bağlantıya dönüşürdü.
-    expect(BOLUM_REFERANSI).toBe("sectionRef");
-    expect(Object.keys(BolumReferansi.config.addAttributes())).toEqual([
+    expect(SECTION_REF).toBe("sectionRef");
+    expect(Object.keys(SectionRef.config.addAttributes())).toEqual([
       "sectionId",
     ]);
   });
@@ -105,7 +105,7 @@ describe("işaretin şeması", () => {
   it("işaret `a` değil `span` çiziyor", () => {
     // Gerçek bir bağlantı olsaydı tarayıcı sağ tık menüsünde "adresi
     // kopyala" gösterirdi — kopyalanacak bir adres yok.
-    const cizim = BolumReferansi.config.renderHTML({
+    const cizim = SectionRef.config.renderHTML({
       HTMLAttributes: { "data-section-ref": "b2" },
     });
     expect(cizim[0]).toBe("span");
@@ -115,29 +115,29 @@ describe("işaretin şeması", () => {
     // `inclusive: false` — bağlantı ve açıklama işaretiyle aynı
     // sebeple: kullanıcı referanslı metnin bittiği yere devam
     // yazdığında yazdığı her şey referansın içine katılırdı.
-    expect(BolumReferansi.config.inclusive).toBe(false);
+    expect(SectionRef.config.inclusive).toBe(false);
   });
 });
 
 describe("referans seçicisi", () => {
-  function ciz(ozel) {
-    const kayit = installFetch(() => ok({ sections: BOLUMLER }));
-    const ed = sahteEditor();
+  function renderAt(ozel) {
+    const entry = installFetch(() => ok({ sections: SECTIONS }));
+    const ed = fakeEditor();
 
     render(
       <SectionRefPicker
         editor={ed}
         noteId="n1"
         sectionId={null}
-        onKapat={() => {}}
+        onClose={() => {}}
         {...ozel}
       />,
     );
-    return { ...kayit, ed };
+    return { ...entry, ed };
   }
 
   it("bu notun bölümleri numaralarıyla listeleniyor", async () => {
-    ciz();
+    renderAt();
 
     expect(await screen.findByText("Giriş")).toBeTruthy();
     expect(screen.getByText("Aggregate")).toBeTruthy();
@@ -149,7 +149,7 @@ describe("referans seçicisi", () => {
   });
 
   it("liste YALNIZ bu notun ucundan isteniyor", async () => {
-    const { calls } = ciz();
+    const { calls } = renderAt();
     await screen.findByText("Giriş");
 
     // Başka notun bölümü hiç gelmiyor, çünkü istek notun kendi
@@ -160,15 +160,15 @@ describe("referans seçicisi", () => {
   it("bulunulan sayfa seçenek olarak ÇIKMIYOR", async () => {
     // Kendine referans vermek anlamsız: tıklayınca aynı sayfada
     // kalınırdı.
-    const ed = sahteEditor();
-    installFetch(() => ok({ sections: BOLUMLER }));
+    const ed = fakeEditor();
+    installFetch(() => ok({ sections: SECTIONS }));
 
     render(
       <SectionRefPicker
         editor={ed}
         noteId="n1"
         sectionId="b1"
-        onKapat={() => {}}
+        onClose={() => {}}
       />,
     );
 
@@ -177,7 +177,7 @@ describe("referans seçicisi", () => {
   });
 
   it("bölümsüz notta boş olduğu yazıyor ve referans eklenmiyor", async () => {
-    const ed = sahteEditor();
+    const ed = fakeEditor();
     installFetch(() => ok({ sections: [] }));
 
     render(
@@ -185,7 +185,7 @@ describe("referans seçicisi", () => {
         editor={ed}
         noteId="n1"
         sectionId={null}
-        onKapat={() => {}}
+        onClose={() => {}}
       />,
     );
 
@@ -195,15 +195,15 @@ describe("referans seçicisi", () => {
 
   it("bölüme tıklamak İŞARETİ koyuyor ve seçiciyi kapatıyor", async () => {
     let kapandi = false;
-    const ed = sahteEditor();
-    installFetch(() => ok({ sections: BOLUMLER }));
+    const ed = fakeEditor();
+    installFetch(() => ok({ sections: SECTIONS }));
 
     render(
       <SectionRefPicker
         editor={ed}
         noteId="n1"
         sectionId={null}
-        onKapat={() => {
+        onClose={() => {
           kapandi = true;
         }}
       />,
@@ -218,7 +218,7 @@ describe("referans seçicisi", () => {
   });
 
   it("liste okunamazsa sebebi yazıyor", async () => {
-    const ed = sahteEditor();
+    const ed = fakeEditor();
     installFetch(() => ({
       status: 500,
       body: { code: "x", message: "sunucu düştü" },
@@ -229,7 +229,7 @@ describe("referans seçicisi", () => {
         editor={ed}
         noteId="n1"
         sectionId={null}
-        onKapat={() => {}}
+        onClose={() => {}}
       />,
     );
 
@@ -239,8 +239,8 @@ describe("referans seçicisi", () => {
 
 describe("seçim balonundaki üçüncü düğme", () => {
   it("üç düğme var ve üçüncüsü seçiciyi açıp kapatıyor", async () => {
-    installFetch(() => ok({ sections: BOLUMLER }));
-    const ed = sahteEditor();
+    installFetch(() => ok({ sections: SECTIONS }));
+    const ed = fakeEditor();
 
     render(
       <AnnotationBubble editor={ed} kapi={notKapisi("n1")} annotations={[]} />,
@@ -252,10 +252,10 @@ describe("seçim balonundaki üçüncü düğme", () => {
     expect(await screen.findByText("Açıklama ekle")).toBeTruthy();
     expect(screen.getByText("Etiket ekle")).toBeTruthy();
 
-    const dugme = screen.getByText("Bölüme bağla");
-    expect(dugme.getAttribute("aria-expanded")).toBe("false");
+    const button = screen.getByText("Bölüme bağla");
+    expect(button.getAttribute("aria-expanded")).toBe("false");
 
-    await userEvent.click(dugme);
+    await userEvent.click(button);
     expect(await screen.findByText("Aggregate")).toBeTruthy();
     expect(screen.getByText("Bölüme bağla").getAttribute("aria-expanded")).toBe(
       "true",
@@ -269,26 +269,26 @@ describe("seçim balonundaki üçüncü düğme", () => {
     // Kesişme kontrolü iki AÇIKLAMANIN aynı metni paylaşmasını
     // önlüyor; referans bir açıklama değil ve işareti açıklama
     // işaretiyle üst üste durabiliyor.
-    installFetch(() => ok({ sections: BOLUMLER }));
-    const ed = sahteEditor();
+    installFetch(() => ok({ sections: SECTIONS }));
+    const ed = fakeEditor();
 
     render(
       <AnnotationBubble editor={ed} kapi={notKapisi("n1")} annotations={[]} />,
     );
     ed.tetikle();
 
-    const dugme = await screen.findByText("Bölüme bağla");
-    expect(dugme.disabled).toBe(false);
+    const button = await screen.findByText("Bölüme bağla");
+    expect(button.disabled).toBe(false);
   });
 
   it("bölüm sayfasındayken seçici O sayfayı seçenek vermiyor", async () => {
-    installFetch(() => ok({ sections: BOLUMLER }));
-    const ed = sahteEditor();
+    installFetch(() => ok({ sections: SECTIONS }));
+    const ed = fakeEditor();
 
     render(
       <AnnotationBubble
         editor={ed}
-        kapi={bolumKapisi("n1", "b1")}
+        kapi={sectionGate("n1", "b1")}
         annotations={[]}
       />,
     );
@@ -301,8 +301,8 @@ describe("seçim balonundaki üçüncü düğme", () => {
   });
 
   it("seçimde referans varsa düğme KALDIRIYOR", async () => {
-    installFetch(() => ok({ sections: BOLUMLER }));
-    const ed = sahteEditor();
+    installFetch(() => ok({ sections: SECTIONS }));
+    const ed = fakeEditor();
     ed.referansli = true;
 
     render(
@@ -329,8 +329,8 @@ describe("seçim balonundaki üçüncü düğme", () => {
   it("yeni seçimde seçici KAPANIYOR", async () => {
     // Önce kapanmıyordu: kullanıcı listeyi açıyor, sonra başka bir
     // cümle seçiyor ve liste O seçimin balonunda açık geliyordu.
-    installFetch(() => ok({ sections: BOLUMLER }));
-    const ed = sahteEditor();
+    installFetch(() => ok({ sections: SECTIONS }));
+    const ed = fakeEditor();
 
     render(
       <AnnotationBubble editor={ed} kapi={notKapisi("n1")} annotations={[]} />,
@@ -355,7 +355,7 @@ describe("seçim balonundaki üçüncü düğme", () => {
     // Seçici hangi sayfada olduğumuzu kapıdan okuyor: bulunulan
     // sayfayı seçenekten düşürmek için gerekiyor.
     expect(notKapisi("n1").sectionId).toBeNull();
-    expect(bolumKapisi("n1", "b2").sectionId).toBe("b2");
-    expect(bolumKapisi("n1", "b2").noteId).toBe("n1");
+    expect(sectionGate("n1", "b2").sectionId).toBe("b2");
+    expect(sectionGate("n1", "b2").noteId).toBe("n1");
   });
 });

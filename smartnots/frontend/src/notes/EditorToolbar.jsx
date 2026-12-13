@@ -2,12 +2,12 @@
 
 import { ColorPicker } from "./ColorPicker.jsx";
 import {
-  BASLIKLAR,
-  BOYUTLAR,
-  HIZALAR,
-  RENKLER,
+  HEADINGS,
+  SIZES,
+  ALIGNS,
+  COLORS,
   VURGULAR,
-  YAZI_TIPLERI,
+  FONT_FAMILIES,
 } from "./editorSchema.js";
 
 // EditorToolbar, künyenin sağ bölmesindeki biçim araçları.
@@ -35,44 +35,44 @@ export function EditorToolbar({ editor }) {
 
   return (
     <div
-      data-alan="arac-cubugu"
+      data-field="arac-cubugu"
       className="inline-flex flex-wrap items-center gap-0.5 rounded-xl border border-line bg-card/50 p-1"
     >
-      <Dugme
-        etiket="Kalın"
+      <Button
+        tag="Kalın"
         aktif={editor.isActive("bold")}
-        onBas={komut((c) => c.toggleBold())}
+        onPress={komut((c) => c.toggleBold())}
       >
         <span className="font-bold">B</span>
-      </Dugme>
-      <Dugme
-        etiket="İtalik"
+      </Button>
+      <Button
+        tag="İtalik"
         aktif={editor.isActive("italic")}
-        onBas={komut((c) => c.toggleItalic())}
+        onPress={komut((c) => c.toggleItalic())}
       >
         <span className="font-serif italic">I</span>
-      </Dugme>
-      <Dugme
-        etiket="Altı çizili"
+      </Button>
+      <Button
+        tag="Altı çizili"
         aktif={editor.isActive("underline")}
-        onBas={komut((c) => c.toggleUnderline())}
+        onPress={komut((c) => c.toggleUnderline())}
       >
         <span className="underline">U</span>
-      </Dugme>
-      <Dugme
-        etiket="Üstü çizili"
+      </Button>
+      <Button
+        tag="Üstü çizili"
         aktif={editor.isActive("strike")}
-        onBas={komut((c) => c.toggleStrike())}
+        onPress={komut((c) => c.toggleStrike())}
       >
         <span className="line-through">S</span>
-      </Dugme>
+      </Button>
 
       <Ayirici />
 
       <ColorPicker
-        etiket="Yazı rengi"
-        renkler={RENKLER}
-        deger={stil.color || null}
+        tag="Yazı rengi"
+        colors={COLORS}
+        value={stil.color || null}
         onSec={(v) =>
           v
             ? editor.chain().focus().setColor(v).run()
@@ -83,9 +83,9 @@ export function EditorToolbar({ editor }) {
       </ColorPicker>
 
       <ColorPicker
-        etiket="Vurgu rengi"
-        renkler={VURGULAR}
-        deger={editor.getAttributes("highlight").color || null}
+        tag="Vurgu rengi"
+        colors={VURGULAR}
+        value={editor.getAttributes("highlight").color || null}
         onSec={(v) =>
           v
             ? editor.chain().focus().setHighlight({ color: v }).run()
@@ -109,18 +109,18 @@ export function EditorToolbar({ editor }) {
             ? editor.chain().focus().setFontFamily(e.target.value).run()
             : editor.chain().focus().unsetFontFamily().run()
         }
-        className={KUTU + " w-[6.5rem]"}
+        className={BOX + " w-[6.5rem]"}
       >
         <option value="">Yazı tipi</option>
-        {[...new Set(YAZI_TIPLERI.map((y) => y.grup))].map((grup) => (
+        {[...new Set(FONT_FAMILIES.map((y) => y.grup))].map((grup) => (
           <optgroup key={grup} label={grup}>
-            {YAZI_TIPLERI.filter((y) => y.grup === grup).map((y) => (
+            {FONT_FAMILIES.filter((y) => y.grup === grup).map((y) => (
               <option
-                key={y.deger}
-                value={y.deger}
-                style={{ fontFamily: y.deger }}
+                key={y.value}
+                value={y.value}
+                style={{ fontFamily: y.value }}
               >
-                {y.ad}
+                {y.name}
               </option>
             ))}
           </optgroup>
@@ -136,10 +136,10 @@ export function EditorToolbar({ editor }) {
             ? editor.chain().focus().setFontSize(e.target.value).run()
             : editor.chain().focus().unsetFontSize().run()
         }
-        className={KUTU + " w-[3.6rem]"}
+        className={BOX + " w-[3.6rem]"}
       >
         <option value="">Boyut</option>
-        {BOYUTLAR.map((b) => (
+        {SIZES.map((b) => (
           <option key={b} value={b}>
             {b.replace("px", "")}
           </option>
@@ -171,10 +171,10 @@ export function EditorToolbar({ editor }) {
                 .run()
             : editor.chain().focus().setParagraph().run()
         }
-        className={KUTU + " w-[5rem]"}
+        className={BOX + " w-[5rem]"}
       >
         <option value="">Normal</option>
-        {BASLIKLAR.map((s) => (
+        {HEADINGS.map((s) => (
           <option key={s} value={String(s)}>
             Başlık {s}
           </option>
@@ -183,52 +183,52 @@ export function EditorToolbar({ editor }) {
 
       <Ayirici />
 
-      <Dugme
-        etiket="Noktalı liste"
+      <Button
+        tag="Noktalı liste"
         aktif={editor.isActive("bulletList")}
-        onBas={komut((c) => c.toggleBulletList())}
+        onPress={komut((c) => c.toggleBulletList())}
       >
         ≔
-      </Dugme>
-      <Dugme
-        etiket="Numaralı liste"
+      </Button>
+      <Button
+        tag="Numaralı liste"
         aktif={editor.isActive("orderedList")}
-        onBas={komut((c) => c.toggleOrderedList())}
+        onPress={komut((c) => c.toggleOrderedList())}
       >
         1.
-      </Dugme>
+      </Button>
 
-      <Dugme
-        etiket="Yapılacaklar listesi"
+      <Button
+        tag="Yapılacaklar listesi"
         aktif={editor.isActive("taskList")}
-        onBas={komut((c) => c.toggleTaskList())}
+        onPress={komut((c) => c.toggleTaskList())}
       >
         ☑
-      </Dugme>
+      </Button>
 
       <Ayirici />
 
-      <Dugme
-        etiket="Alıntı"
+      <Button
+        tag="Alıntı"
         aktif={editor.isActive("blockquote")}
-        onBas={komut((c) => c.toggleBlockquote())}
+        onPress={komut((c) => c.toggleBlockquote())}
       >
         ❝
-      </Dugme>
-      <Dugme
-        etiket="Satır içi kod"
+      </Button>
+      <Button
+        tag="Satır içi kod"
         aktif={editor.isActive("code")}
-        onBas={komut((c) => c.toggleCode())}
+        onPress={komut((c) => c.toggleCode())}
       >
         <span className="font-mono">{"<>"}</span>
-      </Dugme>
-      <Dugme
-        etiket="Kod bloğu"
+      </Button>
+      <Button
+        tag="Kod bloğu"
         aktif={editor.isActive("codeBlock")}
-        onBas={komut((c) => c.toggleCodeBlock())}
+        onPress={komut((c) => c.toggleCodeBlock())}
       >
         <span className="font-mono">{"{}"}</span>
-      </Dugme>
+      </Button>
 
       <Ayirici />
 
@@ -238,10 +238,10 @@ export function EditorToolbar({ editor }) {
           Adres `prompt` ile soruluyor. Ayrı bir pencere yazmak da
           olurdu; araç çubuğunda on sekiz denetim varken on dokuzuncu
           olarak bir pencere açmak, kazancından çok yer kaplıyor. */}
-      <Dugme
-        etiket="Bağlantı"
+      <Button
+        tag="Bağlantı"
         aktif={editor.isActive("link")}
-        onBas={(e) => {
+        onPress={(e) => {
           e.preventDefault();
 
           if (editor.isActive("link")) {
@@ -250,30 +250,30 @@ export function EditorToolbar({ editor }) {
           }
 
           const simdiki = editor.getAttributes("link").href || "";
-          const adres = window.prompt(
+          const address = window.prompt(
             "Bağlantı adresi (http:// ya da https://)",
             simdiki,
           );
-          if (adres === null) return;
+          if (address === null) return;
 
-          if (adres.trim() === "") {
+          if (address.trim() === "") {
             editor.chain().focus().unsetLink().run();
             return;
           }
 
           // Şemayı SUNUCU da doğruluyor; buradaki kontrol kullanıcıya
           // anında geri bildirim için, güvenlik sınırı değil.
-          editor.chain().focus().setLink({ href: adres.trim() }).run();
+          editor.chain().focus().setLink({ href: address.trim() }).run();
         }}
       >
         🔗
-      </Dugme>
+      </Button>
 
       <select
         aria-label="Hizalama"
         title="Hizalama"
         value={
-          HIZALAR.find((h) => editor.isActive({ textAlign: h.deger }))?.deger ||
+          ALIGNS.find((h) => editor.isActive({ textAlign: h.value }))?.value ||
           ""
         }
         onChange={(e) =>
@@ -281,57 +281,57 @@ export function EditorToolbar({ editor }) {
             ? editor.chain().focus().setTextAlign(e.target.value).run()
             : editor.chain().focus().unsetTextAlign().run()
         }
-        className={KUTU + " w-[4.6rem]"}
+        className={BOX + " w-[4.6rem]"}
       >
         <option value="">Hiza</option>
-        {HIZALAR.map((h) => (
-          <option key={h.deger} value={h.deger}>
-            {h.ad}
+        {ALIGNS.map((h) => (
+          <option key={h.value} value={h.value}>
+            {h.name}
           </option>
         ))}
       </select>
 
       <Ayirici />
 
-      <Dugme etiket="Biçimi temizle" onBas={komut((c) => c.unsetAllMarks())}>
+      <Button tag="Biçimi temizle" onPress={komut((c) => c.unsetAllMarks())}>
         ⌫
-      </Dugme>
-      <Dugme
-        etiket="Geri al"
-        onBas={komut((c) => c.undo())}
+      </Button>
+      <Button
+        tag="Geri al"
+        onPress={komut((c) => c.undo())}
         pasif={!editor.can().undo()}
       >
         ↶
-      </Dugme>
-      <Dugme
-        etiket="Yinele"
-        onBas={komut((c) => c.redo())}
+      </Button>
+      <Button
+        tag="Yinele"
+        onPress={komut((c) => c.redo())}
         pasif={!editor.can().redo()}
       >
         ↷
-      </Dugme>
+      </Button>
     </div>
   );
 }
 
-const KUTU =
+const BOX =
   "h-7 rounded-lg border border-line bg-white px-1 text-xs text-muted";
 
 function Ayirici() {
   return <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-line" />;
 }
 
-function Dugme({ etiket, aktif, pasif, onBas, children }) {
+function Button({ tag, aktif, pasif, onPress, children }) {
   return (
     <button
       type="button"
-      aria-label={etiket}
+      aria-label={tag}
       aria-pressed={aktif === undefined ? undefined : aktif}
-      title={etiket}
+      title={tag}
       disabled={pasif}
       // onMouseDown, onClick DEĞİL: tıklama odağı editörden alırsa seçim
       // kaybolur ve araç uygulanacak bir şey bulamaz.
-      onMouseDown={onBas}
+      onMouseDown={onPress}
       className={
         "h-7 min-w-[1.75rem] rounded-lg px-1.5 text-xs transition-colors " +
         "disabled:opacity-35 " +

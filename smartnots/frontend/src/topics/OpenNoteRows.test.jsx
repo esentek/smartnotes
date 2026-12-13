@@ -12,28 +12,28 @@ import { TopicTree } from "./TopicTree.jsx";
 // NUMARA LİSTEDE GELİYOR: `api/sections.js` → `numarala` onu
 // veriyor ve İKİDEN başlıyor (not birinci sayfa, ADR-0036 madde 2).
 // Bileşen numarayı hesaplamıyor, okuyor.
-const BOLUMLER = [
+const SECTIONS = [
   { id: "b1", noteId: "n1", order: 0, title: "Giriş", numara: 2 },
   { id: "b2", noteId: "n1", order: 1, title: "Aggregate", numara: 3 },
 ];
 
-const BASLIKLAR = [
-  { sira: 0, level: 1, text: "Birinci ara başlık" },
-  { sira: 1, level: 2, text: "İkinci ara başlık" },
+const HEADINGS = [
+  { order: 0, level: 1, text: "Birinci ara başlık" },
+  { order: 1, level: 2, text: "İkinci ara başlık" },
 ];
 
 const NOT = { id: "n1", title: "Deneme 1", topicId: "a", status: "to-read" };
 
-function ciz(ozel) {
+function renderAt(ozel) {
   const props = {
     depth: 0,
-    acikNot: NOT,
-    bolumler: BOLUMLER,
-    acikBolumId: null,
-    araBasliklar: [],
+    openNote: NOT,
+    sections: SECTIONS,
+    openSectionId: null,
+    subheadings: [],
     onNot: () => {},
-    onBolum: () => {},
-    onAraBaslik: () => {},
+    onSection: () => {},
+    onSubheading: () => {},
     ...ozel,
   };
   return render(<OpenNoteRows {...props} />);
@@ -41,7 +41,7 @@ function ciz(ozel) {
 
 describe("açık notun sayfaları", () => {
   it("notun adı birinci sayfa olarak çiziliyor", () => {
-    ciz();
+    renderAt();
 
     // ADR-0036 madde 2: notun kendisi birinci sayfa. Ayrı bir
     // "birinci sayfa" satırı YOK.
@@ -51,7 +51,7 @@ describe("açık notun sayfaları", () => {
   });
 
   it("bölümler ikinci sayfadan başlayarak numaralanıyor", () => {
-    ciz();
+    renderAt();
 
     expect(screen.getByText("2.")).toBeTruthy();
     expect(screen.getByText("3.")).toBeTruthy();
@@ -61,7 +61,7 @@ describe("açık notun sayfaları", () => {
 
   it("notun adına tıklamak birinci sayfaya gidiyor", async () => {
     const gidilen = [];
-    ciz({ onNot: (id) => gidilen.push(id) });
+    renderAt({ onNot: (id) => gidilen.push(id) });
 
     await userEvent.click(screen.getByRole("button", { name: /Deneme 1/ }));
     expect(gidilen).toEqual(["n1"]);
@@ -69,7 +69,7 @@ describe("açık notun sayfaları", () => {
 
   it("bölüme tıklamak SAYFA DEĞİŞTİRİYOR", async () => {
     const gidilen = [];
-    ciz({ onBolum: (id) => gidilen.push(id) });
+    renderAt({ onSection: (id) => gidilen.push(id) });
 
     await userEvent.click(screen.getByRole("button", { name: /Aggregate/ }));
     expect(gidilen).toEqual(["b2"]);
@@ -77,7 +77,7 @@ describe("açık notun sayfaları", () => {
 
   it("ara başlıklar AÇIK SAYFANIN altında duruyor", () => {
     // Birinci sayfadayız: ara başlıklar notun adının altında.
-    ciz({ araBasliklar: BASLIKLAR });
+    renderAt({ subheadings: HEADINGS });
 
     expect(screen.getByText("Birinci ara başlık")).toBeTruthy();
     expect(screen.getByText("1.1")).toBeTruthy();
@@ -85,7 +85,7 @@ describe("açık notun sayfaları", () => {
   });
 
   it("bölüm sayfasındayken ara başlıklar O BÖLÜMÜN altında", () => {
-    ciz({ acikBolumId: "b2", araBasliklar: BASLIKLAR });
+    renderAt({ openSectionId: "b2", subheadings: HEADINGS });
 
     // Açık sayfa ikinci bölüm, yani üçüncü sayfa.
     expect(screen.getByText("3.1")).toBeTruthy();
@@ -97,7 +97,7 @@ describe("açık notun sayfaları", () => {
   it("kapalı sayfaların ara başlıkları listelenmiyor", () => {
     // Bütün bölümlerin ara başlıkları listelenseydi hepsinin
     // gövdesini çekmek gerekirdi (10 design → karar 4).
-    ciz({ acikBolumId: "b1", araBasliklar: BASLIKLAR });
+    renderAt({ openSectionId: "b1", subheadings: HEADINGS });
 
     // Yalnız BİR sayfanın ara başlıkları var: iki başlık, iki satır.
     expect(screen.getAllByText(/ara başlık/)).toHaveLength(2);
@@ -105,7 +105,10 @@ describe("açık notun sayfaları", () => {
 
   it("ara başlığa tıklamak SIRASINI bildiriyor", async () => {
     const kaydirilan = [];
-    ciz({ araBasliklar: BASLIKLAR, onAraBaslik: (s) => kaydirilan.push(s) });
+    renderAt({
+      subheadings: HEADINGS,
+      onSubheading: (s) => kaydirilan.push(s),
+    });
 
     await userEvent.click(screen.getByText("İkinci ara başlık"));
     // Sıra gövdedeki sıra; kimlik yok çünkü ara başlık saklanmıyor.
@@ -113,7 +116,7 @@ describe("açık notun sayfaları", () => {
   });
 
   it("başlık yoksa HİÇBİR ŞEY çizilmiyor", () => {
-    ciz({ araBasliklar: [] });
+    renderAt({ subheadings: [] });
 
     // "Başlık yok" da yazılmıyor: ağaç bir gezinme aracı ve her
     // sayfanın altına boş satır koymak onu okunmaz yapardı.
@@ -121,23 +124,23 @@ describe("açık notun sayfaları", () => {
   });
 
   it("açık sayfa işaretli", () => {
-    ciz({ acikBolumId: "b2" });
+    renderAt({ openSectionId: "b2" });
 
-    const acik = screen.getByRole("button", { name: /Aggregate/ });
-    expect(acik.getAttribute("aria-current")).toBe("true");
+    const open = screen.getByRole("button", { name: /Aggregate/ });
+    expect(open.getAttribute("aria-current")).toBe("true");
 
     const kapali = screen.getByRole("button", { name: /Giriş/ });
     expect(kapali.getAttribute("aria-current")).toBeNull();
   });
 
   it("açık not yoksa hiçbir şey çizilmiyor", () => {
-    const { container } = ciz({ acikNot: null });
+    const { container } = renderAt({ openNote: null });
     expect(container.textContent).toBe("");
   });
 
   it("bölüm satırında konu başlığı işlemleri YOK", () => {
     // `section-navigation` spec'i: bölüm satırı konu başlığı değildir.
-    ciz();
+    renderAt();
 
     expect(screen.queryByLabelText(/Alt başlık ekle/)).toBeNull();
     expect(screen.queryByLabelText(/Taşı/)).toBeNull();
@@ -146,16 +149,16 @@ describe("açık notun sayfaları", () => {
 });
 
 describe("ağaç içinde yerleşim", () => {
-  const AGAC = [{ id: "a", parentId: "", name: "Yazılım" }];
+  const TREE = [{ id: "a", parentId: "", name: "Yazılım" }];
   const STATULER = [
     { value: "to-read", label: "Okunacaklar" },
     { value: "read", label: "Okunanlar" },
   ];
 
-  function agacCiz(acikSayfa) {
+  function renderTree(openPage) {
     return render(
       <TopicTree
-        flat={AGAC}
+        flat={TREE}
         statuses={STATULER}
         selectedId={null}
         onSelect={() => {}}
@@ -167,16 +170,21 @@ describe("ağaç içinde yerleşim", () => {
         onRename={() => {}}
         onMove={() => {}}
         onDelete={() => {}}
-        acikSayfa={acikSayfa}
+        openPage={openPage}
         onNot={() => {}}
-        onBolum={() => {}}
-        onAraBaslik={() => {}}
+        onSection={() => {}}
+        onSubheading={() => {}}
       />,
     );
   }
 
   it("açık notun sayfaları KENDİ statüsünün altında", async () => {
-    agacCiz({ ...NOT, bolumler: BOLUMLER, araBasliklar: [], sectionId: null });
+    renderTree({
+      ...NOT,
+      sections: SECTIONS,
+      subheadings: [],
+      sectionId: null,
+    });
 
     // "Notlar" düğümünü açmak gerekiyor; statüler onun altında.
     await userEvent.click(screen.getByText("Notlar"));
@@ -190,11 +198,11 @@ describe("ağaç içinde yerleşim", () => {
     // Not "to-read" statüsünde; satır yalnız o statünün altında
     // çizilmeli. "Okunanlar"ın altında görünmesi notun yerini yanlış
     // gösterirdi.
-    agacCiz({
+    renderTree({
       ...NOT,
       status: "read",
-      bolumler: BOLUMLER,
-      araBasliklar: [],
+      sections: SECTIONS,
+      subheadings: [],
       sectionId: null,
     });
 
@@ -205,7 +213,7 @@ describe("ağaç içinde yerleşim", () => {
   });
 
   it("açık sayfa yoksa ağaç eskisi gibi", async () => {
-    agacCiz(null);
+    renderTree(null);
     await userEvent.click(screen.getByText("Notlar"));
 
     expect(screen.queryByRole("button", { name: /Deneme 1/ })).toBeNull();
@@ -213,11 +221,11 @@ describe("ağaç içinde yerleşim", () => {
   });
 
   it("başka konu başlığının altında görünmüyor", async () => {
-    agacCiz({
+    renderTree({
       ...NOT,
       topicId: "yok-boyle-bir-baslik",
-      bolumler: BOLUMLER,
-      araBasliklar: [],
+      sections: SECTIONS,
+      subheadings: [],
       sectionId: null,
     });
 
@@ -238,26 +246,26 @@ describe("açık sayfa bilgisi ağaca ULAŞIYOR", () => {
   // çünkü testler TopicTree'yi DOĞRUDAN çiziyordu, zinciri değil.
   //
   // Bu testler zinciri uçtan uca çiziyor.
-  const AGAC = [{ id: "a", parentId: "", name: "Yazılım" }];
+  const TREE = [{ id: "a", parentId: "", name: "Yazılım" }];
   const STATULER = [
     { value: "to-read", label: "Okunacaklar" },
     { value: "read", label: "Okunanlar" },
   ];
 
-  const ACIK = {
+  const OPEN = {
     id: "n1",
     title: "Deneme 1",
     topicId: "a",
     status: "to-read",
     sectionId: null,
-    bolumler: BOLUMLER,
-    araBasliklar: BASLIKLAR,
+    sections: SECTIONS,
+    subheadings: HEADINGS,
   };
 
   it("TopicsPanel propları TopicTree'ye geçiriyor", async () => {
     render(
       <TopicsPanel
-        flat={AGAC}
+        flat={TREE}
         statuses={STATULER}
         selectedId={null}
         onSelect={() => {}}
@@ -266,10 +274,10 @@ describe("açık sayfa bilgisi ağaca ULAŞIYOR", () => {
         onPickStatus={() => {}}
         onNeedTopic={() => {}}
         onReload={async () => {}}
-        acikSayfa={ACIK}
+        openPage={OPEN}
         onNot={() => {}}
-        onBolum={() => {}}
-        onAraBaslik={() => {}}
+        onSection={() => {}}
+        onSubheading={() => {}}
       />,
     );
 
@@ -286,7 +294,7 @@ describe("açık sayfa bilgisi ağaca ULAŞIYOR", () => {
 
     render(
       <TopicsPanel
-        flat={AGAC}
+        flat={TREE}
         statuses={STATULER}
         selectedId={null}
         onSelect={() => {}}
@@ -295,10 +303,10 @@ describe("açık sayfa bilgisi ağaca ULAŞIYOR", () => {
         onPickStatus={() => {}}
         onNeedTopic={() => {}}
         onReload={async () => {}}
-        acikSayfa={ACIK}
+        openPage={OPEN}
         onNot={() => {}}
-        onBolum={() => {}}
-        onAraBaslik={(s) => kaydirilan.push(s)}
+        onSection={() => {}}
+        onSubheading={(s) => kaydirilan.push(s)}
       />,
     );
 
@@ -313,7 +321,7 @@ describe("açık sayfa bilgisi ağaca ULAŞIYOR", () => {
 
     render(
       <TopicsPanel
-        flat={AGAC}
+        flat={TREE}
         statuses={STATULER}
         selectedId={null}
         onSelect={() => {}}
@@ -322,10 +330,10 @@ describe("açık sayfa bilgisi ağaca ULAŞIYOR", () => {
         onPickStatus={() => {}}
         onNeedTopic={() => {}}
         onReload={async () => {}}
-        acikSayfa={ACIK}
+        openPage={OPEN}
         onNot={() => {}}
-        onBolum={(id) => gidilen.push(id)}
-        onAraBaslik={() => {}}
+        onSection={(id) => gidilen.push(id)}
+        onSubheading={() => {}}
       />,
     );
 
@@ -350,7 +358,7 @@ describe("ağaçtan not eklerken statü", () => {
   //
   // Hiçbir şey bağırmadı: pencere `statuses` gelmediğinde seçiciyi
   // SESSİZCE çizmiyor. Bu test o sessizliği kapatıyor.
-  const AGAC = [{ id: "a", parentId: "", name: "Yazılım" }];
+  const TREE = [{ id: "a", parentId: "", name: "Yazılım" }];
   const STATULER = [
     { value: "to-reread", label: "Tekrar Okunacaklar" },
     { value: "to-read", label: "Okunacaklar" },
@@ -361,7 +369,7 @@ describe("ağaçtan not eklerken statü", () => {
   it("ağaçtaki satırdan açılan pencere statü soruyor", async () => {
     render(
       <TopicsPanel
-        flat={AGAC}
+        flat={TREE}
         statuses={STATULER}
         selectedId={null}
         onSelect={() => {}}
@@ -370,10 +378,10 @@ describe("ağaçtan not eklerken statü", () => {
         onPickStatus={() => {}}
         onNeedTopic={() => {}}
         onReload={async () => {}}
-        acikSayfa={null}
+        openPage={null}
         onNot={() => {}}
-        onBolum={() => {}}
-        onAraBaslik={() => {}}
+        onSection={() => {}}
+        onSubheading={() => {}}
       />,
     );
 

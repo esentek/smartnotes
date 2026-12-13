@@ -7,7 +7,7 @@ import { tags as tagsApi } from "../api/tags.js";
 import { RailToggle } from "../ui/RailToggle.jsx";
 import { ResizeHandle } from "../ui/ResizeHandle.jsx";
 import {
-  ETIKET,
+  TAG,
   readCollapsed,
   readWidth,
   writeCollapsed,
@@ -31,14 +31,14 @@ import {
 // yalnız not sayfasında var ve durumu yukarı taşımak Desk'e kullanmadığı
 // alanlar eklemek olurdu.
 // GORUNUMLER, rayın iki görünümü (08 design → karar 7).
-const GORUNUMLER = [
-  { deger: "not", ad: "Bu notun etiketleri" },
-  { deger: "hepsi", ad: "Tüm etiketler" },
+const VIEWS = [
+  { value: "not", name: "Bu notun etiketleri" },
+  { value: "hepsi", name: "Tüm etiketler" },
 ];
 
-export function TagRail({ aciklamalar, bolumEtiketleri, onEtiket }) {
-  const [genislik, setGenislik] = useState(() => readWidth(ETIKET));
-  const [kapali, setKapali] = useState(() => readCollapsed(ETIKET));
+export function TagRail({ annotations, sectionTags, onTag }) {
+  const [genislik, setGenislik] = useState(() => readWidth(TAG));
+  const [kapali, setKapali] = useState(() => readCollapsed(TAG));
 
   const [gorunum, setGorunum] = useState("not");
 
@@ -69,7 +69,7 @@ export function TagRail({ aciklamalar, bolumEtiketleri, onEtiket }) {
     // `aciklamalar` değişince tazeleniyor: etiket eklendiğinde
     // sayılar da değişiyor. Bölümlerin etiketleri de aynı sebeple
     // bağımlılıkta.
-  }, [aciklamalar, bolumEtiketleri]);
+  }, [annotations, sectionTags]);
 
   // nottakiler, açık olan NOTUN etiket adları — açık SAYFANIN değil.
   //
@@ -83,18 +83,18 @@ export function TagRail({ aciklamalar, bolumEtiketleri, onEtiket }) {
   // (`tag-index` spec'i: liste hangi sayfada bulunulduğundan
   // BAĞIMSIZ).
   const nottakiler = new Set();
-  for (const a of aciklamalar || []) {
+  for (const a of annotations || []) {
     for (const e of a.tags || []) nottakiler.add(e);
   }
-  for (const e of bolumEtiketleri || []) nottakiler.add(e);
+  for (const e of sectionTags || []) nottakiler.add(e);
 
-  const liste =
+  const list =
     gorunum === "hepsi" ? hepsi : hepsi.filter((t) => nottakiler.has(t.tag));
 
   function katla() {
-    const yeni = !kapali;
-    setKapali(yeni);
-    writeCollapsed(ETIKET, yeni);
+    const next = !kapali;
+    setKapali(next);
+    writeCollapsed(TAG, next);
   }
 
   return (
@@ -104,11 +104,11 @@ export function TagRail({ aciklamalar, bolumEtiketleri, onEtiket }) {
           anlamı yok. */}
       {!kapali && (
         <ResizeHandle
-          ayar={ETIKET}
+          ayar={TAG}
           label="Etiket rayı genişliği"
           width={genislik}
           onChange={setGenislik}
-          onCommit={(w) => writeWidth(ETIKET, w)}
+          onCommit={(w) => writeWidth(TAG, w)}
           ters
         />
       )}
@@ -150,20 +150,20 @@ export function TagRail({ aciklamalar, bolumEtiketleri, onEtiket }) {
                 gösteriyor: etiket evrensel, konu başlığı ağacından
                 bağımsız (08 design → karar 3, 7). */}
             <div className="mt-3 flex gap-1 border-t border-line/60 pt-3">
-              {GORUNUMLER.map((g) => (
+              {VIEWS.map((g) => (
                 <button
-                  key={g.deger}
+                  key={g.value}
                   type="button"
-                  onClick={() => setGorunum(g.deger)}
-                  aria-pressed={gorunum === g.deger}
+                  onClick={() => setGorunum(g.value)}
+                  aria-pressed={gorunum === g.value}
                   className={
                     "min-w-0 flex-1 truncate rounded-lg px-1.5 py-1 text-[0.6875rem] " +
-                    (gorunum === g.deger
+                    (gorunum === g.value
                       ? "bg-accentSoft text-accent"
                       : "text-muted hover:bg-card")
                   }
                 >
-                  {g.ad}
+                  {g.name}
                 </button>
               ))}
             </div>
@@ -171,7 +171,7 @@ export function TagRail({ aciklamalar, bolumEtiketleri, onEtiket }) {
             {/* Boş olmak HATA DEĞİL: etiketi olmayan bir defter de
                 geçerli bir defter. Kırmızı bir uyarı ya da "hata" dili
                 kullanılmıyor. */}
-            {liste.length === 0 ? (
+            {list.length === 0 ? (
               <p className="mt-3 text-xs leading-5 text-muted">
                 {gorunum === "not"
                   ? "Bu notta etiket yok. Bir cümle seçip etiket ekleyebilirsin."
@@ -179,11 +179,11 @@ export function TagRail({ aciklamalar, bolumEtiketleri, onEtiket }) {
               </p>
             ) : (
               <ul className="mt-3 space-y-0.5">
-                {liste.map((t) => (
+                {list.map((t) => (
                   <li key={t.tag}>
                     <button
                       type="button"
-                      onClick={() => onEtiket(t.tag)}
+                      onClick={() => onTag(t.tag)}
                       className="flex w-full items-baseline gap-2 rounded-lg px-1.5 py-1 text-left hover:bg-card"
                     >
                       <span className="min-w-0 flex-1 truncate text-sm text-mark">

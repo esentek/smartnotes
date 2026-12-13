@@ -15,20 +15,20 @@ import { btn, field, ghost } from "../ui.js";
 // TEK KAYNAKLI NOTTA DA AYNI YERDE. Künyedeki "Kaynak:" satırı kalktı;
 // iki ayrı yerde kaynak göstermek, kullanıcının hangisine bakacağını
 // bilememesi demekti.
-export function SourcesSection({ noteId, sources, onDegisti }) {
-  const [acik, setAcik] = useState(false);
+export function SourcesSection({ noteId, sources, onChanged }) {
+  const [open, setAcik] = useState(false);
   const [url, setUrl] = useState("");
   const [label, setLabel] = useState("");
-  const [hata, setHata] = useState("");
+  const [err, setHata] = useState("");
   const [calisiyor, setCalisiyor] = useState(false);
 
-  const liste = sources || [];
+  const list = sources || [];
 
-  async function cagir(is) {
+  async function call(is) {
     setHata("");
     setCalisiyor(true);
     try {
-      onDegisti(await is());
+      onChanged(await is());
       return true;
     } catch (ex) {
       setHata(ex.message);
@@ -41,10 +41,10 @@ export function SourcesSection({ noteId, sources, onDegisti }) {
   async function ekle(e) {
     e.preventDefault();
 
-    const tamam = await cagir(() =>
+    const ok = await call(() =>
       notesApi.addSource(noteId, url.trim(), label.trim()),
     );
-    if (!tamam) return;
+    if (!ok) return;
 
     setUrl("");
     setLabel("");
@@ -57,16 +57,16 @@ export function SourcesSection({ noteId, sources, onDegisti }) {
         Kaynaklar
       </h2>
 
-      {liste.length === 0 && !acik && (
+      {list.length === 0 && !open && (
         // HATA DİLİ YOK: kaynaksız not geçerli bir not.
         <p className="mb-2 text-sm leading-6 text-muted">
           Bu notun kaynağı yazılmamış.
         </p>
       )}
 
-      {liste.length > 0 && (
+      {list.length > 0 && (
         <ul className="mb-2 space-y-1.5">
-          {liste.map((s) => (
+          {list.map((s) => (
             <li key={s.id} className="flex items-baseline gap-2">
               {/* rel="noopener": bu olmadan açılan sayfa window.opener
                   üzerinden bizi başka bir adrese yönlendirebilir. */}
@@ -89,7 +89,7 @@ export function SourcesSection({ noteId, sources, onDegisti }) {
 
               <button
                 type="button"
-                onClick={() => cagir(() => notesApi.removeSource(noteId, s.id))}
+                onClick={() => call(() => notesApi.removeSource(noteId, s.id))}
                 disabled={calisiyor}
                 title="Kaynağı kaldır"
                 className="shrink-0 rounded-lg px-2 py-0.5 text-xs font-medium text-muted hover:bg-red-50 hover:text-red-700"
@@ -104,9 +104,9 @@ export function SourcesSection({ noteId, sources, onDegisti }) {
         </ul>
       )}
 
-      {hata && <p className="mb-2 text-sm leading-6 text-red-700">{hata}</p>}
+      {err && <p className="mb-2 text-sm leading-6 text-red-700">{err}</p>}
 
-      {acik ? (
+      {open ? (
         <form onSubmit={ekle} className="max-w-xl space-y-2">
           <input
             className={field}
@@ -129,8 +129,8 @@ export function SourcesSection({ noteId, sources, onDegisti }) {
               adresi okuduğunu sanıp "içeriği çekmiyor mu" diye
               bekliyor. */}
           <p className="text-xs leading-5 text-muted">
-            Link yalnızca künye olarak saklanıyor; sunucu o adrese istek
-            atmıyor ve içeriğini çekmiyor.
+            Link yalnızca künye olarak saklanıyor; sunucu o adrese istek atmıyor
+            ve içeriğini çekmiyor.
           </p>
 
           <div className="flex gap-2 pt-1">

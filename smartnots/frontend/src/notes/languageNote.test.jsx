@@ -9,10 +9,10 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installFetch, ok } from "../test/fetchMock.js";
-import { notKapisi } from "./aciklamaKapisi.js";
-import { DilNotuGorunumu } from "./DilNotuGorunumu.jsx";
+import { notKapisi } from "./annotationGate.js";
+import { LanguageNoteView } from "./LanguageNoteView.jsx";
 import { ThreadView } from "./ThreadView.jsx";
-import { SEMA_CUMLE, SEMA_KELIME, promptUret } from "./dilPromptu.js";
+import { SEMA_CUMLE, SCHEMA_WORD, promptUret } from "./languagePrompt.js";
 
 const A1 = "6512a1b2c3d4e5f6a7b8c9d0";
 
@@ -28,7 +28,7 @@ const CUMLE_FORMU = {
   ],
 };
 
-const KAYIT = (ek = {}) => ({
+const ENTRY = (ek = {}) => ({
   id: A1,
   selectedText: "aggregate is a cluster",
   turns: [],
@@ -37,28 +37,28 @@ const KAYIT = (ek = {}) => ({
 });
 
 // dilNotuHalkasi, iplikteki dil notu halkası.
-const dilNotuHalkasi = (form = CUMLE_FORMU) => ({
+const languageNoteTurn = (form = CUMLE_FORMU) => ({
   id: "t-form",
   seq: 1,
   kind: "form",
   form,
 });
 
-const serbestHalka = (id = "t1") => ({
+const freeTurn = (id = "t1") => ({
   id,
   seq: 2,
   kind: "free",
   payload: null,
 });
 
-function iplikCiz(ek = {}, props = {}) {
+function renderThread(ek = {}, props = {}) {
   return render(
     <ThreadView
-      aciklama={KAYIT(ek)}
+      annotation={ENTRY(ek)}
       kapi={notKapisi("n1")}
-      onKapat={vi.fn()}
+      onClose={vi.fn()}
       onKaldir={vi.fn()}
-      onDegisti={vi.fn()}
+      onChanged={vi.fn()}
       {...props}
     />,
   );
@@ -109,7 +109,7 @@ describe("prompt üretimi", () => {
   });
 
   it("KELİME ŞEMASI çok sözcüklü deyimi ayrıca soruyor", () => {
-    const p = promptUret(SEMA_KELIME, "cluster of", "");
+    const p = promptUret(SCHEMA_WORD, "cluster of", "");
 
     expect(p).toContain('"schemaId": "word"');
     expect(p).toContain('"words"');
@@ -132,14 +132,14 @@ describe("prompt üretimi", () => {
 
 describe("giriş noktası", () => {
   it("DİL NOTU EKLE ipliğin üst bandında, etiket eklenin yanında", () => {
-    iplikCiz();
+    renderThread();
 
     expect(screen.getByText("Dil notu ekle")).toBeTruthy();
     expect(screen.getByText("Etiket ekle")).toBeTruthy();
   });
 
   it("DİL NOTU VARSA düğme YENİ PROMPT diyor", () => {
-    iplikCiz({ turns: [dilNotuHalkasi()] });
+    renderThread({ turns: [languageNoteTurn()] });
 
     expect(screen.getByText("Yeni dil promptu")).toBeTruthy();
     expect(screen.queryByText("Dil notu ekle")).toBeNull();
@@ -147,7 +147,7 @@ describe("giriş noktası", () => {
 
   it("ÖNCE UYARI çıkıyor, kutu değil", async () => {
     const user = userEvent.setup();
-    iplikCiz();
+    renderThread();
 
     await user.click(screen.getByText("Dil notu ekle"));
 
@@ -160,14 +160,14 @@ describe("giriş noktası", () => {
 
   it("UYARIDAN VAZGEÇİLİNCE iplikte hiçbir şey oluşmuyor", async () => {
     const user = userEvent.setup();
-    const onDegisti = vi.fn();
-    iplikCiz({}, { onDegisti });
+    const onChanged = vi.fn();
+    renderThread({}, { onChanged });
 
     await user.click(screen.getByText("Dil notu ekle"));
     await user.click(screen.getByText("Vazgeç"));
 
     expect(screen.queryByText("Promptu hazırla")).toBeNull();
-    expect(onDegisti).not.toHaveBeenCalled();
+    expect(onChanged).not.toHaveBeenCalled();
   });
 });
 
@@ -175,7 +175,7 @@ describe("giriş noktası", () => {
 
 describe("prompt kutusu", () => {
   const kutuyuAc = async (user, ek = {}) => {
-    iplikCiz(ek);
+    renderThread(ek);
     await user.click(
       screen.getByText(ek.turns ? "Yeni dil promptu" : "Dil notu ekle"),
     );
@@ -207,10 +207,10 @@ describe("prompt kutusu", () => {
     await kutuyuAc(user);
     await user.click(screen.getByText("Cümle"));
 
-    const alan = screen.getByPlaceholderText(
+    const field = screen.getByPlaceholderText(
       "aggregate is a cluster of domain objects",
     );
-    expect(alan.value).toBe("aggregate is a cluster");
+    expect(field.value).toBe("aggregate is a cluster");
   });
 
   it("METİN BOŞKEN prompt gösterilmiyor", async () => {
@@ -236,9 +236,9 @@ describe("prompt kutusu", () => {
       "hello world",
     );
 
-    const kutu = screen.getByLabelText("Üretilen prompt");
-    expect(kutu.readOnly).toBe(true);
-    expect(kutu.value).toContain("hello world");
+    const box = screen.getByLabelText("Üretilen prompt");
+    expect(box.readOnly).toBe(true);
+    expect(box.value).toContain("hello world");
     expect(screen.getByText(/Bu metni değiştirme/)).toBeTruthy();
   });
 
@@ -290,7 +290,7 @@ describe("yapıştırma", () => {
   // alanını açıyor. Testin panoya bağlı kalmaması için de bu yol
   // tercih ediliyor — pano taklidi tarayıcı ortamına göre değişiyor.
   const yapistirmayiAc = async (user, ek = {}) => {
-    iplikCiz(ek);
+    renderThread(ek);
     await user.click(
       screen.getByText(ek.turns ? "Yeni dil promptu" : "Dil notu ekle"),
     );
@@ -308,7 +308,7 @@ describe("yapıştırma", () => {
 
   it("KOPYALAYINCA iplikte yapıştırma alanı açık geliyor", async () => {
     const user = panoyuTakli(userEvent.setup());
-    iplikCiz();
+    renderThread();
     await user.click(screen.getByText("Dil notu ekle"));
     await user.click(screen.getByText("Promptu hazırla"));
     await user.click(screen.getByText("Cümle"));
@@ -323,9 +323,9 @@ describe("yapıştırma", () => {
   it("İPLİKTEKİ ALANDAN yapıştırılıyor ve doğru uca gidiyor", async () => {
     const user = userEvent.setup();
     const { calls } = installFetch(() => ok({ id: "n1", annotations: [] }));
-    const onDegisti = vi.fn();
+    const onChanged = vi.fn();
 
-    iplikCiz({}, { onDegisti });
+    renderThread({}, { onChanged });
     await user.click(screen.getByText("Dil notu ekle"));
     await user.click(screen.getByText("Cevabım hazır, yapıştıracağım"));
 
@@ -336,17 +336,17 @@ describe("yapıştırma", () => {
     await user.paste('{"text":"a"}');
     await user.click(screen.getByText("Ekle"));
 
-    await waitFor(() => expect(onDegisti).toHaveBeenCalled());
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
 
-    const istek = calls.at(-1);
-    expect(istek.path).toContain(`/notes/n1/annotations/${A1}/form`);
+    const req = calls.at(-1);
+    expect(req.path).toContain(`/notes/n1/annotations/${A1}/form`);
     // PUT: bir açıklamada en fazla bir dil notu var.
-    expect(istek.init.method).toBe("PUT");
+    expect(req.init.method).toBe("PUT");
 
-    const govde = JSON.parse(istek.init.body);
-    expect(govde.schemaId).toBe(SEMA_CUMLE);
+    const body = JSON.parse(req.init.body);
+    expect(body.schemaId).toBe(SEMA_CUMLE);
     // HAM METİN gidiyor: ayrıştırma sunucuda.
-    expect(govde.pasted).toBe('{"text":"a"}');
+    expect(body.pasted).toBe('{"text":"a"}');
   });
 
   it("BOŞ YAPIŞTIRMADA istek atılmıyor", async () => {
@@ -392,7 +392,7 @@ describe("yapıştırma", () => {
     const user = userEvent.setup();
     const { calls } = installFetch(() => ok({ id: "n1", annotations: [] }));
 
-    iplikCiz({ turns: [dilNotuHalkasi()] });
+    renderThread({ turns: [languageNoteTurn()] });
     await user.click(screen.getByText("Dil notu"));
     await user.click(screen.getByText("Cevabı yapıştır"));
 
@@ -409,7 +409,7 @@ describe("yapıştırma", () => {
 
 describe("dil notunun çizimi", () => {
   it("BAŞ ALANLARI kendi kutularında ve alan sırasında", () => {
-    render(<DilNotuGorunumu form={CUMLE_FORMU} />);
+    render(<LanguageNoteView form={CUMLE_FORMU} />);
 
     const ing = screen.getByText("İngilizce:");
     const tr = screen.getByText("Türkçe:");
@@ -423,7 +423,7 @@ describe("dil notunun çizimi", () => {
 
   it("ALAN SIRASI DEĞİŞİNCE kutular o sırada çiziliyor", () => {
     render(
-      <DilNotuGorunumu
+      <LanguageNoteView
         form={{
           ...CUMLE_FORMU,
           fieldOrder: ["meaning", "text", "translation"],
@@ -431,23 +431,24 @@ describe("dil notunun çizimi", () => {
       />,
     );
 
-    const aciklama = screen.getByText("Açıklama:");
+    const annotation = screen.getByText("Açıklama:");
     const ing = screen.getByText("İngilizce:");
 
     expect(
-      aciklama.compareDocumentPosition(ing) & Node.DOCUMENT_POSITION_FOLLOWING,
+      annotation.compareDocumentPosition(ing) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 
   it("EKSİK ALAN için boş kutu çizilmiyor", () => {
-    render(<DilNotuGorunumu form={{ ...CUMLE_FORMU, meaning: "" }} />);
+    render(<LanguageNoteView form={{ ...CUMLE_FORMU, meaning: "" }} />);
 
     expect(screen.queryByText("Açıklama:")).toBeNull();
     expect(screen.getByText("İngilizce:")).toBeTruthy();
   });
 
   it("KAYITTA soru, başlık ve cevap birlikte görünüyor", () => {
-    render(<DilNotuGorunumu form={CUMLE_FORMU} />);
+    render(<LanguageNoteView form={CUMLE_FORMU} />);
 
     expect(screen.getByText("of edatı")).toBeTruthy();
     // Soru da çiziliyor: cevap tek başına neye cevap olduğunu söylemiyor.
@@ -456,7 +457,7 @@ describe("dil notunun çizimi", () => {
   });
 
   it("KAYITSIZ FORM yalnız başıyla çiziliyor", () => {
-    render(<DilNotuGorunumu form={{ ...CUMLE_FORMU, entries: [] }} />);
+    render(<LanguageNoteView form={{ ...CUMLE_FORMU, entries: [] }} />);
 
     expect(screen.getByText("İngilizce:")).toBeTruthy();
     expect(screen.queryByText("of edatı")).toBeNull();
@@ -464,9 +465,9 @@ describe("dil notunun çizimi", () => {
 
   it("TEK SÖZCÜKLÜ kelimede sözcükler kutusu gösterilmiyor", () => {
     render(
-      <DilNotuGorunumu
+      <LanguageNoteView
         form={{
-          schemaId: SEMA_KELIME,
+          schemaId: SCHEMA_WORD,
           sentence: "it is a cluster",
           sense: "küme",
           fieldOrder: ["sentence", "sense", "words", "combined"],
@@ -480,9 +481,9 @@ describe("dil notunun çizimi", () => {
 
   it("ÇOK SÖZCÜKLÜ deyimde her sözcük ve birleşik anlam görünüyor", () => {
     render(
-      <DilNotuGorunumu
+      <LanguageNoteView
         form={{
-          schemaId: SEMA_KELIME,
+          schemaId: SCHEMA_WORD,
           sentence: "it is a cluster of objects",
           sense: "bir şeyin kümesi",
           words: [
@@ -502,7 +503,7 @@ describe("dil notunun çizimi", () => {
 
   it("GRUPLAR önce, gruplanmamışlar sonra", () => {
     render(
-      <DilNotuGorunumu
+      <LanguageNoteView
         form={{
           ...CUMLE_FORMU,
           entries: [
@@ -519,10 +520,10 @@ describe("dil notunun çizimi", () => {
     );
 
     const grup = screen.getByText("Gramer");
-    const kalan = screen.getByText("Gruplanmamış");
+    const rest = screen.getByText("Gruplanmamış");
 
     expect(
-      grup.compareDocumentPosition(kalan) & Node.DOCUMENT_POSITION_FOLLOWING,
+      grup.compareDocumentPosition(rest) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(screen.getByText("gramer kaydı")).toBeTruthy();
     expect(screen.getByText("serbest kayıt")).toBeTruthy();
@@ -532,7 +533,7 @@ describe("dil notunun çizimi", () => {
     // İçerik güvenilmeyen kaynaktan geliyor; HTML olarak çizilmemeli.
     const kotu = '<img src=x onerror="alert(1)">';
     const { container } = render(
-      <DilNotuGorunumu form={{ ...CUMLE_FORMU, meaning: kotu }} />,
+      <LanguageNoteView form={{ ...CUMLE_FORMU, meaning: kotu }} />,
     );
 
     expect(screen.getByText(kotu)).toBeTruthy();
@@ -544,10 +545,10 @@ describe("dil notunun çizimi", () => {
 
 describe("ipliğin parçaları", () => {
   it("PARÇALAR KAPALI geliyor ve başlık kaç halka taşıdığını yazıyor", () => {
-    iplikCiz({ turns: [dilNotuHalkasi(), serbestHalka(), serbestHalka("t2")] });
+    renderThread({ turns: [languageNoteTurn(), freeTurn(), freeTurn("t2")] });
 
-    const yazilar = screen.getByText("Açıklamalar");
-    expect(within(yazilar.parentElement).getByText("(2)")).toBeTruthy();
+    const texts = screen.getByText("Açıklamalar");
+    expect(within(texts.parentElement).getByText("(2)")).toBeTruthy();
 
     // Kapalı: halkalar çizilmemiş.
     expect(screen.queryByText("Açıklama 1")).toBeNull();
@@ -555,7 +556,7 @@ describe("ipliğin parçaları", () => {
   });
 
   it("BOŞ PARÇA hiç çizilmiyor", () => {
-    iplikCiz({ turns: [serbestHalka()] });
+    renderThread({ turns: [freeTurn()] });
 
     expect(screen.queryByText("Dil notu")).toBeNull();
     expect(screen.queryByText("Etiketler")).toBeNull();
@@ -564,7 +565,7 @@ describe("ipliğin parçaları", () => {
 
   it("PARÇA AÇILINCA içeriği görünüyor, kapanınca kayboluyor", async () => {
     const user = userEvent.setup();
-    iplikCiz({ turns: [dilNotuHalkasi()] });
+    renderThread({ turns: [languageNoteTurn()] });
 
     await user.click(screen.getByText("Dil notu"));
     expect(screen.getByText("İngilizce:")).toBeTruthy();
@@ -574,7 +575,7 @@ describe("ipliğin parçaları", () => {
   });
 
   it("NİYETLE AÇILAN parça açık geliyor", () => {
-    iplikCiz({ turns: [serbestHalka()] }, { baslangic: "aciklama" });
+    renderThread({ turns: [freeTurn()] }, { start: "aciklama" });
 
     // Açıklama niyetiyle açıldı: var olan halka ve taslak kutusu
     // çizilmiş durumda. Yer tutucu TipTap eklentisinden geliyor, HTML
@@ -586,19 +587,19 @@ describe("ipliğin parçaları", () => {
   it("PARÇA SIRASI değiştirilebiliyor ve sunucuya yazılıyor", async () => {
     const user = userEvent.setup();
     const { calls } = installFetch(() => ok({ id: "n1", annotations: [] }));
-    const onDegisti = vi.fn();
+    const onChanged = vi.fn();
 
-    iplikCiz({ turns: [serbestHalka()] }, { onDegisti });
+    renderThread({ turns: [freeTurn()] }, { onChanged });
 
     await user.click(
       screen.getByLabelText("Açıklamalar parçasını yukarı taşı"),
     );
 
-    await waitFor(() => expect(onDegisti).toHaveBeenCalled());
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
 
-    const istek = calls.at(-1);
-    expect(istek.path).toContain(`/annotations/${A1}/part-order`);
-    expect(JSON.parse(istek.init.body).partOrder).toEqual([
+    const req = calls.at(-1);
+    expect(req.path).toContain(`/annotations/${A1}/part-order`);
+    expect(JSON.parse(req.init.body).partOrder).toEqual([
       "free",
       "tags",
       "form",
@@ -606,31 +607,31 @@ describe("ipliğin parçaları", () => {
   });
 
   it("SAKLANAN SIRA çizime uyuluyor", () => {
-    iplikCiz({
-      turns: [dilNotuHalkasi(), serbestHalka()],
+    renderThread({
+      turns: [languageNoteTurn(), freeTurn()],
       partOrder: ["form", "free", "tags"],
     });
 
-    const dil = screen.getByText("Dil notu");
-    const yazi = screen.getByText("Açıklamalar");
+    const lang = screen.getByText("Dil notu");
+    const text2 = screen.getByText("Açıklamalar");
 
     expect(
-      dil.compareDocumentPosition(yazi) & Node.DOCUMENT_POSITION_FOLLOWING,
+      lang.compareDocumentPosition(text2) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 
   it("TANINMAYAN SIRA varsayılana düşüyor", () => {
-    iplikCiz({
-      turns: [serbestHalka()],
+    renderThread({
+      turns: [freeTurn()],
       tags: ["aggregate"],
       partOrder: ["bölüm", "uydurma"],
     });
 
-    const etiket = screen.getByText("Etiketler");
-    const yazi = screen.getByText("Açıklamalar");
+    const tag = screen.getByText("Etiketler");
+    const text2 = screen.getByText("Açıklamalar");
 
     expect(
-      etiket.compareDocumentPosition(yazi) & Node.DOCUMENT_POSITION_FOLLOWING,
+      tag.compareDocumentPosition(text2) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 });
@@ -639,7 +640,7 @@ describe("ipliğin parçaları", () => {
 
 describe("formun düzeni", () => {
   const duzeniAc = async (user) => {
-    iplikCiz({ turns: [dilNotuHalkasi()] });
+    renderThread({ turns: [languageNoteTurn()] });
     await user.click(screen.getByText("Dil notu"));
     await user.click(screen.getByText("Düzeni değiştir"));
   };
@@ -654,10 +655,10 @@ describe("formun düzeni", () => {
 
     await waitFor(() => expect(calls.length).toBeGreaterThan(0));
 
-    const istek = calls.at(-1);
-    expect(istek.path).toContain(`/turns/t-form/layout`);
-    expect(istek.init.method).toBe("PUT");
-    expect(JSON.parse(istek.init.body).fieldOrder).toEqual([
+    const req = calls.at(-1);
+    expect(req.path).toContain(`/turns/t-form/layout`);
+    expect(req.init.method).toBe("PUT");
+    expect(JSON.parse(req.init.body).fieldOrder).toEqual([
       "translation",
       "text",
       "meaning",
@@ -681,8 +682,8 @@ describe("formun düzeni", () => {
 
     await waitFor(() => expect(calls.length).toBeGreaterThan(0));
 
-    const govde = JSON.parse(calls.at(-1).init.body);
-    expect(govde.groups).toEqual([
+    const body = JSON.parse(calls.at(-1).init.body);
+    expect(body.groups).toEqual([
       { title: "Gramer", questions: ["neden of alıyor"] },
     ]);
   });
@@ -700,9 +701,9 @@ describe("formun düzeni", () => {
     const user = userEvent.setup();
     const { calls } = installFetch(() => ok({ id: "n1", annotations: [] }));
 
-    iplikCiz({
+    renderThread({
       turns: [
-        dilNotuHalkasi({
+        languageNoteTurn({
           ...CUMLE_FORMU,
           groups: [{ title: "Gramer", questions: ["neden of alıyor"] }],
         }),
@@ -716,8 +717,8 @@ describe("formun düzeni", () => {
 
     await waitFor(() => expect(calls.length).toBeGreaterThan(0));
 
-    const govde = JSON.parse(calls.at(-1).init.body);
-    expect(govde.groups).toEqual([]);
+    const body = JSON.parse(calls.at(-1).init.body);
+    expect(body.groups).toEqual([]);
     // Kayıt duruyor; yalnız grubu gitti.
     expect(screen.getByText("of edatı")).toBeTruthy();
   });
@@ -727,14 +728,14 @@ describe("formun düzeni", () => {
 
 describe("dil notunun adı", () => {
   it("AD VERİLMEMİŞSE başlıkta şema ve soru sayısı yazıyor", () => {
-    iplikCiz({ turns: [dilNotuHalkasi()] });
+    renderThread({ turns: [languageNoteTurn()] });
 
     expect(screen.getByText("cümle · 1 soru")).toBeTruthy();
   });
 
   it("AD VERİLMİŞSE başlıkta o yazıyor", () => {
-    iplikCiz({
-      turns: [dilNotuHalkasi({ ...CUMLE_FORMU, label: "cluster kalıbı" })],
+    renderThread({
+      turns: [languageNoteTurn({ ...CUMLE_FORMU, label: "cluster kalıbı" })],
     });
 
     // Ad artık "—" öneki olmadan, BÜYÜK puntoda yazılıyor.
@@ -744,7 +745,7 @@ describe("dil notunun adı", () => {
 
   it("DİL NOTU YOKKEN başlık yapıştırma beklediğini yazıyor", async () => {
     const user = userEvent.setup();
-    iplikCiz();
+    renderThread();
     await user.click(screen.getByText("Dil notu ekle"));
     await user.click(screen.getByText("Cevabım hazır, yapıştıracağım"));
 
@@ -755,7 +756,7 @@ describe("dil notunun adı", () => {
     const user = userEvent.setup();
     const { calls } = installFetch(() => ok({ id: "n1", annotations: [] }));
 
-    iplikCiz({ turns: [dilNotuHalkasi()] });
+    renderThread({ turns: [languageNoteTurn()] });
     await user.click(screen.getByText("Dil notu"));
     await user.click(screen.getByText("Düzeni değiştir"));
 
@@ -764,8 +765,8 @@ describe("dil notunun adı", () => {
 
     await waitFor(() => expect(calls.length).toBeGreaterThan(0));
 
-    const govde = JSON.parse(calls.at(-1).init.body);
-    expect(govde.label).toBe("cluster kalıbı");
+    const body = JSON.parse(calls.at(-1).init.body);
+    expect(body.label).toBe("cluster kalıbı");
   });
 });
 
@@ -778,22 +779,20 @@ describe("klavyeyle sıralama ve gruplama", () => {
     // tetikliyor. Ayrı bir erişilebilirlik yolu yazmaya gerek kalmıyor.
     const user = userEvent.setup();
     const { calls } = installFetch(() => ok({ id: "n1", annotations: [] }));
-    const onDegisti = vi.fn();
+    const onChanged = vi.fn();
 
-    iplikCiz({ turns: [serbestHalka()] }, { onDegisti });
+    renderThread({ turns: [freeTurn()] }, { onChanged });
 
     // `ok` DEĞİL `okDugmesi`: `ok` fetch taklidinin yardımcısı ve aynı
     // adı kullanmak onu bu blokta gölgeliyor — handler çağrıldığında
     // bir DOM elemanını fonksiyon gibi çağırmaya çalışıyor.
-    const okDugmesi = screen.getByLabelText(
-      "Açıklamalar parçasını yukarı taşı",
-    );
-    okDugmesi.focus();
-    expect(document.activeElement).toBe(okDugmesi);
+    const okButton = screen.getByLabelText("Açıklamalar parçasını yukarı taşı");
+    okButton.focus();
+    expect(document.activeElement).toBe(okButton);
 
     await user.keyboard("{Enter}");
 
-    await waitFor(() => expect(onDegisti).toHaveBeenCalled());
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
     expect(calls.at(-1).path).toContain("part-order");
   });
 
@@ -801,17 +800,17 @@ describe("klavyeyle sıralama ve gruplama", () => {
     const user = userEvent.setup();
     installFetch(() => ok({ id: "n1", annotations: [] }));
 
-    iplikCiz({ turns: [dilNotuHalkasi()] });
+    renderThread({ turns: [languageNoteTurn()] });
     await user.click(screen.getByText("Dil notu"));
     await user.click(screen.getByText("Düzeni değiştir"));
 
-    const kutu = screen.getByPlaceholderText(/Yeni grup başlığı/);
-    kutu.focus();
+    const box = screen.getByPlaceholderText(/Yeni grup başlığı/);
+    box.focus();
     await user.keyboard("Gramer{Enter}");
 
     // Enter grubu açıyor: formu göndermiyor, kutuyu kapatmıyor.
     expect(screen.getByLabelText("Gramer grubunu kaldır")).toBeTruthy();
-    expect(kutu.value).toBe("");
+    expect(box.value).toBe("");
   });
 });
 
@@ -822,7 +821,7 @@ describe("dil notunu silme", () => {
     const user = userEvent.setup();
     const { calls } = installFetch(() => ok({ id: "n1", annotations: [] }));
 
-    iplikCiz({ turns: [dilNotuHalkasi()] });
+    renderThread({ turns: [languageNoteTurn()] });
     await user.click(screen.getByText("Dil notu"));
     await user.click(screen.getByText("Sil"));
 
@@ -835,16 +834,16 @@ describe("dil notunu silme", () => {
 
     await waitFor(() => expect(calls.length).toBeGreaterThan(0));
 
-    const istek = calls.at(-1);
-    expect(istek.path).toContain(`/annotations/${A1}/turns/t-form`);
-    expect(istek.init.method).toBe("DELETE");
+    const req = calls.at(-1);
+    expect(req.path).toContain(`/annotations/${A1}/turns/t-form`);
+    expect(req.init.method).toBe("DELETE");
   });
 
   it("ONAYDAN VAZGEÇİLİNCE dil notu duruyor", async () => {
     const user = userEvent.setup();
     const { calls } = installFetch(() => ok({ id: "n1", annotations: [] }));
 
-    iplikCiz({ turns: [dilNotuHalkasi()] });
+    renderThread({ turns: [languageNoteTurn()] });
     await user.click(screen.getByText("Dil notu"));
     await user.click(screen.getByText("Sil"));
     await user.click(screen.getByText("Hayır"));
@@ -856,7 +855,7 @@ describe("dil notunu silme", () => {
 
   it("KALDIRMA UYARISI dil notunu da sayıyor", async () => {
     const user = userEvent.setup();
-    iplikCiz({ turns: [dilNotuHalkasi(), serbestHalka()], tags: ["ddd"] });
+    renderThread({ turns: [languageNoteTurn(), freeTurn()], tags: ["ddd"] });
 
     await user.click(screen.getByText("Kaldır"));
 

@@ -12,11 +12,11 @@
 // İki ekran ayrı yazılsaydı biri değiştiğinde fark açılırdı ve o fark tam
 // olarak sızıntının kendisi olurdu.
 
-import { kolon } from "../ui.js";
+import { column } from "../ui.js";
 
-export function BosEkran() {
+export function EmptyScreen() {
   return (
-    <p className={kolon + " py-10 text-muted leading-8"}>
+    <p className={column + " py-10 text-muted leading-8"}>
       Soldan bir statü seç ya da Başlık / Not ekle.
     </p>
   );

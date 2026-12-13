@@ -107,12 +107,12 @@ describe("oturum sönmesi", () => {
     // yalnız auth.session_expired'a bağlansaydı tarayıcıda sessiz
     // yenileme HİÇ çalışmaz, kullanıcı on beş dakikada bir giriş ekranına
     // düşerdi.
-    let meSayisi = 0;
+    let meCount = 0;
 
     const { calls } = installFetch((path) => {
       if (path.endsWith("/auth/refresh")) return ok(null);
-      meSayisi++;
-      return meSayisi === 1
+      meCount++;
+      return meCount === 1
         ? unauthorized("auth.no_session")
         : ok({ email: "omer@example.com" });
     });
@@ -144,11 +144,11 @@ describe("tek uçuşlu yenileme", () => {
       "/api/v1/d",
       "/api/v1/e",
     ]);
-    let yenilemeSayisi = 0;
+    let refreshCount = 0;
 
     const { calls } = installFetch(async (path) => {
       if (path.endsWith("/auth/refresh")) {
-        yenilemeSayisi++;
+        refreshCount++;
         // Gerçek sunucu gibi biraz gecikiyor: eşzamanlılık böyle
         // sınanabiliyor.
         await new Promise((r) => setTimeout(r, 10));
@@ -158,12 +158,12 @@ describe("tek uçuşlu yenileme", () => {
       }
       return sonmus.has(path)
         ? unauthorized("auth.session_expired")
-        : ok({ yol: path });
+        : ok({ path: path });
     });
 
     await Promise.all(["/a", "/b", "/c", "/d", "/e"].map((p) => request(p)));
 
-    expect(yenilemeSayisi).toBe(1);
+    expect(refreshCount).toBe(1);
 
     const yenilemeler = calls.filter((c) => c.path.endsWith("/auth/refresh"));
     expect(yenilemeler).toHaveLength(1);
@@ -189,5 +189,104 @@ describe("tek uçuşlu yenileme", () => {
     sonmus = true;
     await request("/me");
     expect(yenileme).toBe(2);
+  });
+});
+
+describe("kimlik uçlarında 401 oturum sönmesi DEĞİLDİR", () => {
+  it("giriş 401 alınca yenileme denemez ve oturumu kapatmaz", async () => {
+    // Giriş ucunda 401, "yazdığın şifre yanlış" demek — "oturumun öldü"
+    // değil. Zaten oturum açmak için çağrılıyor.
+    //
+    // Yenileme denenseydi: yenileme jetonu TEK KULLANIMLIK ve dönüyor;
+    // işaretli bir jeton ikinci kez gelirse sunucu bunu hırsızlık sayıp o
+    // hesabın BÜTÜN oturumlarını düşürüyor (ADR-0029). Yani başka bir
+    // sekmede oturumu açıkken şifresini yanlış yazan kullanıcı, çalışan
+    // oturumunu da kaybedebilirdi.
+    let kapandi = false;
+    setSessionLostHandler(() => {
+      kapandi = true;
+    });
+
+    const { calls } = installFetch(() => ({
+      status: 401,
+      body: {
+        code: "auth.invalid_credentials",
+        message: "e-posta ya da şifre hatalı",
+      },
+    }));
+
+    await expect(
+      request("/auth/login", { method: "POST" }),
+    ).rejects.toMatchObject({
+      status: 401,
+      code: "auth.invalid_credentials",
+      message: "e-posta ya da şifre hatalı",
+    });
+
+    expect(calls.filter((c) => c.path.endsWith("/auth/refresh"))).toHaveLength(
+      0,
+    );
+    expect(kapandi).toBe(false);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("kayıt ucu için de aynı", async () => {
+    let kapandi = false;
+    setSessionLostHandler(() => {
+      kapandi = true;
+    });
+
+    const { calls } = installFetch(() => unauthorized("auth.code_invalid"));
+
+    await expect(
+      request("/auth/register", { method: "POST" }),
+    ).rejects.toThrow();
+
+    expect(calls.filter((c) => c.path.endsWith("/auth/refresh"))).toHaveLength(
+      0,
+    );
+    expect(kapandi).toBe(false);
+  });
+
+  it("korunan uçta 401 HÂLÂ yenileme deniyor", async () => {
+    // Ayrım yalnız kimlik uçlarında; sessiz yenileme onlar dışında aynen
+    // çalışmaya devam etmeli.
+    const { calls } = installFetch(() => unauthorized("auth.no_session"));
+
+    await expect(request("/notes/summary")).rejects.toThrow();
+
+    expect(calls.filter((c) => c.path.endsWith("/auth/refresh"))).toHaveLength(
+      1,
+    );
+  });
+});
+
+describe("sunucu bizim hata gövdemizi döndüremezse", () => {
+  it("502'de 'istek başarısız' değil, anlaşılır bir yazı gösterilir", async () => {
+    // Uygulama yeniden başlarken vekil sunucu 502 veriyor ve gövdesi bizim
+    // JSON'umuz değil — kendi HTML sayfası. Kullanıcı "istek başarısız"
+    // görüyordu ve şifresini mi yanlış yazdığını yoksa sunucunun mu kapalı
+    // olduğunu anlayamıyordu.
+    installFetch(() => ({ status: 502, body: null }));
+
+    const err = await request("/auth/login", { method: "POST" }).catch(
+      (e) => e,
+    );
+
+    expect(err.status).toBe(502);
+    expect(err.message).not.toBe("istek başarısız");
+    expect(err.message).toContain("Sunucu");
+  });
+
+  it("ağa hiç çıkılamazsa Türkçe bir mesaj veriliyor", async () => {
+    // fetch bu durumda FIRLATIYOR, yanıt dönmüyor. Yakalanmasaydı
+    // kullanıcıya tarayıcının İngilizce "Failed to fetch" yazısı görünürdü.
+    globalThis.fetch = () => Promise.reject(new TypeError("Failed to fetch"));
+
+    const err = await request("/me").catch((e) => e);
+
+    expect(err.name).toBe("ApiError");
+    expect(err.status).toBe(0);
+    expect(err.message).toContain("ulaşılamadı");
   });
 });

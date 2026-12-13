@@ -35,9 +35,8 @@ export function LinkBubble({ editor }) {
       // dursun, sayfanın bir köşesinde değil.
       const { from } = editor.state.selection;
       const at = editor.view.domAtPos(from);
-      const dugum =
-        at?.node?.nodeType === 1 ? at.node : at?.node?.parentElement;
-      const a = dugum?.closest?.("a[href]");
+      const node = at?.node?.nodeType === 1 ? at.node : at?.node?.parentElement;
+      const a = node?.closest?.("a[href]");
       if (!a) {
         setDurum(null);
         return;
@@ -58,17 +57,17 @@ export function LinkBubble({ editor }) {
   if (!durum) return null;
 
   function duzenle() {
-    const yeni = window.prompt(
+    const next = window.prompt(
       "Bağlantı adresi (http:// ya da https://)",
       durum.href,
     );
-    if (yeni === null) return;
+    if (next === null) return;
 
-    if (yeni.trim() === "") {
+    if (next.trim() === "") {
       editor.chain().focus().unsetLink().run();
       return;
     }
-    editor.chain().focus().setLink({ href: yeni.trim() }).run();
+    editor.chain().focus().setLink({ href: next.trim() }).run();
   }
 
   return (

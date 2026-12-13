@@ -6,6 +6,8 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./auth/AuthProvider.jsx";
 import { RequireAuth } from "./auth/RequireAuth.jsx";
 import Desk from "./Desk.jsx";
+import { AccountPage } from "./pages/AccountPage.jsx";
+import { ForgotPasswordPage } from "./pages/ForgotPasswordPage.jsx";
 import { LoginPage } from "./pages/LoginPage.jsx";
 import { RegisterPage } from "./pages/RegisterPage.jsx";
 
@@ -26,6 +28,11 @@ export function AppRoutes() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      {/* ŞİFRE SIFIRLAMA AYRI ADRESTE: akış iki adımlı ve giriş
+          formunun içine gömülseydi hangi düğmenin neyi gönderdiği
+          okunmazdı. Oturum İSTEMİYOR — şifresini unutan kullanıcının
+          zaten oturumu yok. */}
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       {/* NOT YÜZEYİNİN DURUMU ADRESTE.
           Önce hepsi tek yoldaydı ve hangi başlığın, statünün, notun açık
           olduğu yalnız React durumunda duruyordu: sayfa yenilenince ana
@@ -92,7 +99,7 @@ export function AppRoutes() {
         }
       />
       <Route
-        path="/n/:noteId/b/:sectionId/ara/:mod/:sorgu"
+        path="/n/:noteId/b/:sectionId/ara/:mode/:query"
         element={
           <RequireAuth>
             <Desk />
@@ -140,7 +147,7 @@ export function AppRoutes() {
           arandığında o not arkada duruyor ve kapatınca kullanıcı
           okuduğu yere dönüyor. */}
       <Route
-        path="/ara/:mod/:sorgu"
+        path="/ara/:mode/:query"
         element={
           <RequireAuth>
             <Desk />
@@ -148,13 +155,35 @@ export function AppRoutes() {
         }
       />
       <Route
-        path="/n/:noteId/ara/:mod/:sorgu"
+        path="/n/:noteId/ara/:mode/:query"
         element={
           <RequireAuth>
             <Desk />
           </RequireAuth>
         }
       />
+      {/* HESAP SAYFASININ KENDİ ADRESİ VAR.
+
+          Defterin üstünde açılan bir katman DEĞİL: kapsamı defter değil
+          hesap, yani arkasında duran notun bir anlamı olmazdı. Adres
+          doğrudan açıldığında sayfa geliyor ve yenilemede kullanıcı
+          aynı yerde kalıyor.
+
+          GÖRÜNÜM ADRESTE TAŞINMIYOR. İki görünüm (bilgiler ve özet)
+          aynı sayfanın iki sekmesi; paylaşılacak bir durum değiller ve
+          `/hesap/ozet` gibi bir adres hesap sayfasının adresini
+          ikiye bölerdi.
+
+          RequireAuth İÇİNDE: oturumsuz erişim girişe yönleniyor. */}
+      <Route
+        path="/hesap"
+        element={
+          <RequireAuth>
+            <AccountPage />
+          </RequireAuth>
+        }
+      />
+
       {/* Bilinmeyen adres ana sayfaya; oturum yoksa RequireAuth onu
           girişe yönlendiriyor. */}
       <Route path="*" element={<Navigate to="/" replace />} />

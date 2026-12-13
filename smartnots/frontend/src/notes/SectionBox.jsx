@@ -31,10 +31,10 @@ import { AddSectionDialog } from "./AddSectionDialog.jsx";
 // Açık/kapalı durumu da bu yüzden yukarıda (`NoteRow`).
 export function SectionBox({
   noteId,
-  acik,
-  liste,
-  onListeGerek,
-  onAcKapat,
+  open,
+  list,
+  onListNeeded,
+  onToggle,
   onEklendi,
 }) {
   const [ekleAcik, setEkleAcik] = useState(false);
@@ -46,7 +46,7 @@ export function SectionBox({
   // olabiliyor — o durumda seçici tek seçenek gösterirdi ve araya
   // ekleme hiç yapılamazdı.
   async function ekleyiAc() {
-    if (!liste) await onListeGerek();
+    if (!list) await onListNeeded();
     setEkleAcik(true);
   }
 
@@ -68,12 +68,12 @@ export function SectionBox({
 
       <button
         type="button"
-        onClick={onAcKapat}
-        aria-expanded={acik}
+        onClick={onToggle}
+        aria-expanded={open}
         className="flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-left text-xs text-muted hover:bg-white/60"
       >
         <span aria-hidden="true" className="inline-block w-3 text-center">
-          {acik ? "▾" : "▸"}
+          {open ? "▾" : "▸"}
         </span>
         Bölümler
       </button>
@@ -81,7 +81,7 @@ export function SectionBox({
       {ekleAcik && (
         <AddSectionDialog
           noteId={noteId}
-          bolumler={liste}
+          sections={list}
           onClose={() => setEkleAcik(false)}
           onDone={async () => {
             setEkleAcik(false);
@@ -102,24 +102,24 @@ export function SectionBox({
 //
 // KARTTAN DAHA KISA ve daha koyu zeminli: kartın altında ona ait bir
 // şey olduğu, girintiden ve zeminden okunuyor.
-export function SectionList({ liste, yukleniyor, hata, onOpenSection }) {
+export function SectionList({ list, yukleniyor, err, onOpenSection }) {
   if (yukleniyor) {
-    return <SatirKutusu>Yükleniyor…</SatirKutusu>;
+    return <RowBox>Yükleniyor…</RowBox>;
   }
-  if (hata) {
-    return <SatirKutusu kirmizi>{hata}</SatirKutusu>;
+  if (err) {
+    return <RowBox kirmizi>{err}</RowBox>;
   }
 
-  const bolumler = liste || [];
-  if (bolumler.length === 0) {
+  const sections = list || [];
+  if (sections.length === 0) {
     // "Hata" dili KULLANILMIYOR: bölümsüz not tek sayfalı bir nottur,
     // eksik bir şey değil (ADR-0036 madde 2).
-    return <SatirKutusu>Bölüm yok.</SatirKutusu>;
+    return <RowBox>Bölüm yok.</RowBox>;
   }
 
   return (
     <ul className="mt-1 list-none space-y-0.5 rounded-xl bg-mist/70 px-2 py-1.5">
-      {bolumler.map((s) => (
+      {sections.map((s) => (
         <li key={s.id}>
           <button
             type="button"
@@ -146,7 +146,7 @@ export function SectionList({ liste, yukleniyor, hata, onOpenSection }) {
 //
 // Aynı zemin ve aynı girinti: üç hâlde de kutunun yeri ve boyu
 // değişmiyor, yani liste açılıp kapanırken satır zıplamıyor.
-function SatirKutusu({ kirmizi, children }) {
+function RowBox({ kirmizi, children }) {
   return (
     <p
       className={

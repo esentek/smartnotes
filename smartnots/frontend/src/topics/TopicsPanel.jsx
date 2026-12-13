@@ -37,14 +37,14 @@ export function TopicsPanel({
 
   // Açık notun sayfaları (ADR-0036). Bu bileşen yalnız geçiriyor;
   // kullanan taraf TopicTree.
-  acikSayfa,
+  openPage,
   onNot,
-  onBolum,
-  onAraBaslik,
+  onSection,
+  onSubheading,
 }) {
   const [dialog, setDialog] = useState(null);
 
-  async function kapatVeYenile() {
+  async function closeAndRefresh() {
     setDialog(null);
     await onReload();
   }
@@ -66,10 +66,10 @@ export function TopicsPanel({
         onRename={(id, name) => setDialog({ kind: "rename", id, name })}
         onMove={(id, name) => setDialog({ kind: "move", id, name })}
         onDelete={(id, name) => setDialog({ kind: "delete", id, name })}
-        acikSayfa={acikSayfa}
+        openPage={openPage}
         onNot={onNot}
-        onBolum={onBolum}
-        onAraBaslik={onAraBaslik}
+        onSection={onSection}
+        onSubheading={onSubheading}
       />
 
       {dialog?.kind === "add" && (
@@ -77,7 +77,7 @@ export function TopicsPanel({
           flat={flat}
           fixedParentId={dialog.parentId}
           onClose={() => setDialog(null)}
-          onDone={kapatVeYenile}
+          onDone={closeAndRefresh}
         />
       )}
 
@@ -97,7 +97,7 @@ export function TopicsPanel({
           statuses={statuses}
           fixedTopicId={dialog.parentId}
           onClose={() => setDialog(null)}
-          onDone={kapatVeYenile}
+          onDone={closeAndRefresh}
           onNeedTopic={onNeedTopic}
         />
       )}
@@ -107,7 +107,7 @@ export function TopicsPanel({
           id={dialog.id}
           name={dialog.name}
           onClose={() => setDialog(null)}
-          onDone={kapatVeYenile}
+          onDone={closeAndRefresh}
         />
       )}
 
@@ -117,7 +117,7 @@ export function TopicsPanel({
           id={dialog.id}
           name={dialog.name}
           onClose={() => setDialog(null)}
-          onDone={kapatVeYenile}
+          onDone={closeAndRefresh}
         />
       )}
 
@@ -126,7 +126,7 @@ export function TopicsPanel({
           id={dialog.id}
           name={dialog.name}
           onClose={() => setDialog(null)}
-          onDone={kapatVeYenile}
+          onDone={closeAndRefresh}
         />
       )}
     </>

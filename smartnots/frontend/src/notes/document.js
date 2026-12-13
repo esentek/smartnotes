@@ -1,7 +1,7 @@
 // Gövde belgesi üzerinde saf yardımcılar.
 
 // BOS_BELGE, gövdesi olmayan notun belgesi.
-export const BOS_BELGE = { type: "doc" };
+export const EMPTY_DOC = { type: "doc" };
 
 // plainText, belgenin metin içeriğini döndürür.
 //
@@ -15,10 +15,10 @@ export const BOS_BELGE = { type: "doc" };
 // içinde değişiyor.
 export function plainText(doc) {
   if (!doc || typeof doc !== "object") return "";
-  return yaz(doc.content);
+  return write(doc.content);
 }
 
-function yaz(nodes) {
+function write(nodes) {
   if (!Array.isArray(nodes)) return "";
 
   let out = "";
@@ -29,7 +29,7 @@ function yaz(nodes) {
     } else if (n.type === "hardBreak") {
       out += "\n";
     } else {
-      out += yaz(n.content) + "\n";
+      out += write(n.content) + "\n";
     }
   }
   return out;
@@ -39,7 +39,7 @@ function yaz(nodes) {
 //
 // `content` dizisinin boşluğuna bakmak YETMİYOR: editör boş bir
 // paragrafla başlıyor, yani gövde boşken bile bir düğüm var.
-export function bosMu(doc) {
+export function isEmpty(doc) {
   return plainText(doc).trim() === "";
 }
 
@@ -65,23 +65,23 @@ export function ayniMi(a, b) {
 //
 // Eski resmin kendi hizası VARSA paragrafa taşınıyor: ortalanmış bir
 // resim ortalanmış kalıyor.
-export function resimleriSatirIciYap(doc) {
+export function inlineImages(doc) {
   if (!doc || doc.type !== "doc" || !Array.isArray(doc.content)) return doc;
 
-  let degisti = false;
+  let changed = false;
 
-  const icerik = doc.content.map((n) => {
+  const content = doc.content.map((n) => {
     if (!n || n.type !== "image") return n;
-    degisti = true;
+    changed = true;
 
-    const { textAlign, ...kalan } = n.attrs || {};
+    const { textAlign, ...rest } = n.attrs || {};
 
     return {
       type: "paragraph",
       ...(textAlign ? { attrs: { textAlign } } : {}),
-      content: [{ ...n, attrs: kalan }],
+      content: [{ ...n, attrs: rest }],
     };
   });
 
-  return degisti ? { ...doc, content: icerik } : doc;
+  return changed ? { ...doc, content: content } : doc;
 }

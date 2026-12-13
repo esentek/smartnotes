@@ -24,7 +24,7 @@ afterEach(() => {
 // çizim yok. Sınanan şey de konum değil DAVRANIŞ — hangi düğme pasif,
 // hangi pencere çıkıyor. Konumun doğruluğu yalnız tarayıcıda
 // sınanabiliyor ve o kontroller insanda (tasks → 5.16-5.19).
-const BOS_DIKDORTGEN = {
+const EMPTY_RECT = {
   top: 0,
   bottom: 0,
   left: 0,
@@ -36,19 +36,19 @@ const BOS_DIKDORTGEN = {
   toJSON: () => ({}),
 };
 
-function dikdortgenListesi() {
-  const liste = [BOS_DIKDORTGEN];
-  liste.item = (i) => liste[i] || null;
-  return liste;
+function rectList() {
+  const list = [EMPTY_RECT];
+  list.item = (i) => list[i] || null;
+  return list;
 }
 
 if (typeof Range !== "undefined") {
-  Range.prototype.getClientRects = dikdortgenListesi;
-  Range.prototype.getBoundingClientRect = () => BOS_DIKDORTGEN;
+  Range.prototype.getClientRects = rectList;
+  Range.prototype.getBoundingClientRect = () => EMPTY_RECT;
 }
 
 if (typeof Element !== "undefined") {
-  Element.prototype.getClientRects = dikdortgenListesi;
+  Element.prototype.getClientRects = rectList;
   if (!Element.prototype.scrollIntoView) {
     Element.prototype.scrollIntoView = () => {};
   }

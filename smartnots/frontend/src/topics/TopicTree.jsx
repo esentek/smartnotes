@@ -37,10 +37,10 @@ export function TopicTree({
   onRename,
   onMove,
   onDelete,
-  acikSayfa,
+  openPage,
   onNot,
-  onBolum,
-  onAraBaslik,
+  onSection,
+  onSubheading,
 }) {
   // Başlangıçta bütün kökler açık: kullanıcı defterini açtığında boş bir
   // liste değil kendi konularını görüyor.
@@ -90,9 +90,9 @@ export function TopicTree({
   return (
     <ul className="text-base space-y-0.5">
       {rows.map((row) => {
-        const notlarMi = row.kind === "notes";
-        const secili = selectedId === row.id;
-        const menuAcik = menu !== null && menu.id === row.id;
+        const isNotes = row.kind === "notes";
+        const selected = selectedId === row.id;
+        const menuOpen = menu !== null && menu.id === row.id;
 
         // Düğmeler AKIŞTAN ÇIKTI: satırın sağ kenarında, adın üstünde
         // duruyorlar. Akışta dursalardı her satırdan 48px yer yerlerdi
@@ -106,7 +106,7 @@ export function TopicTree({
         // Koşullu çizilseydi klavyeyle gezen kullanıcı onlara hiç
         // ulaşamazdı.
         const gorunurluk =
-          secili || menuAcik
+          selected || menuOpen
             ? "opacity-100"
             : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100";
 
@@ -115,7 +115,7 @@ export function TopicTree({
             <div
               className={
                 "group relative flex items-center rounded-xl " +
-                (secili ? "bg-mist" : "hover:bg-mist focus-within:bg-mist")
+                (selected ? "bg-mist" : "hover:bg-mist focus-within:bg-mist")
               }
               style={{ paddingLeft: row.depth * GIRINTI + "px" }}
             >
@@ -139,10 +139,10 @@ export function TopicTree({
               <button
                 className={
                   "flex-1 min-w-0 text-left py-1.5 pr-1 truncate " +
-                  (notlarMi ? "text-stone-500 italic" : "")
+                  (isNotes ? "text-stone-500 italic" : "")
                 }
                 onClick={() => {
-                  if (!notlarMi) onSelect(row.id);
+                  if (!isNotes) onSelect(row.id);
                   toggle(row.id);
                 }}
                 title={row.name}
@@ -150,7 +150,7 @@ export function TopicTree({
                 {row.name}
               </button>
 
-              {notlarMi ? (
+              {isNotes ? (
                 // Notlar GERÇEK BİR KONU BAŞLIĞI DEĞİL: veritabanında
                 // karşılığı yok. Bu yüzden yeniden adlandırma, taşıma,
                 // silme ve ekleme sunulmuyor. Kullanıcının onu başlık
@@ -188,7 +188,7 @@ export function TopicTree({
 
               {/* Menüler solmayan katmanda: düğme sarmalayıcısının içinde
                   olsalardı imleç satırdan çıkınca menü de kaybolurdu. */}
-              {menuAcik && menu.kind === "add" && (
+              {menuOpen && menu.kind === "add" && (
                 <Menu>
                   <MenuItem
                     onClick={() => {
@@ -209,7 +209,7 @@ export function TopicTree({
                 </Menu>
               )}
 
-              {menuAcik && menu.kind === "actions" && (
+              {menuOpen && menu.kind === "actions" && (
                 <Menu>
                   <MenuItem
                     onClick={() => {
@@ -244,7 +244,7 @@ export function TopicTree({
                 değil. Seçime de bağlı değil — sıradan bir dal oldular,
                 görünürlük açık/kapalı durumundan geliyor
                 (design → karar 17). */}
-            {notlarMi && row.isExpanded && (
+            {isNotes && row.isExpanded && (
               <StatusList
                 statuses={statuses}
                 depth={row.depth}
@@ -252,10 +252,10 @@ export function TopicTree({
                 counts={counts}
                 selected={noteSelection}
                 onPick={onPickStatus}
-                acikSayfa={acikSayfa}
+                openPage={openPage}
                 onNot={onNot}
-                onBolum={onBolum}
-                onAraBaslik={onAraBaslik}
+                onSection={onSection}
+                onSubheading={onSubheading}
               />
             )}
           </li>
@@ -305,18 +305,18 @@ function StatusList({
   counts,
   selected,
   onPick,
-  acikSayfa,
+  openPage,
   onNot,
-  onBolum,
-  onAraBaslik,
+  onSection,
+  onSubheading,
 }) {
   if (!statuses || statuses.length === 0) return null;
 
   return (
     <ul style={{ paddingLeft: depth * GIRINTI + 28 + "px" }}>
       {statuses.map((st) => {
-        const sayi = countOf(counts, topicId, st.value);
-        const secili =
+        const count = countOf(counts, topicId, st.value);
+        const isPicked =
           selected &&
           selected.topicId === topicId &&
           selected.status === st.value;
@@ -326,7 +326,7 @@ function StatusList({
             <button
               className={
                 "w-full flex items-center gap-2 rounded-xl px-2 py-1 text-sm " +
-                (secili ? "bg-mist" : "hover:bg-mist")
+                (isPicked ? "bg-mist" : "hover:bg-mist")
               }
               onClick={() => onPick(topicId, st.value, st.label)}
             >
@@ -335,7 +335,7 @@ function StatusList({
               </span>
               {/* Sıfır da gösteriliyor: satır yine tıklanabilir ve
                   kullanıcı "burası boş" bilgisini sayıdan okuyor. */}
-              <span className="shrink-0 text-xs text-stone-400">{sayi}</span>
+              <span className="shrink-0 text-xs text-stone-400">{count}</span>
             </button>
 
             {/* AÇIK NOTUN SAYFALARI, o notun statüsünün ALTINDA
@@ -345,18 +345,18 @@ function StatusList({
                 başlığı bu satırın başlığı ve statüsü bu satırın
                 statüsü. Üçü birden olmazsa satır çizilmiyor — yani
                 notun sayfaları yalnız KENDİ yerinde görünüyor. */}
-            {acikSayfa &&
-              acikSayfa.topicId === topicId &&
-              acikSayfa.status === st.value && (
+            {openPage &&
+              openPage.topicId === topicId &&
+              openPage.status === st.value && (
                 <OpenNoteRows
                   depth={depth + 1}
-                  acikNot={acikSayfa}
-                  bolumler={acikSayfa.bolumler}
-                  acikBolumId={acikSayfa.sectionId}
-                  araBasliklar={acikSayfa.araBasliklar}
+                  openNote={openPage}
+                  sections={openPage.sections}
+                  openSectionId={openPage.sectionId}
+                  subheadings={openPage.subheadings}
                   onNot={onNot}
-                  onBolum={onBolum}
-                  onAraBaslik={onAraBaslik}
+                  onSection={onSection}
+                  onSubheading={onSubheading}
                 />
               )}
           </li>

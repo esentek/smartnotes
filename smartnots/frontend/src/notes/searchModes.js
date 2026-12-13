@@ -43,11 +43,11 @@ export const MODLAR = [
 // Gövde: ürünün en büyük boşluğu buydu ve kullanıcı çoğu zaman
 // "makalede şöyle bir şey vardı" diye arıyor (spec → "Açılışta gövde
 // seçili").
-export const VARSAYILAN_MOD = "body";
+export const DEFAULT_MODE = "body";
 
 // ETIKET_MODU, etiket kapsamının değeri. Kodun içinde "tag" dizesini
 // elle yazmamak için.
-export const ETIKET_MODU = "tag";
+export const TAG_MODE = "tag";
 
 // modBul, bir değerin karşılığındaki kapsamı döner; tanınmayan değer
 // için varsayılanı.
@@ -55,14 +55,14 @@ export const ETIKET_MODU = "tag";
 // Adresten gelen değer DOĞRULANIYOR, olduğu gibi alınmıyor: uydurma
 // bir mod adresi yazıldığında ekran boş kalmak yerine varsayılana
 // düşüyor.
-export function modBul(value) {
+export function findMode(value) {
   return (
     MODLAR.find((m) => m.value === value) ||
-    MODLAR.find((m) => m.value === VARSAYILAN_MOD)
+    MODLAR.find((m) => m.value === DEFAULT_MODE)
   );
 }
 
 // modGecerli, verilen değerin dört kapsamdan biri olduğunu söyler.
-export function modGecerli(value) {
+export function modeValid(value) {
   return MODLAR.some((m) => m.value === value);
 }

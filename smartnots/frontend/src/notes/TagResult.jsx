@@ -15,9 +15,9 @@ import { plainText } from "./document.js";
 // KAPSAM YOK: defterin tamamı taranıyor. Etiketin işi dağınık
 // yerlerdeki cümleleri birleştirmek; konu başlığıyla sınırlansaydı asıl
 // ihtiyacın doğduğu yerde işe yaramazdı (08 design → karar 3).
-export function TagResult({ tag, onKapat, onNotaGit }) {
+export function TagResult({ tag, onClose, onNotaGit }) {
   const [sonuc, setSonuc] = useState(null);
-  const [hata, setHata] = useState("");
+  const [err, setHata] = useState("");
 
   useEffect(() => {
     let iptal = false;
@@ -43,18 +43,18 @@ export function TagResult({ tag, onKapat, onNotaGit }) {
   // düğmesini aramak zorunda kalmak en sık yapılacak işi yavaşlatırdı.
   useEffect(() => {
     function tus(e) {
-      if (e.key === "Escape") onKapat();
+      if (e.key === "Escape") onClose();
     }
     window.addEventListener("keydown", tus);
     return () => window.removeEventListener("keydown", tus);
-  }, [onKapat]);
+  }, [onClose]);
 
   const eslesmeler = sonuc?.matches || [];
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/35 p-4 lg:p-10"
-      onClick={onKapat}
+      onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={"#" + tag}
@@ -78,7 +78,7 @@ export function TagResult({ tag, onKapat, onNotaGit }) {
 
           <button
             type="button"
-            onClick={onKapat}
+            onClick={onClose}
             aria-label="Kapat"
             className="shrink-0 rounded-lg px-2 py-1 text-sm text-muted hover:bg-card"
           >
@@ -87,9 +87,9 @@ export function TagResult({ tag, onKapat, onNotaGit }) {
         </div>
 
         <div className="px-5 py-4">
-          {hata && <p className="text-sm leading-6 text-red-700">{hata}</p>}
+          {err && <p className="text-sm leading-6 text-red-700">{err}</p>}
 
-          {!sonuc && !hata && <p className="text-sm text-muted">Yükleniyor…</p>}
+          {!sonuc && !err && <p className="text-sm text-muted">Yükleniyor…</p>}
 
           {/* BOŞ SONUÇ HATA DEĞİL: etiket ayrı bir kayıt değil, bir ad.
               "Yok" diyebilmek için var olan adların listesini tutmak

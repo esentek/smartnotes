@@ -23,14 +23,14 @@ import { btn, field, ghost } from "../ui.js";
 //   govde      bolum bos govdeyle aciliyor; metin sayfada yaziliyor.
 //   ust bolum  bolumler duz, ic ice gecmiyor (ADR-0036 madde 3).
 //              Derinlik sayfa icinde ara baslikla saglaniyor.
-export function AddSectionDialog({ noteId, bolumler, onClose, onDone }) {
-  const mevcut = bolumler || [];
+export function AddSectionDialog({ noteId, sections, onClose, onDone }) {
+  const current = sections || [];
 
   const [title, setTitle] = useState("");
 
   // hedef, yeni bölümün kaçıncı BÖLÜM olacağı (0 tabanlı). Varsayılan
   // sona eklemek.
-  const [hedef, setHedef] = useState(mevcut.length);
+  const [hedef, setHedef] = useState(current.length);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -48,13 +48,13 @@ export function AddSectionDialog({ noteId, bolumler, onClose, onDone }) {
 
     setBusy(true);
     try {
-      const eklenen = await sectionsApi.create(noteId, title.trim());
+      const added = await sectionsApi.create(noteId, title.trim());
 
       // ARAYA EKLEME: sunucu sona ekledi, şimdi hedefe taşınıyor.
       // Sona ekleniyorsa taşıma HİÇ YAPILMIYOR — gereksiz bir tur
       // olurdu.
-      if (hedef < mevcut.length && eklenen?.id) {
-        await sectionsApi.reorder(noteId, eklenen.id, hedef);
+      if (hedef < current.length && added?.id) {
+        await sectionsApi.reorder(noteId, added.id, hedef);
       }
 
       await onDone();
@@ -74,17 +74,17 @@ export function AddSectionDialog({ noteId, bolumler, onClose, onDone }) {
   // rayda ve sayfa başlığında sayfa numarası görüyor (not birinci
   // sayfa, ADR-0036 madde 2) ve burada başka bir sayı görmesi kafa
   // karıştırırdı.
-  const numarali = numarala(mevcut);
-  const secenekler = numarali.map((s) => ({
-    deger: s.numara - 2, // 0 tabanlı bölüm sırası
-    etiket: `${s.numara}. sayfa — şu an: ${s.title}`,
+  const numarali = numarala(current);
+  const options = numarali.map((s) => ({
+    value: s.numara - 2, // 0 tabanlı bölüm sırası
+    tag: `${s.numara}. sayfa — şu an: ${s.title}`,
   }));
-  secenekler.push({
-    deger: mevcut.length,
-    etiket:
-      mevcut.length === 0
+  options.push({
+    value: current.length,
+    tag:
+      current.length === 0
         ? "2. sayfa (notun ilk bölümü)"
-        : `${mevcut.length + 2}. sayfa (sona)`,
+        : `${current.length + 2}. sayfa (sona)`,
   });
 
   return (
@@ -116,9 +116,9 @@ export function AddSectionDialog({ noteId, bolumler, onClose, onDone }) {
             onChange={(ev) => setHedef(Number(ev.target.value))}
             aria-label="Sıra"
           >
-            {secenekler.map((s) => (
-              <option key={s.deger} value={s.deger}>
-                {s.etiket}
+            {options.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.tag}
               </option>
             ))}
           </select>

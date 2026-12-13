@@ -16,7 +16,7 @@ import {
 } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
 
-import { ResimGorunumu } from "./ResimGorunumu.jsx";
+import { ImageView } from "./ImageView.jsx";
 
 // BU DOSYA SUNUCUNUN BEYAZ LİSTESİNİN EŞİ.
 //
@@ -41,46 +41,50 @@ import { ResimGorunumu } from "./ResimGorunumu.jsx";
 // Değerler CSS yığını olarak duruyor ki yazı tipi bulunamazsa aynı
 // aileden bir karşılığa düşsün. Sunucudaki küme ile AYNI; bir test
 // aynılığı sınıyor.
-export const YAZI_TIPLERI = [
+export const FONT_FAMILIES = [
   // PAKETLE GELEN İKİ AİLE, listenin başında: uygulamanın kendi
   // yazı tipleri bunlar ve varsayılan olarak da bunlar kullanılıyor.
   {
-    ad: "Literata",
-    deger: '"Literata Variable", Georgia, serif',
+    name: "Literata",
+    value: '"Literata Variable", Georgia, serif',
     grup: "Tırnaklı",
   },
   {
-    ad: "Inter",
-    deger: '"Inter Variable", system-ui, sans-serif',
+    name: "Inter",
+    value: '"Inter Variable", system-ui, sans-serif',
     grup: "Tırnaksız",
   },
 
-  { ad: "Georgia", deger: "Georgia, serif", grup: "Tırnaklı" },
+  { name: "Georgia", value: "Georgia, serif", grup: "Tırnaklı" },
   {
-    ad: "Times New Roman",
-    deger: '"Times New Roman", serif',
+    name: "Times New Roman",
+    value: '"Times New Roman", serif',
     grup: "Tırnaklı",
   },
-  { ad: "Palatino", deger: '"Palatino Linotype", serif', grup: "Tırnaklı" },
-  { ad: "Book Antiqua", deger: '"Book Antiqua", serif', grup: "Tırnaklı" },
+  { name: "Palatino", value: '"Palatino Linotype", serif', grup: "Tırnaklı" },
+  { name: "Book Antiqua", value: '"Book Antiqua", serif', grup: "Tırnaklı" },
 
-  { ad: "Arayüz", deger: "system-ui, sans-serif", grup: "Tırnaksız" },
-  { ad: "Segoe UI", deger: '"Segoe UI", sans-serif', grup: "Tırnaksız" },
-  { ad: "Arial", deger: "Arial, Helvetica, sans-serif", grup: "Tırnaksız" },
-  { ad: "Verdana", deger: "Verdana, sans-serif", grup: "Tırnaksız" },
-  { ad: "Tahoma", deger: "Tahoma, sans-serif", grup: "Tırnaksız" },
-  { ad: "Trebuchet", deger: '"Trebuchet MS", sans-serif', grup: "Tırnaksız" },
+  { name: "Arayüz", value: "system-ui, sans-serif", grup: "Tırnaksız" },
+  { name: "Segoe UI", value: '"Segoe UI", sans-serif', grup: "Tırnaksız" },
+  { name: "Arial", value: "Arial, Helvetica, sans-serif", grup: "Tırnaksız" },
+  { name: "Verdana", value: "Verdana, sans-serif", grup: "Tırnaksız" },
+  { name: "Tahoma", value: "Tahoma, sans-serif", grup: "Tırnaksız" },
+  { name: "Trebuchet", value: '"Trebuchet MS", sans-serif', grup: "Tırnaksız" },
   {
-    ad: "Lucida Sans",
-    deger: '"Lucida Sans Unicode", sans-serif',
+    name: "Lucida Sans",
+    value: '"Lucida Sans Unicode", sans-serif',
     grup: "Tırnaksız",
   },
 
-  { ad: "Daktilo", deger: "ui-monospace, monospace", grup: "Eş aralıklı" },
-  { ad: "Courier New", deger: '"Courier New", monospace', grup: "Eş aralıklı" },
+  { name: "Daktilo", value: "ui-monospace, monospace", grup: "Eş aralıklı" },
+  {
+    name: "Courier New",
+    value: '"Courier New", monospace',
+    grup: "Eş aralıklı",
+  },
 
-  { ad: "Comic Sans", deger: '"Comic Sans MS", cursive', grup: "Diğer" },
-  { ad: "Impact", deger: "Impact, fantasy", grup: "Diğer" },
+  { name: "Comic Sans", value: '"Comic Sans MS", cursive', grup: "Diğer" },
+  { name: "Impact", value: "Impact, fantasy", grup: "Diğer" },
 ];
 
 // BOYUTLAR, hazır yazı boyutları.
@@ -88,7 +92,7 @@ export const YAZI_TIPLERI = [
 // Sunucu artık sabit liste değil ARALIK doğruluyor (8–96 px), yani bu
 // liste sunucuya dokunmadan genişleyebiliyor. Hazır değerler kelime
 // işlemcilerin alıştırdığı basamaklar.
-export const BOYUTLAR = [
+export const SIZES = [
   "10px",
   "11px",
   "12px",
@@ -109,7 +113,7 @@ export const BOYUTLAR = [
 // Hazır kutucuklar hızlı seçim için; bunların dışında kullanıcı KENDİ
 // rengini seçebiliyor. Sunucu sabit bir liste değil `#rrggbb` BİÇİMİ
 // doğruluyor, yani her renk geçiyor ve serbest CSS geçmiyor.
-export const RENKLER = [
+export const COLORS = [
   "#152128",
   "#5c7079",
   "#94a3b8",
@@ -153,13 +157,13 @@ export const VURGULAR = [
 // AYNI olmak zorunda; bir test aynılığı sınıyor. Ad değişirse iki
 // tarafta aynı anda değişiyor, yoksa işaret kayıt sırasında beyaz
 // listeden geçmez ve sessizce atılır.
-export const ACIKLAMA_ISARETI = "annotation";
+export const ANNOTATION_MARK = "annotation";
 
 // BOLUM_REFERANSI, bölüm referansı işaretinin tip adı.
 //
 // Sunucuda `domain/document.go` içindeki `markSectionRef` sabitiyle
 // AYNI olmak zorunda; bir test aynılığı sınıyor.
-export const BOLUM_REFERANSI = "sectionRef";
+export const SECTION_REF = "sectionRef";
 
 // BolumReferansi, bir metin aralığını aynı notun başka bir bölümüne
 // bağlayan işaret (ADR-0036).
@@ -171,8 +175,8 @@ export const BOLUM_REFERANSI = "sectionRef";
 //
 // Tek niteliği hedefin kimliği. Hedefin VAR OLUP OLMADIĞI burada
 // bilinmiyor; kırıklık çizim anında ele alınıyor.
-export const BolumReferansi = Mark.create({
-  name: BOLUM_REFERANSI,
+export const SectionRef = Mark.create({
+  name: SECTION_REF,
 
   // `inclusive: false`: referansın sonuna yazılan harf referansa
   // GİRMİYOR. Bağlantı ve açıklama işareti de aynı sebeple böyle —
@@ -221,8 +225,8 @@ export const BolumReferansi = Mark.create({
 // Tek niteliği `id`. Açıklamanın metni, ipliği ve etiketleri gövdede
 // DEĞİL, notun `annotations` dizisinde duruyor — gövde yalnız "bu
 // aralık şu açıklamaya ait" diyor.
-export const Aciklama = Mark.create({
-  name: ACIKLAMA_ISARETI,
+export const Annotation = Mark.create({
+  name: ANNOTATION_MARK,
 
   // `inclusive: false`: işaretin sonuna yazılan harf işarete GİRMİYOR.
   //
@@ -271,11 +275,11 @@ export const Aciklama = Mark.create({
   },
 });
 
-// RESIM_ONEKI, yüklenen dosyaların adresinin değişmeyen başı.
+// IMAGE_PREFIX, yüklenen dosyaların adresinin değişmeyen başı.
 //
 // Sunucuda `domain/file.go` içindeki `fileSrcOneki` ile AYNI olmak
 // zorunda; bir test aynılığı sınıyor.
-export const RESIM_ONEKI = "/api/v1/files/";
+export const IMAGE_PREFIX = "/api/v1/files/";
 
 // kendiResmimizMi, adresin BİZİM dosya ucumuza ait olup olmadığı.
 //
@@ -284,9 +288,9 @@ export const RESIM_ONEKI = "/api/v1/files/";
 // açtı" demek olurdu. Burası gizli bir defter (ADR-0020, ADR-0033).
 export function kendiResmimizMi(src) {
   if (typeof src !== "string") return false;
-  if (!src.startsWith(RESIM_ONEKI)) return false;
+  if (!src.startsWith(IMAGE_PREFIX)) return false;
 
-  const id = src.slice(RESIM_ONEKI.length);
+  const id = src.slice(IMAGE_PREFIX.length);
   return /^[0-9a-f]{24}$/.test(id);
 }
 
@@ -299,8 +303,8 @@ export function kendiResmimizMi(src) {
 // boya çekiyor. Önce dört basamak vardı (%25/50/75/100) ve ekranda
 // denenince kullanılamaz bulundu — izin verilen dört boydan birini
 // seçmek, boyutlandırmak değil.
-export const RESIM_MIN = 10;
-export const RESIM_MAX = 100;
+export const IMAGE_MIN = 10;
+export const IMAGE_MAX = 100;
 
 // Resim, gövdeye gömülen resim düğümü.
 //
@@ -313,7 +317,7 @@ export const RESIM_MAX = 100;
 // Nitelikler YALNIZ `src` ve `alt`. Boyut ekranda CSS ile veriliyor;
 // nitelik olarak saklamak kullanıcıya bir yeniden boyutlandırma
 // arayüzü borcu demekti (07 design → karar 16).
-export const Resim = Node.create({
+export const Image = Node.create({
   name: "image",
 
   // RESİM SATIR İÇİ, BLOK DEĞİL.
@@ -348,7 +352,7 @@ export const Resim = Node.create({
         default: null,
         parseHTML: (el) => {
           const n = Number(el.getAttribute("data-width"));
-          return Number.isFinite(n) && n >= RESIM_MIN && n <= RESIM_MAX
+          return Number.isFinite(n) && n >= IMAGE_MIN && n <= IMAGE_MAX
             ? n
             : null;
         },
@@ -388,7 +392,7 @@ export const Resim = Node.create({
   // `renderHTML` yine de duruyor: kopyalanan ve kaydedilen HTML
   // ondan üretiliyor, görünümden değil.
   addNodeView() {
-    return ReactNodeViewRenderer(ResimGorunumu);
+    return ReactNodeViewRenderer(ImageView);
   },
 });
 // eklentiler, editörün tanıdığı biçimler.
@@ -475,26 +479,26 @@ export function eklentiler(yerTutucu) {
     TextAlign.configure({ types: ["paragraph", "heading"] }),
 
     // Açıklama işareti.
-    Aciklama,
+    Annotation,
 
     // Bölüm referansı işareti (ADR-0036).
-    BolumReferansi,
+    SectionRef,
 
     // Resim düğümü (ADR-0033).
-    Resim,
+    Image,
   ];
 }
 
 // BASLIKLAR, seçilebilen başlık seviyeleri. Sunucu 1–3 arasını kabul
 // ediyor; dördüncüsü bir makale parçasında ayırt edilemiyor.
-export const BASLIKLAR = [1, 2, 3];
+export const HEADINGS = [1, 2, 3];
 
 // HIZALAR, metin hizalaması.
-export const HIZALAR = [
-  { ad: "Sola", deger: "left" },
-  { ad: "Ortaya", deger: "center" },
-  { ad: "Sağa", deger: "right" },
-  { ad: "İki yana", deger: "justify" },
+export const ALIGNS = [
+  { name: "Sola", value: "left" },
+  { name: "Ortaya", value: "center" },
+  { name: "Sağa", value: "right" },
+  { name: "İki yana", value: "justify" },
 ];
 
 // renkNormalle, tarayıcıdan gelen rengi `#rrggbb` biçimine çevirir.
@@ -506,10 +510,10 @@ export const HIZALAR = [
 //
 // Çevrilemeyen değer `null` dönüyor ve işaret hiç konmuyor; yanlış bir
 // renge dönüştürmek, kaybetmekten beter.
-export function renkNormalle(deger) {
-  if (typeof deger !== "string") return null;
+export function normalizeColor(value) {
+  if (typeof value !== "string") return null;
 
-  const s = deger.trim().toLowerCase();
+  const s = value.trim().toLowerCase();
   if (/^#[0-9a-f]{6}$/.test(s)) return s;
 
   // Üç haneli kısa biçim: #abc -> #aabbcc
@@ -539,8 +543,8 @@ export function renkNormalle(deger) {
 }
 
 // BOYUT_ALT ve BOYUT_UST, sunucunun kabul ettiği aralık.
-export const BOYUT_ALT = 8;
-export const BOYUT_UST = 96;
+export const SIZE_MIN = 8;
+export const SIZE_MAX = 96;
 
 // boyutNormalle, yazı boyutunu tam sayı `px` hâline getirir.
 //
@@ -548,14 +552,14 @@ export const BOYUT_UST = 96;
 // değerler geliyor ve sunucunun aralık denetiminden geçmiyordu.
 // Aralığın dışı KIRPILIYOR, atılmıyor — 200px yapıştıran kullanıcının
 // "büyük olsun" niyeti belli.
-export function boyutNormalle(deger) {
-  if (typeof deger !== "string") return null;
+export function normalizeSize(value) {
+  if (typeof value !== "string") return null;
 
-  const m = /^([\d.]+)px$/.exec(deger.trim().toLowerCase());
+  const m = /^([\d.]+)px$/.exec(value.trim().toLowerCase());
   if (!m) return null;
 
   const n = Math.round(Number(m[1]));
   if (!Number.isFinite(n)) return null;
 
-  return Math.max(BOYUT_ALT, Math.min(BOYUT_UST, n)) + "px";
+  return Math.max(SIZE_MIN, Math.min(SIZE_MAX, n)) + "px";
 }

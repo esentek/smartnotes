@@ -14,18 +14,18 @@
 // sözcük; `ad` ekranda görünen.
 export const TEMALAR = [
   {
-    deger: "deniz",
-    ad: "Deniz",
+    value: "deniz",
+    name: "Deniz",
     ipucu: "Camgöbeği — başlangıçtaki",
   },
   {
-    deger: "kagit",
-    ad: "Kâğıt",
+    value: "kagit",
+    name: "Kâğıt",
     ipucu: "Nötr zemin, mavi vurgu",
   },
   {
-    deger: "indigo",
-    ad: "İndigo",
+    value: "indigo",
+    name: "İndigo",
     ipucu: "Serin zemin, indigo vurgu",
   },
 ];
@@ -33,27 +33,27 @@ export const TEMALAR = [
 // VARSAYILAN_TEMA, hiç seçim yapılmamışken geçerli olan.
 // Defterin bugüne kadarki görüntüsü: kimsenin ekranı bir gecede
 // değişmiyor.
-export const VARSAYILAN_TEMA = "deniz";
+export const DEFAULT_THEME = "deniz";
 
 // ANAHTAR, tarayıcı deposundaki ad. Önek var çünkü depo aynı adres
 // altındaki her şeyle paylaşılıyor.
-const ANAHTAR = "smartnots.tema";
+const STORAGE_KEY = "smartnots.tema";
 
 // temaGecerli, verilen değerin üç temadan biri olduğunu söyler.
 //
 // Depodan gelen değer DOĞRULANIYOR, olduğu gibi alınmıyor: depoya
 // elle bir şey yazılmış olabilir ve tanınmayan bir değer sayfayı
 // renksiz bırakırdı.
-export function temaGecerli(deger) {
-  return TEMALAR.some((t) => t.deger === deger);
+export function themeValid(value) {
+  return TEMALAR.some((t) => t.value === value);
 }
 
 // temaBul, bir değerin karşılığındaki temayı döner; tanınmayan değer
 // için varsayılanı.
-export function temaBul(deger) {
+export function findTheme(value) {
   return (
-    TEMALAR.find((t) => t.deger === deger) ||
-    TEMALAR.find((t) => t.deger === VARSAYILAN_TEMA)
+    TEMALAR.find((t) => t.value === value) ||
+    TEMALAR.find((t) => t.value === DEFAULT_THEME)
   );
 }
 
@@ -65,10 +65,10 @@ export function temaBul(deger) {
 // varsayılana düşülüyor.
 export function temaOku() {
   try {
-    const deger = window.localStorage.getItem(ANAHTAR);
-    return temaGecerli(deger) ? deger : VARSAYILAN_TEMA;
+    const value = window.localStorage.getItem(STORAGE_KEY);
+    return themeValid(value) ? value : DEFAULT_THEME;
   } catch {
-    return VARSAYILAN_TEMA;
+    return DEFAULT_THEME;
   }
 }
 
@@ -79,8 +79,8 @@ export function temaOku() {
 // denemek demek, seçmek demek değil. Deneme saklansaydı menüyü açıp
 // üçünü sırayla gezen kullanıcı, vazgeçip kapattığında en son
 // tıkladığı temayla kalırdı.
-export function temaCiz(deger) {
-  const tema = temaGecerli(deger) ? deger : VARSAYILAN_TEMA;
+export function applyTheme(value) {
+  const tema = themeValid(value) ? value : DEFAULT_THEME;
   document.documentElement.dataset.tema = tema;
   return tema;
 }
@@ -91,11 +91,11 @@ export function temaCiz(deger) {
 // yalnız bir dahaki açılışta hatırlanmıyor. Saklanamadı diye ekranı
 // değiştirmemek, kullanıcının az önce tıkladığı şeyin hiç olmaması
 // demek olurdu.
-export function temaKaydet(deger) {
-  const tema = temaCiz(deger);
+export function temaKaydet(value) {
+  const tema = applyTheme(value);
 
   try {
-    window.localStorage.setItem(ANAHTAR, tema);
+    window.localStorage.setItem(STORAGE_KEY, tema);
   } catch {
     // Yukarıdaki not.
   }

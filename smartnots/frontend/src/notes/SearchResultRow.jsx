@@ -4,7 +4,7 @@
 // biri değiştiğinde öteki eskide kalırdı ve kullanıcı aynı sonucu iki
 // farklı biçimde görürdü.
 
-import { vurgulamaParcalari } from "./highlight.js";
+import { highlightParts } from "./highlight.js";
 
 // SearchResultRow, tek bir eşleşme.
 //
@@ -16,8 +16,8 @@ import { vurgulamaParcalari } from "./highlight.js";
 //
 // Satır okunurken neyin ne olduğu yazı tipinden anlaşılıyor; ayrıca
 // etiket yazmaya gerek kalmıyor.
-export function SearchResultRow({ hit, sorgu, secili, onAc }) {
-  const parcalar = vurgulamaParcalari(hit.snippet, sorgu);
+export function SearchResultRow({ hit, query, selected, onAc }) {
+  const parts = highlightParts(hit.snippet, query);
 
   return (
     <button
@@ -25,11 +25,11 @@ export function SearchResultRow({ hit, sorgu, secili, onAc }) {
       onClick={() => onAc(hit.noteId)}
       // `aria-current` seçili satırı ekran okuyucuya da söylüyor:
       // klavyeyle gezinen kullanıcı nerede olduğunu duyuyor.
-      aria-current={secili ? "true" : undefined}
+      aria-current={selected ? "true" : undefined}
       className={
         "block w-full border-b border-threadLine px-4 py-3 text-left " +
         "last:border-b-0 hover:bg-card/60 " +
-        (secili ? "bg-card/80" : "bg-transparent")
+        (selected ? "bg-card/80" : "bg-transparent")
       }
     >
       <div className="flex items-baseline justify-between gap-3">
@@ -45,15 +45,12 @@ export function SearchResultRow({ hit, sorgu, secili, onAc }) {
 
       {hit.snippet && (
         <p className="mt-1 line-clamp-2 text-[0.8125rem] leading-6 text-muted">
-          {parcalar.map((p, i) =>
+          {parts.map((p, i) =>
             p.vurgu ? (
               // VURGU YUVARLATILMIŞ ZEMİN, kalın yazı değil: kalınlık
               // parçanın kendi biçimiyle (gövdeden gelen kalın metin)
               // karışırdı.
-              <mark
-                key={i}
-                className="rounded bg-accentSoft px-0.5 text-ink"
-              >
+              <mark key={i} className="rounded bg-accentSoft px-0.5 text-ink">
                 {p.text}
               </mark>
             ) : (

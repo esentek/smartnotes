@@ -49,7 +49,7 @@ export function AuthProvider({ children }) {
   //
   // useRef, useState değil: değeri değişince yeniden çizime gerek yok ve
   // geri çağrının (callback) her zaman güncel değeri görmesi gerekiyor.
-  const acilisTamam = useRef(false);
+  const bootDone = useRef(false);
 
   const becomeAnonymous = useCallback((sessionExpired) => {
     setUser(null);
@@ -82,7 +82,7 @@ export function AuthProvider({ children }) {
         becomeAnonymous(false);
       })
       .finally(() => {
-        acilisTamam.current = true;
+        bootDone.current = true;
       });
 
     return () => {
@@ -97,7 +97,7 @@ export function AuthProvider({ children }) {
     setSessionLostHandler(() => {
       // Açılış sorgusu sırasındaki kayıp "sönme" sayılmıyor: hiç girmemiş
       // ziyaretçiye süre dolduğunu söylemek yanlış olurdu.
-      becomeAnonymous(acilisTamam.current);
+      becomeAnonymous(bootDone.current);
     });
     return () => setSessionLostHandler(null);
   }, [becomeAnonymous]);
@@ -135,9 +135,40 @@ export function AuthProvider({ children }) {
 
   const dismissExpired = useCallback(() => setExpired(false), []);
 
+  // changeDisplayName, adı sunucuda değiştirip BURADAKİ kopyayı da
+  // tazeler.
+  //
+  // Sağlayıcıda duruyor çünkü kullanıcı bilgisi burada yaşıyor ve şeridin
+  // sağındaki ad da aynı kaynaktan besleniyor. Hesap sayfası kendi yerel
+  // durumunu güncellese şeritteki ad eski kalır, kullanıcı sayfayı
+  // yenileyene kadar iki farklı ad görürdü.
+  const changeDisplayName = useCallback(async (displayName) => {
+    const u = await auth.changeDisplayName(displayName);
+    setUser(u);
+    return u;
+  }, []);
+
   const value = useMemo(
-    () => ({ status, user, expired, login, register, logout, dismissExpired }),
-    [status, user, expired, login, register, logout, dismissExpired],
+    () => ({
+      status,
+      user,
+      expired,
+      login,
+      register,
+      logout,
+      dismissExpired,
+      changeDisplayName,
+    }),
+    [
+      status,
+      user,
+      expired,
+      login,
+      register,
+      logout,
+      dismissExpired,
+      changeDisplayName,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

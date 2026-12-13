@@ -9,10 +9,10 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { installFetch, ok } from "../test/fetchMock.js";
-import { vurgulamaParcalari } from "./highlight.js";
+import { highlightParts } from "./highlight.js";
 import { SearchBox } from "./SearchBox.jsx";
 import { SearchPage } from "./SearchPage.jsx";
-import { MODLAR, modBul, modGecerli, VARSAYILAN_MOD } from "./searchModes.js";
+import { MODLAR, findMode, modeValid, DEFAULT_MODE } from "./searchModes.js";
 
 const HIT = (ek = {}) => ({
   noteId: "6512a1b2c3d4e5f6a7b8c9d0",
@@ -23,8 +23,8 @@ const HIT = (ek = {}) => ({
 });
 
 // aramaSunucu, arama ve etiket uçlarını taklit eder.
-function aramaSunucu(opts = {}) {
-  const { hits = [], total = null, etiketler = [] } = opts;
+function searchServer(opts = {}) {
+  const { hits = [], total = null, tags = [] } = opts;
 
   return installFetch((path) => {
     if (path.includes("/notes/search")) {
@@ -36,13 +36,13 @@ function aramaSunucu(opts = {}) {
       });
     }
     if (path.includes("/tags")) {
-      return ok({ tags: etiketler });
+      return ok({ tags: tags });
     }
     return ok({});
   });
 }
 
-function kutuCiz(props = {}) {
+function renderBox(props = {}) {
   return render(
     <SearchBox
       onNotaGit={props.onNotaGit || (() => {})}
@@ -56,34 +56,36 @@ function kutuCiz(props = {}) {
 
 describe("kapsam çipleri", () => {
   it("dördü birden görünüyor", () => {
-    aramaSunucu();
-    kutuCiz();
+    searchServer();
+    renderBox();
 
     for (const m of MODLAR) {
-      expect(
-        screen.getByRole("button", { name: m.label }),
-      ).toBeTruthy();
+      expect(screen.getByRole("button", { name: m.label })).toBeTruthy();
     }
   });
 
   it("açılışta GÖVDE seçili", () => {
-    aramaSunucu();
-    kutuCiz();
+    searchServer();
+    renderBox();
 
-    const secili = screen.getByRole("button", { name: modBul("body").label });
-    expect(secili.getAttribute("aria-pressed")).toBe("true");
-    expect(VARSAYILAN_MOD).toBe("body");
+    const selected = screen.getByRole("button", {
+      name: findMode("body").label,
+    });
+    expect(selected.getAttribute("aria-pressed")).toBe("true");
+    expect(DEFAULT_MODE).toBe("body");
   });
 
   it("çipe basınca seçim o çipe geçiyor", async () => {
     const user = userEvent.setup();
-    aramaSunucu();
-    kutuCiz();
+    searchServer();
+    renderBox();
 
     await user.click(screen.getByRole("button", { name: "Etiket" }));
 
     expect(
-      screen.getByRole("button", { name: "Etiket" }).getAttribute("aria-pressed"),
+      screen
+        .getByRole("button", { name: "Etiket" })
+        .getAttribute("aria-pressed"),
     ).toBe("true");
     expect(
       screen.getByRole("button", { name: "Not" }).getAttribute("aria-pressed"),
@@ -96,17 +98,17 @@ describe("kapsam çipleri", () => {
 describe("kutudaki yönlendirme yazısı", () => {
   it("seçili çipe göre değişiyor", async () => {
     const user = userEvent.setup();
-    aramaSunucu();
-    kutuCiz();
+    searchServer();
+    renderBox();
 
-    expect(screen.getByPlaceholderText(modBul("body").ipucu)).toBeTruthy();
+    expect(screen.getByPlaceholderText(findMode("body").ipucu)).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Not adı" }));
-    expect(screen.getByPlaceholderText(modBul("title").ipucu)).toBeTruthy();
+    expect(screen.getByPlaceholderText(findMode("title").ipucu)).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Açıklama" }));
     expect(
-      screen.getByPlaceholderText(modBul("annotation").ipucu),
+      screen.getByPlaceholderText(findMode("annotation").ipucu),
     ).toBeTruthy();
   });
 
@@ -123,21 +125,21 @@ describe("kutudaki yönlendirme yazısı", () => {
 describe("arama ne zaman çalışıyor", () => {
   it("yazmak TEK BAŞINA aramıyor", async () => {
     const user = userEvent.setup();
-    const fetchMock = aramaSunucu({ hits: [HIT()] });
-    kutuCiz();
+    const fetchMock = searchServer({ hits: [HIT()] });
+    renderBox();
 
     await user.type(screen.getByRole("textbox"), "aggregate");
 
-    const aramalar = fetchMock.calls.filter((c) =>
+    const searches = fetchMock.calls.filter((c) =>
       c.path.includes("/notes/search"),
     );
-    expect(aramalar).toHaveLength(0);
+    expect(searches).toHaveLength(0);
   });
 
   it("Enter arıyor", async () => {
     const user = userEvent.setup();
-    const fetchMock = aramaSunucu({ hits: [HIT()] });
-    kutuCiz();
+    const fetchMock = searchServer({ hits: [HIT()] });
+    renderBox();
 
     await user.type(screen.getByRole("textbox"), "aggregate{Enter}");
 
@@ -150,8 +152,8 @@ describe("arama ne zaman çalışıyor", () => {
 
   it("ara düğmesi arıyor", async () => {
     const user = userEvent.setup();
-    const fetchMock = aramaSunucu({ hits: [HIT()] });
-    kutuCiz();
+    const fetchMock = searchServer({ hits: [HIT()] });
+    renderBox();
 
     await user.type(screen.getByRole("textbox"), "aggregate");
     await user.click(screen.getByRole("button", { name: "Ara" }));
@@ -165,8 +167,8 @@ describe("arama ne zaman çalışıyor", () => {
 
   it("boş sorgu aranmıyor", async () => {
     const user = userEvent.setup();
-    const fetchMock = aramaSunucu();
-    kutuCiz();
+    const fetchMock = searchServer();
+    renderBox();
 
     await user.type(screen.getByRole("textbox"), "   {Enter}");
 
@@ -177,8 +179,8 @@ describe("arama ne zaman çalışıyor", () => {
 
   it("aranan söz ve kapsam uca gidiyor", async () => {
     const user = userEvent.setup();
-    const fetchMock = aramaSunucu({ hits: [HIT()] });
-    kutuCiz();
+    const fetchMock = searchServer({ hits: [HIT()] });
+    renderBox();
 
     await user.click(screen.getByRole("button", { name: "Açıklama" }));
     await user.type(screen.getByRole("textbox"), "aslında tersi{Enter}");
@@ -199,8 +201,8 @@ describe("arama ne zaman çalışıyor", () => {
 describe("kapsam değişikliği", () => {
   it("kutuda yazı varken çip değişince YENİDEN arıyor", async () => {
     const user = userEvent.setup();
-    const fetchMock = aramaSunucu({ hits: [HIT()] });
-    kutuCiz();
+    const fetchMock = searchServer({ hits: [HIT()] });
+    renderBox();
 
     await user.type(screen.getByRole("textbox"), "aggregate{Enter}");
     await waitFor(() => {
@@ -212,18 +214,18 @@ describe("kapsam değişikliği", () => {
     await user.click(screen.getByRole("button", { name: "Not adı" }));
 
     await waitFor(() => {
-      const aramalar = fetchMock.calls.filter((c) =>
+      const searches = fetchMock.calls.filter((c) =>
         c.path.includes("/notes/search"),
       );
-      expect(aramalar).toHaveLength(2);
-      expect(aramalar[1].path).toContain("mode=title");
+      expect(searches).toHaveLength(2);
+      expect(searches[1].path).toContain("mode=title");
     });
   });
 
   it("kutu BOŞKEN çip değişince aramıyor", async () => {
     const user = userEvent.setup();
-    const fetchMock = aramaSunucu();
-    kutuCiz();
+    const fetchMock = searchServer();
+    renderBox();
 
     await user.click(screen.getByRole("button", { name: "Not adı" }));
 
@@ -238,8 +240,8 @@ describe("kapsam değişikliği", () => {
 describe("açılır sonuç listesi", () => {
   it("sonuçlar kutunun altında çiziliyor", async () => {
     const user = userEvent.setup();
-    aramaSunucu({ hits: [HIT(), HIT({ noteTitle: "Olay Kaynağı" })] });
-    kutuCiz();
+    searchServer({ hits: [HIT(), HIT({ noteTitle: "Olay Kaynağı" })] });
+    renderBox();
 
     await user.type(screen.getByRole("textbox"), "aggregate{Enter}");
 
@@ -251,8 +253,8 @@ describe("açılır sonuç listesi", () => {
 
   it("satır notun adını, konu başlığını ve parçayı gösteriyor", async () => {
     const user = userEvent.setup();
-    aramaSunucu({ hits: [HIT()] });
-    kutuCiz();
+    searchServer({ hits: [HIT()] });
+    renderBox();
 
     await user.type(screen.getByRole("textbox"), "aggregate{Enter}");
 
@@ -268,8 +270,8 @@ describe("açılır sonuç listesi", () => {
   it("satıra tıklamak notu açıyor ve listeyi kapatıyor", async () => {
     const user = userEvent.setup();
     let acilan = null;
-    aramaSunucu({ hits: [HIT()] });
-    kutuCiz({ onNotaGit: (id) => (acilan = id) });
+    searchServer({ hits: [HIT()] });
+    renderBox({ onNotaGit: (id) => (acilan = id) });
 
     await user.type(screen.getByRole("textbox"), "aggregate{Enter}");
     await waitFor(() => {
@@ -287,8 +289,8 @@ describe("açılır sonuç listesi", () => {
     const sekiz = Array.from({ length: 8 }, (_, i) =>
       HIT({ noteTitle: "Not " + i, noteId: "id" + i }),
     );
-    aramaSunucu({ hits: sekiz, total: 20 });
-    kutuCiz();
+    searchServer({ hits: sekiz, total: 20 });
+    renderBox();
 
     await user.type(screen.getByRole("textbox"), "aggregate{Enter}");
 
@@ -299,8 +301,8 @@ describe("açılır sonuç listesi", () => {
 
   it("sonuç sığıyorsa 'tümünü gör' YOK", async () => {
     const user = userEvent.setup();
-    aramaSunucu({ hits: [HIT()], total: 1 });
-    kutuCiz();
+    searchServer({ hits: [HIT()], total: 1 });
+    renderBox();
 
     await user.type(screen.getByRole("textbox"), "aggregate{Enter}");
     await waitFor(() => {
@@ -316,8 +318,8 @@ describe("açılır sonuç listesi", () => {
     const sekiz = Array.from({ length: 8 }, (_, i) =>
       HIT({ noteId: "id" + i }),
     );
-    aramaSunucu({ hits: sekiz, total: 30 });
-    kutuCiz({ onTumunuGor: (mod, soz) => (cagri = { mod, soz }) });
+    searchServer({ hits: sekiz, total: 30 });
+    renderBox({ onTumunuGor: (mode, soz) => (cagri = { mode, soz }) });
 
     await user.type(screen.getByRole("textbox"), "aggregate{Enter}");
     await waitFor(() => {
@@ -326,7 +328,7 @@ describe("açılır sonuç listesi", () => {
 
     await user.click(screen.getByText("30 sonucun tümünü gör"));
 
-    expect(cagri).toEqual({ mod: "body", soz: "aggregate" });
+    expect(cagri).toEqual({ mode: "body", soz: "aggregate" });
   });
 });
 
@@ -335,8 +337,8 @@ describe("açılır sonuç listesi", () => {
 describe("sonuç yoksa", () => {
   it("bulunamadığını söylüyor", async () => {
     const user = userEvent.setup();
-    aramaSunucu({ hits: [] });
-    kutuCiz();
+    searchServer({ hits: [] });
+    renderBox();
 
     await user.type(screen.getByRole("textbox"), "bulunmaz{Enter}");
 
@@ -347,8 +349,8 @@ describe("sonuç yoksa", () => {
 
   it("diğer kapsamlar tek hareketle denenebiliyor", async () => {
     const user = userEvent.setup();
-    const fetchMock = aramaSunucu({ hits: [] });
-    kutuCiz();
+    const fetchMock = searchServer({ hits: [] });
+    renderBox();
 
     await user.type(screen.getByRole("textbox"), "bulunmaz{Enter}");
     await waitFor(() => {
@@ -360,10 +362,10 @@ describe("sonuç yoksa", () => {
     await user.click(oneriler[oneriler.length - 1]);
 
     await waitFor(() => {
-      const aramalar = fetchMock.calls.filter((c) =>
+      const searches = fetchMock.calls.filter((c) =>
         c.path.includes("/notes/search"),
       );
-      expect(aramalar[aramalar.length - 1].path).toContain("mode=title");
+      expect(searches[searches.length - 1].path).toContain("mode=title");
     });
   });
 });
@@ -373,8 +375,8 @@ describe("sonuç yoksa", () => {
 describe("listenin kapanması", () => {
   it("Esc kapatıyor ve KUTUDAKİ YAZI kalıyor", async () => {
     const user = userEvent.setup();
-    aramaSunucu({ hits: [HIT()] });
-    kutuCiz();
+    searchServer({ hits: [HIT()] });
+    renderBox();
 
     const girdi = screen.getByRole("textbox");
     await user.type(girdi, "aggregate{Enter}");
@@ -390,8 +392,8 @@ describe("listenin kapanması", () => {
 
   it("dışına tıklamak kapatıyor", async () => {
     const user = userEvent.setup();
-    aramaSunucu({ hits: [HIT()] });
-    kutuCiz();
+    searchServer({ hits: [HIT()] });
+    renderBox();
 
     await user.type(screen.getByRole("textbox"), "aggregate{Enter}");
     await waitFor(() => {
@@ -411,10 +413,10 @@ describe("listenin kapanması", () => {
 describe("etiket kapsamı", () => {
   it("var olan /tags ucunu kullanıyor, /notes/search'e GİTMİYOR", async () => {
     const user = userEvent.setup();
-    const fetchMock = aramaSunucu({
-      etiketler: [{ tag: "aggregate", count: 12 }],
+    const fetchMock = searchServer({
+      tags: [{ tag: "aggregate", count: 12 }],
     });
-    kutuCiz();
+    renderBox();
 
     await user.click(screen.getByRole("button", { name: "Etiket" }));
     await user.type(screen.getByRole("textbox"), "agg{Enter}");
@@ -433,8 +435,8 @@ describe("etiket kapsamı", () => {
 
   it("etiket adı ve eşleşme sayısı görünüyor", async () => {
     const user = userEvent.setup();
-    aramaSunucu({ etiketler: [{ tag: "aggregate", count: 12 }] });
-    kutuCiz();
+    searchServer({ tags: [{ tag: "aggregate", count: 12 }] });
+    renderBox();
 
     await user.click(screen.getByRole("button", { name: "Etiket" }));
     await user.type(screen.getByRole("textbox"), "agg{Enter}");
@@ -448,8 +450,8 @@ describe("etiket kapsamı", () => {
   it("etikete tıklamak o etiketin görünümünü açıyor", async () => {
     const user = userEvent.setup();
     let acilan = null;
-    aramaSunucu({ etiketler: [{ tag: "aggregate", count: 12 }] });
-    kutuCiz({ onEtikete: (t) => (acilan = t) });
+    searchServer({ tags: [{ tag: "aggregate", count: 12 }] });
+    renderBox({ onEtikete: (t) => (acilan = t) });
 
     await user.click(screen.getByRole("button", { name: "Etiket" }));
     await user.type(screen.getByRole("textbox"), "agg{Enter}");
@@ -464,14 +466,14 @@ describe("etiket kapsamı", () => {
 
   it("etiket adı süzmesi BÜYÜK KÜÇÜK HARFE bakmıyor", async () => {
     const user = userEvent.setup();
-    aramaSunucu({
-      etiketler: [
+    searchServer({
+      tags: [
         { tag: "Aggregate", count: 3 },
         { tag: "aggregate", count: 9 },
         { tag: "olay", count: 1 },
       ],
     });
-    kutuCiz();
+    renderBox();
 
     await user.click(screen.getByRole("button", { name: "Etiket" }));
     await user.type(screen.getByRole("textbox"), "AGG{Enter}");
@@ -490,30 +492,26 @@ describe("etiket kapsamı", () => {
 
 describe("eşleşen sözün vurgulanması", () => {
   it("metni vurgulu ve vurgusuz parçalara bölüyor", () => {
-    const p = vurgulamaParcalari("bir aggregate tek", "aggregate");
+    const p = highlightParts("bir aggregate tek", "aggregate");
 
     expect(p.map((x) => x.text).join("")).toBe("bir aggregate tek");
-    expect(p.filter((x) => x.vurgu).map((x) => x.text)).toEqual([
-      "aggregate",
-    ]);
+    expect(p.filter((x) => x.vurgu).map((x) => x.text)).toEqual(["aggregate"]);
   });
 
   it("büyük küçük harf farkına RAĞMEN vurguluyor", () => {
-    const p = vurgulamaParcalari("Aggregate bir sınırdır", "aggregate");
+    const p = highlightParts("Aggregate bir sınırdır", "aggregate");
 
-    expect(p.filter((x) => x.vurgu).map((x) => x.text)).toEqual([
-      "Aggregate",
-    ]);
+    expect(p.filter((x) => x.vurgu).map((x) => x.text)).toEqual(["Aggregate"]);
   });
 
   it("Türkçe harfleri doğru katlıyor", () => {
-    const p = vurgulamaParcalari("Işık hızı sabittir", "IŞIK");
+    const p = highlightParts("Işık hızı sabittir", "IŞIK");
 
     expect(p.filter((x) => x.vurgu).map((x) => x.text)).toEqual(["Işık"]);
   });
 
   it("birden çok kelimeyi ayrı ayrı vurguluyor", () => {
-    const p = vurgulamaParcalari(
+    const p = highlightParts(
       "aggregate ve transaction birlikte",
       "aggregate transaction",
     );
@@ -525,36 +523,34 @@ describe("eşleşen sözün vurgulanması", () => {
   });
 
   it("dışlanan kelimeyi vurgulamıyor", () => {
-    const p = vurgulamaParcalari("aggregate ve olay", "aggregate -olay");
+    const p = highlightParts("aggregate ve olay", "aggregate -olay");
 
-    expect(p.filter((x) => x.vurgu).map((x) => x.text)).toEqual([
-      "aggregate",
-    ]);
+    expect(p.filter((x) => x.vurgu).map((x) => x.text)).toEqual(["aggregate"]);
   });
 
   it("metnin tamamını her zaman döndürüyor", () => {
-    for (const sorgu of ["", "yok", "aggregate", '"tek transaction"']) {
-      const metin = "bir aggregate tek transaction içinde";
-      const p = vurgulamaParcalari(metin, sorgu);
-      expect(p.map((x) => x.text).join("")).toBe(metin);
+    for (const query of ["", "yok", "aggregate", '"tek transaction"']) {
+      const text = "bir aggregate tek transaction içinde";
+      const p = highlightParts(text, query);
+      expect(p.map((x) => x.text).join("")).toBe(text);
     }
   });
 
   it("boş metin boş dizi veriyor", () => {
-    expect(vurgulamaParcalari("", "x")).toEqual([]);
-    expect(vurgulamaParcalari(null, "x")).toEqual([]);
+    expect(highlightParts("", "x")).toEqual([]);
+    expect(highlightParts(null, "x")).toEqual([]);
   });
 });
 
 // --- 8 · tam sayfa sonuç ----------------------------------------------
 
 describe("tam sayfa sonuç", () => {
-  function sayfaCiz(props = {}) {
+  function renderPage2(props = {}) {
     return render(
       <SearchPage
-        mod={props.mod || "body"}
-        sorgu={props.sorgu || "aggregate"}
-        onKapat={props.onKapat || (() => {})}
+        mode={props.mode || "body"}
+        query={props.query || "aggregate"}
+        onClose={props.onClose || (() => {})}
         onNotaGit={props.onNotaGit || (() => {})}
         onEtikete={props.onEtikete || (() => {})}
       />,
@@ -562,8 +558,8 @@ describe("tam sayfa sonuç", () => {
   }
 
   it("adresten gelen sözü ve kapsamı arıyor", async () => {
-    const fetchMock = aramaSunucu({ hits: [HIT()] });
-    sayfaCiz({ mod: "annotation", sorgu: "aslında" });
+    const fetchMock = searchServer({ hits: [HIT()] });
+    renderPage2({ mode: "annotation", query: "aslında" });
 
     await waitFor(() => {
       const c = fetchMock.calls.find((x) => x.path.includes("/notes/search"));
@@ -574,8 +570,8 @@ describe("tam sayfa sonuç", () => {
   });
 
   it("başlıkta aranan söz, kapsam ve toplam sayı yazıyor", async () => {
-    aramaSunucu({ hits: [HIT()], total: 7 });
-    sayfaCiz();
+    searchServer({ hits: [HIT()], total: 7 });
+    renderPage2();
 
     await waitFor(() => {
       expect(screen.getByText(/7 sonuç/)).toBeTruthy();
@@ -584,8 +580,8 @@ describe("tam sayfa sonuç", () => {
   });
 
   it("sınırı aşan eşleşmede kaç tanesinin gösterildiğini söylüyor", async () => {
-    aramaSunucu({ hits: [HIT()], total: 900 });
-    sayfaCiz();
+    searchServer({ hits: [HIT()], total: 900 });
+    renderPage2();
 
     await waitFor(() => {
       expect(screen.getByText(/ilk 1 gösteriliyor/)).toBeTruthy();
@@ -593,8 +589,8 @@ describe("tam sayfa sonuç", () => {
   });
 
   it("satır biçimi açılır listeyle AYNI bileşenden geliyor", async () => {
-    aramaSunucu({ hits: [HIT()] });
-    sayfaCiz();
+    searchServer({ hits: [HIT()] });
+    renderPage2();
 
     await waitFor(() => {
       expect(screen.getByText("Aggregate Tasarımı")).toBeTruthy();
@@ -608,8 +604,8 @@ describe("tam sayfa sonuç", () => {
   it("Esc kapatıyor", async () => {
     const user = userEvent.setup();
     let kapandi = false;
-    aramaSunucu({ hits: [HIT()] });
-    sayfaCiz({ onKapat: () => (kapandi = true) });
+    searchServer({ hits: [HIT()] });
+    renderPage2({ onClose: () => (kapandi = true) });
 
     await user.keyboard("{Escape}");
 
@@ -619,8 +615,8 @@ describe("tam sayfa sonuç", () => {
   it("satıra tıklamak notu açıyor", async () => {
     const user = userEvent.setup();
     let acilan = null;
-    aramaSunucu({ hits: [HIT()] });
-    sayfaCiz({ onNotaGit: (id) => (acilan = id) });
+    searchServer({ hits: [HIT()] });
+    renderPage2({ onNotaGit: (id) => (acilan = id) });
 
     await waitFor(() => {
       expect(screen.getByText("Aggregate Tasarımı")).toBeTruthy();
@@ -656,9 +652,9 @@ describe("kapsam listesi", () => {
   });
 
   it("tanınmayan kapsam reddediliyor, varsayılana düşüyor", () => {
-    expect(modGecerli("body")).toBe(true);
-    expect(modGecerli("govde")).toBe(false);
-    expect(modGecerli("")).toBe(false);
-    expect(modBul("uydurma").value).toBe(VARSAYILAN_MOD);
+    expect(modeValid("body")).toBe(true);
+    expect(modeValid("govde")).toBe(false);
+    expect(modeValid("")).toBe(false);
+    expect(findMode("uydurma").value).toBe(DEFAULT_MODE);
   });
 });

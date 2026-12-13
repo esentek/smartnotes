@@ -4,7 +4,7 @@
 import { useState } from "react";
 
 import { Sheet } from "../ui/Sheet.jsx";
-import { BASLIKLAR } from "./editorSchema.js";
+import { HEADINGS } from "./editorSchema.js";
 import { btn, field, ghost } from "../ui.js";
 
 // AddHeadingDialog, gövdeye ara başlık ekler.
@@ -31,8 +31,8 @@ export function AddHeadingDialog({ editor, onClose }) {
     e.preventDefault();
     setErr("");
 
-    const ad = title.trim();
-    if (!ad) {
+    const name = title.trim();
+    if (!name) {
       setErr("Ara başlık yaz");
       return;
     }
@@ -50,7 +50,7 @@ export function AddHeadingDialog({ editor, onClose }) {
       .insertContent({
         type: "heading",
         attrs: { level },
-        content: [{ type: "text", text: ad }],
+        content: [{ type: "text", text: name }],
       })
       .run();
 
@@ -62,7 +62,7 @@ export function AddHeadingDialog({ editor, onClose }) {
       <form onSubmit={submit} className="space-y-3">
         <p className="text-sm leading-6 text-muted">
           Ara başlık bu sayfanın içinde kalır — ayrı bir sayfa açmaz. Sol rayda
-          bu sayfanın altında listelenir.
+          id sayfanın altında listelenir.
         </p>
 
         <input
@@ -85,9 +85,9 @@ export function AddHeadingDialog({ editor, onClose }) {
             onChange={(e) => setLevel(Number(e.target.value))}
             aria-label="Seviye"
           >
-            {BASLIKLAR.map((s) => (
+            {HEADINGS.map((s) => (
               <option key={s} value={s}>
-                {s}. seviye
+                {s}. level
               </option>
             ))}
           </select>

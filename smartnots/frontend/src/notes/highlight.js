@@ -31,22 +31,22 @@ const katla = (s) => s.toLocaleLowerCase("tr");
 // Dönen dizi her zaman metnin TAMAMINI taşıyor: parçalar uç uca
 // eklendiğinde özgün metin çıkıyor. Bir parça kaybolsaydı kullanıcı
 // eksik bir cümle okurdu.
-export function vurgulamaParcalari(metin, sorgu) {
-  const tam = metin || "";
+export function highlightParts(text, query) {
+  const tam = text || "";
   if (!tam) return [];
 
-  const kelimeler = sorguKelimeleri(sorgu);
-  if (kelimeler.length === 0) return [{ text: tam, vurgu: false }];
+  const words2 = queryWords(query);
+  if (words2.length === 0) return [{ text: tam, vurgu: false }];
 
   const katlanmis = katla(tam);
 
   // Hangi harf hangi kelimenin içinde kalıyor: önce işaretleniyor,
   // sonra komşu işaretler tek parçaya birleştiriliyor. Kelime kelime
   // kesmek, iç içe geçen eşleşmelerde parçaları bölerdi.
-  const isaret = new Array(tam.length).fill(false);
+  const mark = new Array(tam.length).fill(false);
 
-  for (const kelime of kelimeler) {
-    const k = katla(kelime);
+  for (const word of words2) {
+    const k = katla(word);
     if (!k) continue;
 
     // KATLANMIŞ METİN ÖZGÜNÜYLE AYNI UZUNLUKTA OLMAYABİLİR: Türkçe'de
@@ -59,12 +59,12 @@ export function vurgulamaParcalari(metin, sorgu) {
 
     let i = katlanmis.indexOf(k);
     while (i !== -1) {
-      for (let j = i; j < i + k.length; j++) isaret[j] = true;
+      for (let j = i; j < i + k.length; j++) mark[j] = true;
       i = katlanmis.indexOf(k, i + k.length);
     }
   }
 
-  return birlestir(tam, isaret);
+  return birlestir(tam, mark);
 }
 
 // sorguKelimeleri, sorgudan aranacak kelimeleri çıkarır.
@@ -72,23 +72,23 @@ export function vurgulamaParcalari(metin, sorgu) {
 // Metin aramasının işaretleri atılıyor: tırnak bir öbeği, baştaki
 // eksi bir dışlamayı anlatıyor ve ikisi de metnin içinde geçmiyor.
 // Dışlanan kelime VURGULANMIYOR — kullanıcı onu istemediğini söyledi.
-function sorguKelimeleri(sorgu) {
-  return String(sorgu || "")
+function queryWords(query) {
+  return String(query || "")
     .replace(/"/g, " ")
     .split(/\s+/)
     .filter((k) => k && !k.startsWith("-"));
 }
 
 // birlestir, işaretli harfleri komşularıyla tek parçaya toplar.
-function birlestir(tam, isaret) {
-  const parcalar = [];
-  let bas = 0;
+function birlestir(tam, mark) {
+  const parts = [];
+  let head = 0;
 
   for (let i = 1; i <= tam.length; i++) {
-    if (i === tam.length || isaret[i] !== isaret[bas]) {
-      parcalar.push({ text: tam.slice(bas, i), vurgu: isaret[bas] });
-      bas = i;
+    if (i === tam.length || mark[i] !== mark[head]) {
+      parts.push({ text: tam.slice(head, i), vurgu: mark[head] });
+      head = i;
     }
   }
-  return parcalar;
+  return parts;
 }

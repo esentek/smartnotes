@@ -11,7 +11,7 @@ import { countIndex } from "./notes/counts.js";
 import { NoteList } from "./notes/NoteList.jsx";
 import { SearchBox } from "./notes/SearchBox.jsx";
 import { SearchPage } from "./notes/SearchPage.jsx";
-import { modGecerli } from "./notes/searchModes.js";
+import { modeValid } from "./notes/searchModes.js";
 import { TagResult } from "./notes/TagResult.jsx";
 import { NotePage } from "./notes/NotePage.jsx";
 import { SectionPage } from "./notes/SectionPage.jsx";
@@ -19,11 +19,11 @@ import { AddNoteDialog } from "./notes/AddNoteDialog.jsx";
 import { AddTopicDialog } from "./topics/AddTopicDialog.jsx";
 import { TopicsPanel } from "./topics/TopicsPanel.jsx";
 import { AccountMenu } from "./ui/AccountMenu.jsx";
-import { BosEkran } from "./ui/BosEkran.jsx";
+import { EmptyScreen } from "./ui/EmptyScreen.jsx";
 import { RailToggle } from "./ui/RailToggle.jsx";
 import { ResizeHandle } from "./ui/ResizeHandle.jsx";
 import {
-  AGAC,
+  TREE,
   SERIT,
   readCollapsed,
   readWidth,
@@ -74,15 +74,15 @@ export default function Desk() {
   // etiket, açık olan etiket sonucunun adı. ADRESTEN okunuyor:
   // katman bir durum ve adreste olmayan durum sayfa yenilenince
   // kayboluyor (08 design → karar 8).
-  const etiket = params.tag ? decodeURIComponent(params.tag) : null;
+  const tag = params.tag ? decodeURIComponent(params.tag) : null;
 
   // arama, açık olan tam sayfa sonucun kapsamı ve sözü. ADRESTEN
-  // okunuyor; mod DOĞRULANIYOR, adresten olduğu gibi alınmıyor —
-  // uydurma bir mod yazıldığında ekran boş kalmak yerine düşüyor
+  // okunuyor; mode DOĞRULANIYOR, adresten olduğu gibi alınmıyor —
+  // uydurma bir mode yazıldığında ekran boş kalmak yerine düşüyor
   // (etiket ve statü de böyle doğrulanıyor).
-  const arama =
-    params.mod && params.sorgu && modGecerli(params.mod)
-      ? { mod: params.mod, sorgu: decodeURIComponent(params.sorgu) }
+  const search =
+    params.mode && params.query && modeValid(params.mode)
+      ? { mode: params.mode, query: decodeURIComponent(params.query) }
       : null;
 
   // secim, orta kolonda hangi listenin açık olduğu. null ise liste yok.
@@ -99,12 +99,12 @@ export default function Desk() {
   //
   // `flat` gelene kadar burası null: açılışta bir an boş ekran görünüyor,
   // ağaç gelince liste beliriyor.
-  const statuGecerli =
+  const statusValid =
     !!params.status && statuses.some((s) => s.value === params.status);
-  const baslikGecerli =
+  const titleValid =
     !!params.topicId && flat.some((t) => t.id === params.topicId);
-  const secim =
-    baslikGecerli && statuGecerli
+  const selection =
+    titleValid && statusValid
       ? {
           topicId: params.topicId,
           status: params.status,
@@ -112,7 +112,7 @@ export default function Desk() {
         }
       : null;
 
-  const [liste, setListe] = useState([]);
+  const [list, setListe] = useState([]);
 
   // selTopic, ağaçta seçili başlık. Bir GEZİNME DEĞİL, görsel işaret —
   // o yüzden adreste yok ve durumda kalıyor.
@@ -127,11 +127,11 @@ export default function Desk() {
 
   // Kenar çubuğu genişliği: kullanıcı sürükleyerek değiştiriyor ve
   // seçimi tarayıcıda saklanıyor (03-topic-tree design → karar 18).
-  const [sidebarW, setSidebarW] = useState(() => readWidth(AGAC));
+  const [sidebarW, setSidebarW] = useState(() => readWidth(TREE));
 
   // Ağacın katlanmışlığı: genişlikle aynı cinsten bir tercih, aynı yerde
   // saklanıyor.
-  const [agacKapali, setAgacKapali] = useState(() => readCollapsed(AGAC));
+  const [agacKapali, setAgacKapali] = useState(() => readCollapsed(TREE));
 
   // Şeridin katlanmışlığı. Okunan sayfaya yer açmanın üçüncü yolu:
   // sol ray, sağ etiket rayı ve şerit. Üçü de katlanınca ekranda
@@ -155,12 +155,12 @@ export default function Desk() {
   // Sayfa değişince NULL'a dönüyor (aşağıdaki effect): yoksa yeni
   // sayfanın bilgisi gelene kadar ağaç eskisini gösterir ve kullanıcı
   // bir an yanlış sayfayı açık görür.
-  const [acikSayfa, setAcikSayfa] = useState(null);
+  const [openPage, setAcikSayfa] = useState(null);
 
   function agaciKatla() {
-    const yeni = !agacKapali;
-    setAgacKapali(yeni);
-    writeCollapsed(AGAC, yeni);
+    const next = !agacKapali;
+    setAgacKapali(next);
+    writeCollapsed(TREE, next);
   }
 
   // seridiAc, şeridi açar ya da kapatır. `odak`, açarken arama
@@ -234,7 +234,7 @@ export default function Desk() {
   // üçünün de bölümü taşıması gerekti — tek yerde durmasının sebebi
   // bu: biri güncellenip öteki unutulursa katman kapatma kullanıcıyı
   // okuduğu bölümden notun birinci sayfasına atardı.
-  function okunanYol() {
+  function readPath() {
     if (!noteId) return "/";
 
     const not = "/n/" + encodeURIComponent(noteId);
@@ -254,33 +254,33 @@ export default function Desk() {
   //
   // Adres notun ALTINA yazılıyor: katmanın arkasında o not duruyor
   // ve kapatınca kullanıcı okuduğu yere dönüyor.
-  function etiketAc(ad) {
-    const kuyruk = "/e/" + encodeURIComponent(ad);
-    const yol = noteId ? okunanYol() + kuyruk : kuyruk;
+  function openTag(name) {
+    const kuyruk = "/e/" + encodeURIComponent(name);
+    const path = noteId ? readPath() + kuyruk : kuyruk;
 
     setDrawer(null);
-    navigate(yol);
+    navigate(path);
   }
 
   // etiketKapat, geldiği yere döndürüyor — bölüm sayfasındaysa o
   // bölüme, notun birinci sayfasına değil.
-  function etiketKapat() {
-    navigate(okunanYol());
+  function closeTag() {
+    navigate(readPath());
   }
 
   // aramaAc, tam sayfa sonucu açıyor. Etiket katmanıyla aynı kalıp:
   // adres notun ALTINA yazılıyor, kapatınca kullanıcı okuduğu yere
   // dönüyor.
-  function aramaAc(mod, sorgu) {
-    const kuyruk = "/ara/" + mod + "/" + encodeURIComponent(sorgu);
-    const yol = noteId ? okunanYol() + kuyruk : kuyruk;
+  function openSearch(mode, query) {
+    const kuyruk = "/ara/" + mode + "/" + encodeURIComponent(query);
+    const path = noteId ? readPath() + kuyruk : kuyruk;
 
     setDrawer(null);
-    navigate(yol);
+    navigate(path);
   }
 
-  function aramaKapat() {
-    navigate(okunanYol());
+  function closeSearch() {
+    navigate(readPath());
   }
 
   function notSec(id) {
@@ -298,14 +298,14 @@ export default function Desk() {
   // Seçici gövde alanının içinde arıyor: sayfanın başka yerlerinde de
   // başlık elemanları var (not adı bir `h1`) ve belgedeki sıra onlarla
   // karışırsa kaydırma yanlış yere gider.
-  function araBaslikSec(sira) {
+  function selectSubheading(order) {
     setDrawer(null);
 
-    const alan = document.querySelector("[data-alan='govde']");
-    if (!alan) return;
+    const field = document.querySelector("[data-field='govde']");
+    if (!field) return;
 
-    const basliklar = alan.querySelectorAll("h1, h2, h3");
-    const hedef = basliklar[sira];
+    const topics = field.querySelectorAll("h1, h2, h3");
+    const hedef = topics[order];
     if (!hedef) return;
 
     hedef.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -316,7 +316,7 @@ export default function Desk() {
   // SAYFA DEĞİŞTİRİYOR, kaydırma yapmıyor: bölüm bir sayfa
   // (ADR-0036). Ara başlığa tıklamak ise sayfayı kaydırıyor ve o
   // başka bir yol (grup 9).
-  function bolumSec(nId, sId) {
+  function selectSection(nId, sId) {
     setDrawer(null);
     navigate("/n/" + encodeURIComponent(nId) + "/b/" + encodeURIComponent(sId));
   }
@@ -326,15 +326,15 @@ export default function Desk() {
   // `secim` artık bir durum değil, adresten türeyen bir değer; bu yüzden
   // listeyi çekme işi seçim fonksiyonundan buraya taşındı.
   useEffect(() => {
-    if (!secim) {
+    if (!selection) {
       setListe([]);
       return;
     }
-    listeyiCek(secim).catch(console.error);
+    listeyiCek(selection).catch(console.error);
     // Adresten türeyen iki alanı izliyoruz; `secim` her çizimde yeni bir
     // nesne olduğu için onu izlemek sonsuz döngü olurdu.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [secim?.topicId, secim?.status]);
+  }, [selection?.topicId, selection?.status]);
 
   // LİSTE yolunda seçili başlık doğrudan adreste.
   useEffect(() => {
@@ -371,7 +371,7 @@ export default function Desk() {
   //
   // `silindi` ise açık not kapatılıyor: silinen notu göstermeye devam
   // etmek kullanıcıya var olmayan bir şeyi gösterirdi.
-  async function notDegisti(silindi) {
+  async function noteChanged(silindi) {
     // Silinen notun adresinde kalmak, var olmayan bir şeyi göstermek
     // olurdu. Ana sayfaya dönülüyor; notun hangi statüde olduğu burada
     // bilinmiyor, o yüzden listeye değil boş ekrana.
@@ -381,7 +381,7 @@ export default function Desk() {
     if (silindi) navigate("/", { replace: true });
 
     await yenile();
-    await listeyiCek(secim);
+    await listeyiCek(selection);
   }
 
   const sideProps = {
@@ -389,7 +389,7 @@ export default function Desk() {
     statuses,
     counts,
     selectedId: selTopic,
-    noteSelection: secim,
+    noteSelection: selection,
     // Ağaçta bir başlığa tıklamak YOL DEĞİŞTİRMİYOR: başlığın altında
     // dört statü var, hangisinin listesinin açılacağı belli değil. Liste
     // statü satırından açılıyor; buradaki tıklama yalnız ağacı açıp
@@ -399,15 +399,15 @@ export default function Desk() {
       setDrawer(null);
     },
     onPickStatus: statuSec,
-    onReload: notDegisti,
+    onReload: noteChanged,
     onNeedTopic: () => setSheet("topic"),
     onOpenCreate: setSheet,
 
     // Ağacın açık notun sayfalarını çizmesi için gerekenler.
-    acikSayfa,
+    openPage,
     onNot: notSec,
-    onBolum: (sId) => bolumSec(noteId, sId),
-    onAraBaslik: araBaslikSec,
+    onSection: (sId) => selectSection(noteId, sId),
+    onSubheading: selectSubheading,
   };
 
   return (
@@ -495,8 +495,8 @@ export default function Desk() {
           <div className="flex min-w-0 flex-1 justify-center px-2">
             <SearchBox
               onNotaGit={notSec}
-              onEtikete={etiketAc}
-              onTumunuGor={aramaAc}
+              onEtikete={openTag}
+              onTumunuGor={openSearch}
               otomatikOdak={odakIstegi}
             />
           </div>
@@ -507,7 +507,12 @@ export default function Desk() {
         {/* Hesap ve ayarlar TEK BİLEŞENDE. Önce burada çıplak bir
             e-posta ve bir "Çıkış" düğmesi duruyordu: şeridin sağını
             en seyrek kullanılan iki şey dolduruyordu. */}
-        <AccountMenu user={user} onLogout={logout} kompakt={seritKapali} />
+        <AccountMenu
+          user={user}
+          onLogout={logout}
+          onHesapAyarlari={() => navigate("/hesap")}
+          kompakt={seritKapali}
+        />
       </header>
 
       {/* YÜZEN KARTLAR. Önce her yüzey kenardan kenara bir dikdörtgendi
@@ -555,9 +560,9 @@ export default function Desk() {
             <ResizeHandle
               width={sidebarW}
               onChange={setSidebarW}
-              ayar={AGAC}
+              ayar={TREE}
               label="Konu ağacı genişliği"
-              onCommit={(w) => writeWidth(AGAC, w)}
+              onCommit={(w) => writeWidth(TREE, w)}
             />
           </div>
         )}
@@ -578,10 +583,10 @@ export default function Desk() {
             <SectionPage
               noteId={noteId}
               sectionId={sectionId}
-              onChanged={notDegisti}
-              onEtiket={etiketAc}
-              onSayfa={setAcikSayfa}
-              onBolumSec={(sId) => bolumSec(noteId, sId)}
+              onChanged={noteChanged}
+              onTag={openTag}
+              onPage={setAcikSayfa}
+              onSelectSection={(sId) => selectSection(noteId, sId)}
               // Bölüm silinince NOTUN BİRİNCİ SAYFASINA dönülüyor.
               //
               // `replace`: silinen bölümün adresi geçmişe YAZILMIYOR,
@@ -599,24 +604,26 @@ export default function Desk() {
               noteId={noteId}
               flat={flat}
               statuses={statuses}
-              onChanged={notDegisti}
-              onEtiket={etiketAc}
-              onSayfa={setAcikSayfa}
-              onBolumSec={(sId) => bolumSec(noteId, sId)}
+              onChanged={noteChanged}
+              onTag={openTag}
+              onPage={setAcikSayfa}
+              onSelectSection={(sId) => selectSection(noteId, sId)}
             />
-          ) : secim ? (
+          ) : selection ? (
             <NoteList
               flat={flat}
-              topicId={secim.topicId}
-              statusLabel={secim.label}
-              notes={liste}
+              topicId={selection.topicId}
+              statusLabel={selection.label}
+              notes={list}
               selectedId={noteId}
               onOpen={notSec}
-              onOpenSection={bolumSec}
-              onAdd={() => setSheet({ kind: "note", topicId: secim.topicId })}
+              onOpenSection={selectSection}
+              onAdd={() =>
+                setSheet({ kind: "note", topicId: selection.topicId })
+              }
             />
           ) : (
-            <BosEkran />
+            <EmptyScreen />
           )}
         </main>
       </div>
@@ -674,30 +681,30 @@ export default function Desk() {
           onNeedTopic={() => setSheet("topic")}
           onDone={async (id) => {
             setSheet(null);
-            await notDegisti();
+            await noteChanged();
             if (id) notSec(id);
           }}
         />
       )}
       {/* ETİKET SONUCU EN DIŞTA: ekranın tamamını örtüyor ve
           arkasındaki not olduğu gibi duruyor. */}
-      {etiket && (
+      {tag && (
         <TagResult
-          tag={etiket}
-          onKapat={etiketKapat}
+          tag={tag}
+          onClose={closeTag}
           onNotaGit={(id) => navigate("/n/" + encodeURIComponent(id))}
         />
       )}
 
       {/* ARAMA SONUCU da en dışta ve etiket katmanıyla aynı seviyede.
           İkisi birlikte açık olamıyor: adresler ayrı. */}
-      {arama && (
+      {search && (
         <SearchPage
-          mod={arama.mod}
-          sorgu={arama.sorgu}
-          onKapat={aramaKapat}
+          mode={search.mode}
+          query={search.query}
+          onClose={closeSearch}
           onNotaGit={(id) => navigate("/n/" + encodeURIComponent(id))}
-          onEtikete={etiketAc}
+          onEtikete={openTag}
         />
       )}
     </div>
@@ -726,10 +733,10 @@ function Sidebar({
   // Hata tam buydu: bölüm satırları hiç çizilmiyordu ve hiçbir test
   // kırmızıya düşmüyordu, çünkü testler TopicTree'yi doğrudan
   // çiziyordu — zinciri değil.
-  acikSayfa,
+  openPage,
   onNot,
-  onBolum,
-  onAraBaslik,
+  onSection,
+  onSubheading,
 }) {
   const [menu, setMenu] = useState(false);
 
@@ -786,10 +793,10 @@ function Sidebar({
         onPickStatus={onPickStatus}
         onReload={onReload}
         onNeedTopic={onNeedTopic}
-        acikSayfa={acikSayfa}
+        openPage={openPage}
         onNot={onNot}
-        onBolum={onBolum}
-        onAraBaslik={onAraBaslik}
+        onSection={onSection}
+        onSubheading={onSubheading}
       />
     </>
   );

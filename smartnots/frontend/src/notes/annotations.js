@@ -5,12 +5,12 @@
 // pasif mi, onay penceresi çıkacak mı) bu cevaplara dayanıyor ve
 // böylece tarayıcı olmadan sınanabiliyor.
 
-import { ACIKLAMA_ISARETI } from "./editorSchema.js";
+import { ANNOTATION_MARK } from "./editorSchema.js";
 
 // aciklamaIsareti, metin düğümünün taşıdığı açıklama işaretini verir.
-function aciklamaIsareti(node) {
+function annotationMark(node) {
   if (!node.isText) return null;
-  return node.marks.find((m) => m.type.name === ACIKLAMA_ISARETI) || null;
+  return node.marks.find((m) => m.type.name === ANNOTATION_MARK) || null;
 }
 
 // kesisiyorMu, seçilen aralıkta açıklamalı metin olup olmadığını söyler.
@@ -36,11 +36,11 @@ export function kesisiyorMu(doc, from, to) {
 
   doc.nodesBetween(from, to, (node, pos) => {
     if (kesisti) return false;
-    if (!aciklamaIsareti(node)) return;
+    if (!annotationMark(node)) return;
 
-    const bas = Math.max(pos, from);
-    const son = Math.min(pos + node.nodeSize, to);
-    if (son > bas) kesisti = true;
+    const head = Math.max(pos, from);
+    const last = Math.min(pos + node.nodeSize, to);
+    if (last > head) kesisti = true;
   });
 
   return kesisti;
@@ -52,7 +52,7 @@ export function kesisiyorMu(doc, from, to) {
 // kullanıcının metni tek satıra yapışmasın. Sunucu bu metni yalnız
 // GÖSTERİM için saklıyor — konum bulmaya yaramıyor (07 design → karar
 // 12).
-export function seciliMetin(doc, from, to) {
+export function selectedText2(doc, from, to) {
   return doc.textBetween(from, to, "\n", " ");
 }
 
@@ -62,30 +62,31 @@ export function seciliMetin(doc, from, to) {
 // cümlenin ortasındaki kalın kelime ayrı bir düğüm oluyor, iki paragrafa
 // yayılan açıklamanın her paragrafı ayrı. O yüzden aralık en küçük
 // başlangıç ve en büyük bitiş olarak toplanıyor.
-export function aciklamaAraliklari(doc) {
+export function annotationRanges(doc) {
   const harita = new Map();
 
   doc.descendants((node, pos) => {
-    const m = aciklamaIsareti(node);
+    const m = annotationMark(node);
     if (!m || !m.attrs.id) return;
 
-    const bas = pos;
-    const son = pos + node.nodeSize;
+    const head = pos;
+    const last = pos + node.nodeSize;
     const v = harita.get(m.attrs.id);
 
-    if (!v) harita.set(m.attrs.id, { bas, son });
-    else harita.set(m.attrs.id, {
-      bas: Math.min(v.bas, bas),
-      son: Math.max(v.son, son),
-    });
+    if (!v) harita.set(m.attrs.id, { head, last });
+    else
+      harita.set(m.attrs.id, {
+        head: Math.min(v.head, head),
+        last: Math.max(v.last, last),
+      });
   });
 
   return harita;
 }
 
 // aciklamaKimlikleri, belgedeki açıklama kimlikleri.
-export function aciklamaKimlikleri(doc) {
-  return [...aciklamaAraliklari(doc).keys()];
+export function annotationIDs(doc) {
+  return [...annotationRanges(doc).keys()];
 }
 
 // gidenAciklamalar, bir işlem uygulandığında gövdeden TAMAMEN kalkacak
@@ -100,9 +101,9 @@ export function aciklamaKimlikleri(doc) {
 // KISMİ SİLME BURADA GÖRÜNMÜYOR ve bu kasıtlı: işaretin bir kısmı
 // silindiğinde kimlik gövdede duruyor, yani onay istenmiyor
 // (07 design → karar 8).
-export function gidenAciklamalar(oncekiDoc, sonrakiDoc) {
-  const sonra = new Set(aciklamaKimlikleri(sonrakiDoc));
-  return aciklamaKimlikleri(oncekiDoc).filter((id) => !sonra.has(id));
+export function removedAnnotations(prevDoc, nextDoc) {
+  const sonra = new Set(annotationIDs(nextDoc));
+  return annotationIDs(prevDoc).filter((id) => !sonra.has(id));
 }
 
 // isaretTuru, bir açıklamanın gövdedeki işaretinin ne göstereceğini
@@ -119,7 +120,7 @@ export function gidenAciklamalar(oncekiDoc, sonrakiDoc) {
 //
 // KAYIT GELMEMİŞSE de "yazi": açıklama yeni açılmış ve notun son hâli
 // henüz tazelenmemiş olabilir. O aralıkta yazı eklemek en olağan devam.
-export function isaretTuru(aciklama) {
-  if (!aciklama) return "yazi";
-  return (aciklama.turns || []).length > 0 ? "yazi" : "etiket";
+export function markType(annotation) {
+  if (!annotation) return "yazi";
+  return (annotation.turns || []).length > 0 ? "yazi" : "etiket";
 }

@@ -11,15 +11,15 @@ import { useEffect, useRef, useState } from "react";
 // Tarayıcının kendi renk girdisi kullanılıyor, elle yazılmış bir çark
 // değil: işletim sisteminin seçicisi her platformda tanıdık ve
 // erişilebilir.
-export function ColorPicker({ etiket, renkler, deger, onSec, children }) {
-  const [acik, setAcik] = useState(false);
-  const kutu = useRef(null);
+export function ColorPicker({ tag, colors, value, onSec, children }) {
+  const [open, setAcik] = useState(false);
+  const box = useRef(null);
 
   useEffect(() => {
-    if (!acik) return;
+    if (!open) return;
 
     function disari(e) {
-      if (kutu.current && !kutu.current.contains(e.target)) setAcik(false);
+      if (box.current && !box.current.contains(e.target)) setAcik(false);
     }
     function tus(e) {
       if (e.key === "Escape") setAcik(false);
@@ -30,20 +30,20 @@ export function ColorPicker({ etiket, renkler, deger, onSec, children }) {
       document.removeEventListener("mousedown", disari);
       document.removeEventListener("keydown", tus);
     };
-  }, [acik]);
+  }, [open]);
 
-  function sec(renk) {
-    onSec(renk);
+  function sec(color) {
+    onSec(color);
     setAcik(false);
   }
 
   return (
-    <div className="relative" ref={kutu}>
+    <div className="relative" ref={box}>
       <button
         type="button"
-        aria-label={etiket}
-        aria-expanded={acik}
-        title={etiket}
+        aria-label={tag}
+        aria-expanded={open}
+        title={tag}
         // onMouseDown DEĞİL onClick: açılır kutu odağı zaten alıyor,
         // seçim editörün kendi kaydında duruyor ve komut çalışınca geri
         // geliyor.
@@ -52,7 +52,7 @@ export function ColorPicker({ etiket, renkler, deger, onSec, children }) {
         className={
           "flex h-7 items-center gap-1 rounded-lg px-1.5 text-xs " +
           "transition-colors " +
-          (acik ? "bg-accentSoft text-accent" : "text-muted hover:bg-card")
+          (open ? "bg-accentSoft text-accent" : "text-muted hover:bg-card")
         }
       >
         {children}
@@ -61,14 +61,14 @@ export function ColorPicker({ etiket, renkler, deger, onSec, children }) {
         <span
           aria-hidden="true"
           className="h-3 w-3 rounded-sm border border-line"
-          style={{ background: deger || "transparent" }}
+          style={{ background: value || "transparent" }}
         />
       </button>
 
-      {acik && (
+      {open && (
         <div className="absolute right-0 z-30 mt-1 w-[13.5rem] rounded-xl border border-line bg-white p-2 shadow-xl">
           <div className="grid grid-cols-10 gap-1">
-            {renkler.map((r) => (
+            {colors.map((r) => (
               <button
                 key={r}
                 type="button"
@@ -78,7 +78,7 @@ export function ColorPicker({ etiket, renkler, deger, onSec, children }) {
                 onClick={() => sec(r)}
                 className={
                   "h-4 w-4 rounded border transition-transform hover:scale-125 " +
-                  (deger === r ? "border-accent" : "border-line/70")
+                  (value === r ? "border-accent" : "border-line/70")
                 }
                 style={{ background: r }}
               />
@@ -90,8 +90,8 @@ export function ColorPicker({ etiket, renkler, deger, onSec, children }) {
               Kendi rengin
               <input
                 type="color"
-                aria-label={etiket + " — kendi rengin"}
-                value={deger || "#152128"}
+                aria-label={tag + " — kendi rengin"}
+                value={value || "#152128"}
                 onChange={(e) => onSec(e.target.value)}
                 className="h-6 w-8 cursor-pointer rounded border border-line bg-white"
               />

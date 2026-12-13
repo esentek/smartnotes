@@ -4,7 +4,7 @@
 import { useState } from "react";
 
 import { numarala, sections as sectionsApi } from "../api/sections.js";
-import { kolon, olcu } from "../ui.js";
+import { column, measure } from "../ui.js";
 import { topicPath } from "../topics/tree.js";
 import { SectionBox, SectionList } from "./SectionBox.jsx";
 import { domainOf } from "./source.js";
@@ -31,20 +31,20 @@ export function NoteList({
   onAdd,
   onOpenSection,
 }) {
-  const yol = topicPath(flat, topicId);
-  const liste = notes || [];
+  const path = topicPath(flat, topicId);
+  const list = notes || [];
 
   return (
     // Yatay boşluk DIŞTA, okuma ölçüsü İÇTE. Not sayfası da aynı
     // sırayla kuruyor; ikisi aynı sabitleri aynı yerde kullanmadığı an
     // hizaları birbirinden ayrılır.
-    <div className={kolon + " py-10"}>
-      <div className={olcu}>
+    <div className={column + " py-10"}>
+      <div className={measure}>
         <div className="mb-6">
           {/* Yol ÜSTTE ve küçük: hangi başlıkta olduğun bağlam, okunan şey
             değil. Statü adı altında ve içerik yazı tipinde — sayfanın
             başlığı o. */}
-          <p className="text-xs uppercase tracking-wider text-muted">{yol}</p>
+          <p className="text-xs uppercase tracking-wider text-muted">{path}</p>
           <div className="mt-1 flex items-center gap-2.5">
             <h2 className="font-content text-3xl tracking-tight">
               {statusLabel}
@@ -52,12 +52,12 @@ export function NoteList({
             {/* Sayı bir etiket içinde: düz metin olarak statü adının
               yanında dururken ikisi tek bir uzun başlık gibi okunuyordu. */}
             <span className="rounded-full bg-accentSoft px-2.5 py-0.5 text-xs font-medium text-accent">
-              {liste.length} not
+              {list.length} not
             </span>
           </div>
         </div>
 
-        {liste.length === 0 ? (
+        {list.length === 0 ? (
           <div className="text-sm text-muted leading-6">
             <p>Bu statüde not yok.</p>
             <button className="mt-2 text-accent underline" onClick={onAdd}>
@@ -88,11 +88,11 @@ export function NoteList({
               ul/li yapısı korunuyor: görsel işaret kalkıyor, liste
               olduğu bilgisi ekran okuyucuda kalıyor. */}
             <ul className="list-none space-y-1.5">
-              {liste.map((n) => (
+              {list.map((n) => (
                 <NoteRow
                   key={n.id}
                   note={n}
-                  secili={selectedId === n.id}
+                  selected={selectedId === n.id}
                   onOpen={onOpen}
                   onOpenSection={onOpenSection}
                 />
@@ -116,32 +116,32 @@ export function NoteList({
 // Kuralı: çerçeve geçici olanı, çubuk kalıcı olanı anlatır. Zemin artık
 // hâl anlatmıyor — her zaman dolu, çünkü satırın tıklanabilir olduğu
 // imleç gelmeden anlaşılsın.
-function NoteRow({ note, secili, onOpen, onOpenSection }) {
+function NoteRow({ note, selected, onOpen, onOpenSection }) {
   // Satırda YALNIZ İLK kaynağın alan adı yazılıyor.
   //
   // Kaynak artık liste (07 design → karar 18) ama liste satırı bir
   // özet: üç alan adını yan yana yazmak satırı okunmaz yapardı.
-  const alan = domainOf((note.sources || [])[0]?.url);
+  const field = domainOf((note.sources || [])[0]?.url);
 
   // BÖLÜM LİSTESİ BURADA, kutunun içinde değil: liste kartın ALTINDA
   // çiziliyor ve kutu onun kardeşi. Durum kutuda dursaydı listeyi
   // çizen taraf ona erişemezdi.
-  const [acik, setAcik] = useState(false);
-  const [liste, setListe] = useState(null);
+  const [open, setAcik] = useState(false);
+  const [list, setListe] = useState(null);
   const [yukleniyor, setYukleniyor] = useState(false);
-  const [hata, setHata] = useState("");
+  const [err, setHata] = useState("");
 
   // bolumleriOku, listeyi sunucudan çeker.
   //
   // AÇILIŞTA ÇEKİLMİYOR, ilk açılışta çekiliyor: yirmi notlu bir
   // statüde her satır kendi listesini önceden çekseydi yirmi istek
   // olurdu ve kullanıcı onların on dokuzuna hiç bakmaz.
-  async function bolumleriOku() {
+  async function readSections() {
     setYukleniyor(true);
     setHata("");
     try {
-      const yanit = await sectionsApi.list(note.id);
-      setListe(numarala(yanit?.sections));
+      const resp = await sectionsApi.list(note.id);
+      setListe(numarala(resp?.sections));
     } catch (e) {
       setHata(e?.message || "Bölümler okunamadı.");
     } finally {
@@ -150,20 +150,20 @@ function NoteRow({ note, secili, onOpen, onOpenSection }) {
   }
 
   async function acKapat() {
-    const yeni = !acik;
-    setAcik(yeni);
+    const next = !open;
+    setAcik(next);
 
     // HER AÇILIŞTA YENİDEN OKUNUYOR: kullanıcı başka sekmede bölüm
     // eklemiş olabilir ve bayat liste ona silinmiş bir sayfayı
     // gösterirdi.
-    if (yeni) await bolumleriOku();
+    if (next) await readSections();
   }
 
   async function eklendi() {
     // Ekledikten sonra liste AÇILIYOR: kullanıcı eklediği şeyi
     // görmeden kapalı bir satıra bakıyor olmamalı.
     setAcik(true);
-    await bolumleriOku();
+    await readSections();
   }
 
   return (
@@ -173,10 +173,10 @@ function NoteRow({ note, secili, onOpen, onOpenSection }) {
       <div className="flex items-stretch gap-2">
         <SectionBox
           noteId={note.id}
-          acik={acik}
-          liste={liste}
-          onListeGerek={bolumleriOku}
-          onAcKapat={acKapat}
+          open={open}
+          list={list}
+          onListNeeded={readSections}
+          onToggle={acKapat}
           onEklendi={eklendi}
         />
 
@@ -185,18 +185,18 @@ function NoteRow({ note, secili, onOpen, onOpenSection }) {
           onClick={() => onOpen(note.id)}
           // aria-current: açık notu çubuk görsel olarak anlatıyor, bu
           // da ekran okuyucuya anlatıyor.
-          aria-current={secili ? "true" : undefined}
+          aria-current={selected ? "true" : undefined}
           // ÇERÇEVE DİNLENMEDE DE VAR, yalnız saydam. İmleçle çerçeve
           // EKLENSE kutu iki piksel büyür ve içindeki yazı zıplar;
           // bütün liste titrer (05 design → karar 4).
           className={
             "relative min-w-0 flex-1 rounded-xl border bg-card px-3 py-2.5 text-left " +
-            (secili
+            (selected
               ? "border-transparent"
               : "border-transparent hover:border-line")
           }
         >
-          {secili && (
+          {selected && (
             // Çubuk AKIŞIN DIŞINDA (absolute): kutunun ölçüsünü ve
             // içeriğin yerini değiştirmiyor.
             <span
@@ -219,9 +219,9 @@ function NoteRow({ note, secili, onOpen, onOpenSection }) {
                   tamamını yiyor ve okunmuyor. Alan adı çıkmazsa
                   kaynak satırı HİÇ ÇİZİLMİYOR; boş bir satır
                   bırakmak satırları farklı yükseklikte gösterirdi. */}
-              {alan && (
+              {field && (
                 <span className="block truncate text-xs text-muted">
-                  {alan}
+                  {field}
                 </span>
               )}
             </span>
@@ -232,12 +232,12 @@ function NoteRow({ note, secili, onOpen, onOpenSection }) {
       {/* LİSTE KARTIN ALTINDA ve kartla HİZALI: sol boşluk kutunun
           genişliği kadar, yani liste notun altında duruyor, kutunun
           değil. */}
-      {acik && (
+      {open && (
         <div className="ml-[7.25rem]">
           <SectionList
-            liste={liste}
+            list={list}
             yukleniyor={yukleniyor}
-            hata={hata}
+            err={err}
             onOpenSection={(sectionId) => onOpenSection(note.id, sectionId)}
           />
         </div>

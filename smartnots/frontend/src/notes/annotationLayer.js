@@ -4,9 +4,9 @@ import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 
-import { aciklamaAraliklari } from "./annotations.js";
+import { annotationRanges } from "./annotations.js";
 
-export const ACIKLAMA_KATMANI = new PluginKey("aciklamaKatmani");
+export const ANNOTATION_LAYER = new PluginKey("aciklamaKatmani");
 
 // AciklamaKatmani, açık olan ipliğin kutusunu gövdeye yerleştirir.
 //
@@ -26,7 +26,7 @@ export const ACIKLAMA_KATMANI = new PluginKey("aciklamaKatmani");
 // elle HTML DİZESİ basmak ADR-0021'in yasakladığı yola girerdi —
 // kullanıcının yazdığı metin o yoldan geçerse betik olarak
 // çalıştırılabiliyor.
-export const AciklamaKatmani = Extension.create({
+export const AnnotationLayer = Extension.create({
   name: "aciklamaKatmani",
 
   addOptions() {
@@ -34,10 +34,10 @@ export const AciklamaKatmani = Extension.create({
       // acik, o an açık olan açıklamanın kimliğini veren işlev.
       // İŞLEV olarak alınıyor, değer olarak değil: eklenti editörle
       // birlikte BİR KERE kuruluyor, açık iplik ise değişiyor.
-      acik: () => null,
+      open: () => null,
 
       // kutu, React'in içine yazdığı kapsayıcı `div`.
-      kutu: () => null,
+      box: () => null,
 
       // tur, bir açıklamanın ne taşıdığını söyleyen işlev:
       // "yazi" ya da "etiket".
@@ -59,37 +59,37 @@ export const AciklamaKatmani = Extension.create({
   },
 
   addProseMirrorPlugins() {
-    const secenekler = this.options;
+    const options = this.options;
 
     return [
       new Plugin({
-        key: ACIKLAMA_KATMANI,
+        key: ANNOTATION_LAYER,
 
         filterTransaction(tr, state) {
-          return secenekler.suz(tr, state);
+          return options.suz(tr, state);
         },
 
         props: {
           decorations(state) {
-            const araliklar = aciklamaAraliklari(state.doc);
-            if (araliklar.size === 0) return null;
+            const ranges = annotationRanges(state.doc);
+            if (ranges.size === 0) return null;
 
-            const acikId = secenekler.acik();
-            const kutu = secenekler.kutu();
+            const openId = options.open();
+            const box = options.box();
             const suslemeler = [];
 
-            for (const [id, aralik] of araliklar) {
+            for (const [id, range] of ranges) {
               // "i" İKONU her açıklamanın SONUNDA.
               //
               // Alt çizgi tek başına "burada bir şey var" diyor ama ne
               // olduğunu söylemiyor; dahası alt çizgi birçok metinde
               // zaten vurgu demek. İkon hem açıklamanın varlığını hem
               // de tıklanabilir olduğunu söylüyor.
-              const bu = id === acikId;
-              const tur = secenekler.tur(id);
+              const isOpen = id === openId;
+              const tur = options.tur(id);
 
               suslemeler.push(
-                Decoration.widget(aralik.son, () => ikon(id, bu, tur), {
+                Decoration.widget(range.last, () => ikon(id, isOpen, tur), {
                   side: 1,
 
                   // ANAHTAR AÇIK/KAPALI DURUMUNU DA TAŞIYOR.
@@ -98,7 +98,7 @@ export const AciklamaKatmani = Extension.create({
                   // DOM'unu yeniden kurmuyor. Anahtar yalnız kimlik
                   // olsaydı ikon ilk çizildiği hâlde donar, iplik
                   // açılıp kapandığında dolup boşalmazdı.
-                  key: "i-" + id + "-" + tur + (bu ? "-acik" : ""),
+                  key: "i-" + id + "-" + tur + (isOpen ? "-acik" : ""),
                   ignoreSelection: true,
 
                   // `stopEvent` VERİLMİYOR (varsayılan: durdurma).
@@ -107,9 +107,9 @@ export const AciklamaKatmani = Extension.create({
                 }),
               );
 
-              if (!bu || !kutu) continue;
+              if (!isOpen || !box) continue;
 
-              const $son = state.doc.resolve(aralik.son);
+              const $son = state.doc.resolve(range.last);
 
               // Metin her zaman bir bloğun içinde durur; derinlik sıfır
               // olursa belgenin kökündeyiz ve `after` orada hata
@@ -122,7 +122,7 @@ export const AciklamaKatmani = Extension.create({
               // listenin tamamından sonrasını verirdi — iplik o zaman
               // cümlenin altında değil, listenin altında açılırdı.
               suslemeler.push(
-                Decoration.widget($son.after($son.depth), () => kutu, {
+                Decoration.widget($son.after($son.depth), () => box, {
                   // `side: 1`: kutu bu konumdaki başka içerikten SONRA
                   // duruyor.
                   side: 1,
@@ -182,17 +182,17 @@ export const AciklamaKatmani = Extension.create({
 // ve kopyalanan metinde çıkmıyor. Kimliği `data-annotation-id` ile
 // taşıyor — gövdenin tıklama işleyicisi işaretin kendisini de bu
 // nitelikten tanıyor, yani ikon için ayrı bir yol yazılmıyor.
-function ikon(id, acik, tur) {
-  const etiketMi = tur === "etiket";
+function ikon(id, open, tur) {
+  const isTag = tur === "etiket";
 
   const el = document.createElement("span");
-  el.className = "aciklama-i" + (acik ? " acik" : "");
-  el.textContent = etiketMi ? "#" : "i";
+  el.className = "aciklama-i" + (open ? " acik" : "");
+  el.textContent = isTag ? "#" : "i";
   el.setAttribute("data-annotation-id", id);
 
-  const ad = etiketMi ? "Etiketli cümle" : "Bu cümlenin açıklaması var";
-  el.setAttribute("title", acik ? "Kapat" : ad + " — açmak için tıkla");
-  el.setAttribute("aria-label", acik ? "Kapat" : "Aç");
+  const name = isTag ? "Etiketli cümle" : "Bu cümlenin açıklaması var";
+  el.setAttribute("title", open ? "Kapat" : name + " — açmak için tıkla");
+  el.setAttribute("aria-label", open ? "Kapat" : "Aç");
   el.contentEditable = "false";
   return el;
 }

@@ -26,12 +26,15 @@ function kur(content) {
 //
 // Bileşenin kendisi jsdom'da sürülemiyor (contenteditable düzenleme
 // uygulanmıyor), o yüzden dönüşüm editör üzerinde doğrudan sınanıyor.
-function duzeCevir(e, bas, son, duz) {
-  const paragraflar = duz.split(/\r?\n/).map((satir) => ({
+function duzeCevir(e, head, last, duz) {
+  const paragraflar = duz.split(/\r?\n/).map((row) => ({
     type: "paragraph",
-    content: satir ? [{ type: "text", text: satir }] : [],
+    content: row ? [{ type: "text", text: row }] : [],
   }));
-  e.chain().focus().insertContentAt({ from: bas, to: son }, paragraflar).run();
+  e.chain()
+    .focus()
+    .insertContentAt({ from: head, to: last }, paragraflar)
+    .run();
 }
 
 describe("düz metne çevirme", () => {
@@ -158,7 +161,7 @@ describe("bağlantı", () => {
 });
 
 describe("bağlantı kutusu", () => {
-  function ciz(content) {
+  function renderAt(content) {
     const el = document.createElement("div");
     document.body.appendChild(el);
     editor = new Editor({ element: el, extensions: eklentiler(), content });
@@ -169,7 +172,7 @@ describe("bağlantı kutusu", () => {
   it("imleç bağlantıdayken adresi OKUNUR biçimde gösteriyor", async () => {
     // `title` ipucu küçük ve geç çıkıyordu; adres normal boyutta,
     // gerçek bir bağlantı olarak duruyor.
-    const e = ciz('<p><a href="https://example.com/a">bir</a></p>');
+    const e = renderAt('<p><a href="https://example.com/a">bir</a></p>');
     e.commands.setTextSelection({ from: 2, to: 2 });
 
     const link = await screen.findByText("https://example.com/a");
@@ -179,7 +182,7 @@ describe("bağlantı kutusu", () => {
   });
 
   it("bağlantı dışındayken görünmüyor", async () => {
-    const e = ciz("<p>bir iki</p>");
+    const e = renderAt("<p>bir iki</p>");
     e.commands.setTextSelection({ from: 2, to: 2 });
 
     await waitFor(() => {
@@ -189,7 +192,7 @@ describe("bağlantı kutusu", () => {
 
   it("Kaldır bağlantıyı söküyor", async () => {
     const user = userEvent.setup();
-    const e = ciz('<p><a href="https://example.com/a">bir</a></p>');
+    const e = renderAt('<p><a href="https://example.com/a">bir</a></p>');
     e.commands.setTextSelection({ from: 2, to: 2 });
 
     await user.click(await screen.findByText("Kaldır"));

@@ -45,11 +45,11 @@ async function kur(handler) {
   return mock;
 }
 
-async function formuDoldur(user, { sifre = "gizlisifre123", tekrar } = {}) {
+async function formuDoldur(user, { password = "gizlisifre123", tekrar } = {}) {
   await user.type(screen.getByLabelText("Kullanıcı ismi"), "Ömer");
   await user.type(screen.getByLabelText("Mail"), "omer@example.com");
-  await user.type(screen.getByLabelText("Şifre"), sifre);
-  await user.type(screen.getByLabelText("Şifre tekrar"), tekrar ?? sifre);
+  await user.type(screen.getByLabelText("Şifre"), password);
+  await user.type(screen.getByLabelText("Şifre tekrar"), tekrar ?? password);
 }
 
 describe("form yapısı", () => {
@@ -91,9 +91,9 @@ describe("kod gönderme", () => {
 
     // Geliştirme modunda e-posta GİTMİYOR; kullanıcıya hangi kodu
     // gireceği söyleniyor (ADR-0030).
-    const bildirim = screen.getByRole("status").textContent;
-    expect(bildirim).toContain("11111");
-    expect(bildirim).toContain("gönderilmedi");
+    const notice = screen.getByRole("status").textContent;
+    expect(notice).toContain("11111");
+    expect(notice).toContain("gönderilmedi");
   });
 
   it("üretimde kod yanıtta gelmediği için uyarı çıkmaz", async () => {
@@ -111,9 +111,9 @@ describe("kod gönderme", () => {
       expect(screen.getByLabelText("Doğrulama kodu")).toBeTruthy(),
     );
 
-    const bildirim = screen.getByRole("status").textContent;
-    expect(bildirim).toContain("e-posta adresinize gönderildi");
-    expect(bildirim).not.toContain("Geliştirme modu");
+    const notice = screen.getByRole("status").textContent;
+    expect(notice).toContain("e-posta adresinize gönderildi");
+    expect(notice).not.toContain("Geliştirme modu");
   });
 
   it("adres yazılmadan kod istenmez", async () => {
@@ -123,10 +123,10 @@ describe("kod gönderme", () => {
     await user.click(screen.getByText("Doğrulama kodu gönder"));
 
     expect(screen.getByRole("alert").textContent).toContain("e-posta");
-    const kodIstekleri = calls.filter((c) =>
+    const codeRequests = calls.filter((c) =>
       c.path.endsWith("/auth/verification-codes"),
     );
-    expect(kodIstekleri).toHaveLength(0);
+    expect(codeRequests).toHaveLength(0);
   });
 });
 
@@ -162,7 +162,7 @@ describe("istemci doğrulaması isteği engeller", () => {
     );
 
     await formuDoldur(user, {
-      sifre: "gizlisifre123",
+      password: "gizlisifre123",
       tekrar: "baskasifre999",
     });
     await user.click(screen.getByText("Doğrulama kodu gönder"));
@@ -185,7 +185,7 @@ describe("istemci doğrulaması isteği engeller", () => {
         : ok(null),
     );
 
-    await formuDoldur(user, { sifre: "kisa" });
+    await formuDoldur(user, { password: "kisa" });
     await user.click(screen.getByText("Doğrulama kodu gönder"));
     await waitFor(() => screen.getByLabelText("Doğrulama kodu"));
     await user.type(screen.getByLabelText("Doğrulama kodu"), "11111");
@@ -223,10 +223,10 @@ describe("kayıt tamamlanması", () => {
 
     await waitFor(() => expect(screen.getByText("Ana sayfa")).toBeTruthy());
 
-    const kayit = calls.find((c) => c.path.endsWith("/auth/register"));
-    const govde = JSON.parse(kayit.init.body);
-    expect(govde.passwordRepeat).toBeUndefined();
-    expect(Object.keys(govde).sort()).toEqual([
+    const entry = calls.find((c) => c.path.endsWith("/auth/register"));
+    const body = JSON.parse(entry.init.body);
+    expect(body.passwordRepeat).toBeUndefined();
+    expect(Object.keys(body).sort()).toEqual([
       "code",
       "displayName",
       "email",

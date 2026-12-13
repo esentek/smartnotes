@@ -8,9 +8,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthContext } from "./auth/AuthProvider.jsx";
 import Desk from "./Desk.jsx";
 import { installFetch, ok } from "./test/fetchMock.js";
-import { AGAC, SERIT } from "./ui/sidebarWidth.js";
+import { TREE, SERIT } from "./ui/sidebarWidth.js";
 
-function ciz() {
+function renderAt() {
   installFetch((path) => {
     if (path.includes("/topics/statuses")) return ok({ statuses: [] });
     if (path.includes("/notes/counts")) return ok({ counts: [] });
@@ -43,7 +43,7 @@ beforeEach(() => {
 
 describe("Konu ağacı rayı", () => {
   it("açıkken ekleme düğmesi ve ızgara birlikte duruyor", async () => {
-    ciz();
+    renderAt();
 
     expect(await screen.findByText("Başlık / Not ekle")).toBeTruthy();
     expect(screen.getByLabelText("Konu ağacını gizle")).toBeTruthy();
@@ -51,7 +51,7 @@ describe("Konu ağacı rayı", () => {
 
   it("ızgaraya basınca ağaç kapanıyor", async () => {
     const user = userEvent.setup();
-    ciz();
+    renderAt();
 
     await user.click(await screen.findByLabelText("Konu ağacını gizle"));
 
@@ -66,7 +66,7 @@ describe("Konu ağacı rayı", () => {
     // taşıyor ve bu sınıf silinince not yüzeyi listenin önüne geçiyor
     // — yazılar iç içe giriyor. Gözle görülene kadar fark edilmeyen,
     // hiçbir başka testin dokunmadığı bir kırılma.
-    const { container } = ciz();
+    const { container } = renderAt();
     const serit = container.querySelector("header");
 
     expect(serit.className).toContain("z-30");
@@ -77,7 +77,7 @@ describe("Konu ağacı rayı", () => {
     // Tamamen kaybolsaydı ağacı geri açmanın yolu başka bir yere
     // taşınırdı.
     const user = userEvent.setup();
-    ciz();
+    renderAt();
 
     await user.click(await screen.findByLabelText("Konu ağacını gizle"));
     const geri = screen.getByLabelText("Konu ağacını göster");
@@ -88,18 +88,18 @@ describe("Konu ağacı rayı", () => {
 
   it("kapalılık hatırlanıyor", async () => {
     const user = userEvent.setup();
-    const { unmount } = ciz();
+    const { unmount } = renderAt();
 
     await user.click(await screen.findByLabelText("Konu ağacını gizle"));
     unmount();
-    ciz();
+    renderAt();
 
     expect(await screen.findByLabelText("Konu ağacını göster")).toBeTruthy();
   });
 
   it("kapalıyken genişlik tutamağı yok", async () => {
     const user = userEvent.setup();
-    ciz();
+    renderAt();
 
     await user.click(await screen.findByLabelText("Konu ağacını gizle"));
 
@@ -108,12 +108,12 @@ describe("Konu ağacı rayı", () => {
 
   it("katlama ağacın KENDİ anahtarını kullanıyor", async () => {
     const user = userEvent.setup();
-    ciz();
+    renderAt();
 
     await user.click(await screen.findByLabelText("Konu ağacını gizle"));
 
-    expect(window.localStorage.getItem(AGAC.collapseKey)).toBe("1");
-    expect(window.localStorage.getItem(AGAC.key)).toBeNull();
+    expect(window.localStorage.getItem(TREE.collapseKey)).toBe("1");
+    expect(window.localStorage.getItem(TREE.key)).toBeNull();
   });
 });
 
@@ -122,27 +122,27 @@ describe("Konu ağacı rayı", () => {
 describe("üst şerit", () => {
   // aramaKutusu, şeridin ortasındaki arama girdisi. Ona bakmak şeridin
   // açık olup olmadığını söylüyor: kapalıyken bileşen hiç çizilmiyor.
-  const aramaKutusu = () => screen.queryByRole("button", { name: "Ara" });
+  const searchBox = () => screen.queryByRole("button", { name: "Ara" });
 
   it("açıkken arama kutusu duruyor", async () => {
-    ciz();
+    renderAt();
 
     expect(await screen.findByText("SmartNots")).toBeTruthy();
-    expect(aramaKutusu()).toBeTruthy();
+    expect(searchBox()).toBeTruthy();
   });
 
   it("ada tıklayınca şerit yukarı kapanıyor", async () => {
     const user = userEvent.setup();
-    ciz();
+    renderAt();
 
     await user.click(await screen.findByLabelText("Arama şeridini kapat"));
 
-    expect(aramaKutusu()).toBeNull();
+    expect(searchBox()).toBeNull();
   });
 
   it("KAPALIYKEN AD VE AYARLAR DURUYOR: geri açmanın yolu kaybolmuyor", async () => {
     const user = userEvent.setup();
-    ciz();
+    renderAt();
 
     await user.click(await screen.findByLabelText("Arama şeridini kapat"));
 
@@ -153,34 +153,34 @@ describe("üst şerit", () => {
 
   it("tekrar tıklayınca geri açılıyor", async () => {
     const user = userEvent.setup();
-    ciz();
+    renderAt();
 
     await user.click(await screen.findByLabelText("Arama şeridini kapat"));
     await user.click(screen.getByLabelText("Arama şeridini aç"));
 
-    expect(aramaKutusu()).toBeTruthy();
+    expect(searchBox()).toBeTruthy();
   });
 
   it("kapalılık hatırlanıyor", async () => {
     const user = userEvent.setup();
-    const { unmount } = ciz();
+    const { unmount } = renderAt();
 
     await user.click(await screen.findByLabelText("Arama şeridini kapat"));
     unmount();
-    ciz();
+    renderAt();
 
     expect(await screen.findByLabelText("Arama şeridini aç")).toBeTruthy();
-    expect(aramaKutusu()).toBeNull();
+    expect(searchBox()).toBeNull();
   });
 
   it("şeridin KENDİ anahtarını kullanıyor, ağacınkini değil", async () => {
     const user = userEvent.setup();
-    ciz();
+    renderAt();
 
     await user.click(await screen.findByLabelText("Arama şeridini kapat"));
 
     expect(window.localStorage.getItem(SERIT.collapseKey)).toBe("1");
-    expect(window.localStorage.getItem(AGAC.collapseKey)).toBeNull();
+    expect(window.localStorage.getItem(TREE.collapseKey)).toBeNull();
   });
 
   it("KAPALI ŞERİTTE Ctrl+K şeridi açıp kutuya odaklanıyor", async () => {
@@ -188,20 +188,20 @@ describe("üst şerit", () => {
     // çizilmiyor — yani kısayol da yok oluyor. Aramanın klavye yolu
     // şeridi katlayan kullanıcıdan alınmamalı.
     const user = userEvent.setup();
-    ciz();
+    renderAt();
 
     await user.click(await screen.findByLabelText("Arama şeridini kapat"));
-    expect(aramaKutusu()).toBeNull();
+    expect(searchBox()).toBeNull();
 
     await user.keyboard("{Control>}k{/Control}");
 
-    expect(aramaKutusu()).toBeTruthy();
+    expect(searchBox()).toBeTruthy();
     expect(document.activeElement.tagName).toBe("INPUT");
   });
 
   it("ADLA AÇMAK ODAKLANMIYOR: oradaki niyet şeridi görmek", async () => {
     const user = userEvent.setup();
-    ciz();
+    renderAt();
 
     await user.click(await screen.findByLabelText("Arama şeridini kapat"));
     await user.click(screen.getByLabelText("Arama şeridini aç"));

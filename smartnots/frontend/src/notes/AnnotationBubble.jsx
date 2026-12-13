@@ -3,8 +3,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { kesisiyorMu, seciliMetin } from "./annotations.js";
-import { ACIKLAMA_ISARETI, BOLUM_REFERANSI } from "./editorSchema.js";
+import { kesisiyorMu, selectedText2 } from "./annotations.js";
+import { ANNOTATION_MARK, SECTION_REF } from "./editorSchema.js";
 import { MAX_ANNOTATIONS, MAX_SELECTED_TEXT } from "./limits.js";
 import { SectionRefPicker } from "./SectionRefPicker.jsx";
 
@@ -33,7 +33,7 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
   // ProseMirror seçimin tam aralığındaki işaretleri biliyor ve aynı
   // bilgiyi ikinci bir yolla üretmek iki cevabın ayrı düşmesine
   // açıktı.
-  const referansliMi = Boolean(editor?.isActive?.(BOLUM_REFERANSI));
+  const referansliMi = Boolean(editor?.isActive?.(SECTION_REF));
 
   // referansiKaldir, işareti kaldırır ve METNİ YERİNDE BIRAKIR.
   //
@@ -55,8 +55,8 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
     editor
       .chain()
       .focus()
-      .extendMarkRange(BOLUM_REFERANSI)
-      .unsetMark(BOLUM_REFERANSI)
+      .extendMarkRange(SECTION_REF)
+      .unsetMark(SECTION_REF)
       .run();
 
     setReferansAcik(false);
@@ -66,7 +66,7 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
   // seçimi yeniden okumak güvenilmez.
   const [durum, setDurum] = useState(null);
   const [calisiyor, setCalisiyor] = useState(false);
-  const [hata, setHata] = useState("");
+  const [err, setHata] = useState("");
 
   // kapatilan, kullanıcının çarpıya basarak kapattığı seçim.
   //
@@ -93,8 +93,8 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
         return;
       }
 
-      const metin = seciliMetin(editor.state.doc, from, to).trim();
-      if (!metin) {
+      const text = selectedText2(editor.state.doc, from, to).trim();
+      if (!text) {
         // Yalnız boşluk seçilmiş.
         setDurum(null);
         return;
@@ -115,7 +115,7 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
       setDurum({
         from,
         to,
-        metin,
+        text,
         ust: k.top,
         sol: k.left,
         kesisiyor: kesisiyorMu(editor.state.doc, from, to),
@@ -134,16 +134,16 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
 
   // SEBEP TEK YERDE belirleniyor: düğmenin pasifliği ve ekrana yazılan
   // açıklama aynı değerden okunuyor, yoksa ikisi zamanla ayrı düşer.
-  const sayi = (annotations || []).length;
+  const count = (annotations || []).length;
   const sebep = durum.kesisiyor
     ? "Seçimde açıklamalı metin var. Açıklamalar üst üste binemiyor."
-    : durum.metin.length > MAX_SELECTED_TEXT
+    : durum.text.length > MAX_SELECTED_TEXT
       ? `Seçim çok uzun — en fazla ${MAX_SELECTED_TEXT.toLocaleString("tr")} karakter.`
-      : sayi >= MAX_ANNOTATIONS
+      : count >= MAX_ANNOTATIONS
         ? `Bu notta açıklama sınırı doldu (${MAX_ANNOTATIONS}).`
         : "";
 
-  function kapat() {
+  function close() {
     kapatilan.current = durum.from + "-" + durum.to;
     setDurum(null);
     setHata("");
@@ -155,7 +155,7 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
   // (08 design → karar 1, 4). Fark yalnız sonrası: "Etiket ekle"
   // ipliği hemen açıyor, çünkü kullanıcının bir sonraki adımı
   // etiketi yazmak.
-  async function ekle(etiketIcin) {
+  async function ekle(forTag) {
     setHata("");
     setCalisiyor(true);
 
@@ -164,15 +164,15 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
     // kayıt. Dizinin SONUNU almak daha kısa olurdu ama sıraya güvenmek
     // demek olurdu — sunucu sırayı bir gün değiştirirse bu kod sessizce
     // yanlış açıklamayı işaretlerdi.
-    const onceki = new Set((annotations || []).map((a) => a.id));
+    const previous = new Set((annotations || []).map((a) => a.id));
 
     try {
       // SIRA BU YÖNDE OLMAK ZORUNDA: işaretin taşıdığı kimliği sunucu
       // üretiyor, yani kayıt işaretten önce doğuyor.
-      const n = await kapi.addAnnotation(durum.metin);
+      const n = await kapi.addAnnotation(durum.text);
 
-      const yeniler = (n.annotations || []).filter((a) => !onceki.has(a.id));
-      if (yeniler.length !== 1) {
+      const fresh = (n.annotations || []).filter((a) => !previous.has(a.id));
+      if (fresh.length !== 1) {
         setHata("Açıklama açıldı ama kimliği okunamadı. Sayfayı yenile.");
         return;
       }
@@ -181,7 +181,7 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
         .chain()
         .focus()
         .setTextSelection({ from: durum.from, to: durum.to })
-        .setMark(ACIKLAMA_ISARETI, { id: yeniler[0].id })
+        .setMark(ANNOTATION_MARK, { id: fresh[0].id })
 
         // SEÇİM EKLENDİKTEN SONRA KAPATILIYOR ve bu kasıtlı.
         //
@@ -207,7 +207,7 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
       // Kullanıcıya görünen şey "açıklama kaydolmamış" — veri kaybı
       // değil.
       setDurum(null);
-      if (onEklendi) onEklendi(n, yeniler[0].id, { etiket: !!etiketIcin });
+      if (onEklendi) onEklendi(n, fresh[0].id, { tag: !!forTag });
     } catch (ex) {
       setHata(ex.message);
     } finally {
@@ -313,12 +313,12 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
             editor={editor}
             noteId={kapi.noteId}
             sectionId={kapi.sectionId}
-            onKapat={() => setReferansAcik(false)}
+            onClose={() => setReferansAcik(false)}
           />
         )}
 
         {sebep && <p className="mt-1 leading-5 text-muted">{sebep}</p>}
-        {hata && <p className="mt-1 leading-5 text-red-700">{hata}</p>}
+        {err && <p className="mt-1 leading-5 text-red-700">{err}</p>}
       </div>
 
       {/* KAPATMA DÜĞMESİ. Balon seçim duruyorken ekranda kalıyor ve
@@ -326,7 +326,7 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
           kaldırabilmesi gerekiyor. */}
       <button
         type="button"
-        onClick={kapat}
+        onClick={close}
         aria-label="Kapat"
         title="Kapat"
         className="shrink-0 rounded-lg px-1.5 py-1 text-muted hover:bg-card"

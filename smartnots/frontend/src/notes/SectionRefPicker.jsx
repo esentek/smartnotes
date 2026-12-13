@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 
 import { numarala, sections as sectionsApi } from "../api/sections.js";
-import { BOLUM_REFERANSI } from "./editorSchema.js";
+import { SECTION_REF } from "./editorSchema.js";
 
 // SectionRefPicker, hedef bölümü seçtiren küçük liste.
 //
@@ -15,9 +15,9 @@ import { BOLUM_REFERANSI } from "./editorSchema.js";
 // LİSTE SEÇİCİ AÇILDIĞINDA ÇEKİLİYOR, balon her göründüğünde değil:
 // kullanıcı her seçimde referans vermiyor ve her seçimde bir istek
 // atmak gereksiz.
-export function SectionRefPicker({ editor, noteId, sectionId, onKapat }) {
-  const [liste, setListe] = useState(null);
-  const [hata, setHata] = useState("");
+export function SectionRefPicker({ editor, noteId, sectionId, onClose }) {
+  const [list, setListe] = useState(null);
+  const [err, setHata] = useState("");
 
   useEffect(() => {
     let iptal = false;
@@ -46,30 +46,26 @@ export function SectionRefPicker({ editor, noteId, sectionId, onKapat }) {
   // BAŞKA NOTUN BÖLÜMÜ HİÇ GELMİYOR: liste zaten `noteId` ile
   // sorulduğu için sunucu yalnız bu notun bölümlerini döndürüyor
   // (`section-references` spec'i).
-  const secenekler = (liste || []).filter((s) => s.id !== sectionId);
+  const options = (list || []).filter((s) => s.id !== sectionId);
 
   function bagla(hedefId) {
     // İŞARET EDİTÖR ÜZERİNDEN KONUYOR, belgeye elle yazılarak değil:
     // ProseMirror seçimin tam aralığını biliyor ve işareti oraya
     // koyuyor. Elle yazmak seçimin sınırlarını yeniden hesaplamak
     // olurdu.
-    editor
-      .chain()
-      .focus()
-      .setMark(BOLUM_REFERANSI, { sectionId: hedefId })
-      .run();
+    editor.chain().focus().setMark(SECTION_REF, { sectionId: hedefId }).run();
 
-    onKapat();
+    onClose();
   }
 
-  if (hata) {
-    return <p className="mt-1 leading-5 text-red-700">{hata}</p>;
+  if (err) {
+    return <p className="mt-1 leading-5 text-red-700">{err}</p>;
   }
-  if (liste === null) {
+  if (list === null) {
     return <p className="mt-1 leading-5 text-muted">Yükleniyor…</p>;
   }
 
-  if (secenekler.length === 0) {
+  if (options.length === 0) {
     // BOŞ OLDUĞU YAZILIYOR ve referans eklenmiyor
     // (`section-references` spec'i). Bölümsüz bir notta bağlanacak
     // hedef yok; bu bir hata değil.
@@ -82,7 +78,7 @@ export function SectionRefPicker({ editor, noteId, sectionId, onKapat }) {
 
   return (
     <ul className="mt-1 max-h-40 list-none overflow-auto">
-      {secenekler.map((s) => (
+      {options.map((s) => (
         <li key={s.id}>
           <button
             type="button"

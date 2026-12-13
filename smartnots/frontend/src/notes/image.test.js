@@ -11,39 +11,39 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { installFetch, ok } from "../test/fetchMock.js";
 import {
-  RESIM_MAX,
-  RESIM_MIN,
-  RESIM_ONEKI,
+  IMAGE_MAX,
+  IMAGE_MIN,
+  IMAGE_PREFIX,
   eklentiler,
   kendiResmimizMi,
 } from "./editorSchema.js";
-import { resimleriSatirIciYap } from "./document.js";
-import { resimDosyalari, resimleriYukle } from "./resimYukle.js";
+import { inlineImages } from "./document.js";
+import { imageFiles, uploadImages } from "./uploadImage.js";
 
 let editor = null;
-let kutu = null;
+let box = null;
 
 afterEach(() => {
   if (editor) editor.destroy();
   editor = null;
-  if (kutu) kutu.remove();
-  kutu = null;
+  if (box) box.remove();
+  box = null;
 });
 
 function kur(content) {
-  kutu = document.createElement("div");
-  editor = new Editor({ element: kutu, extensions: eklentiler(), content });
+  box = document.createElement("div");
+  editor = new Editor({ element: box, extensions: eklentiler(), content });
   return editor;
 }
 
-const BIZIM = RESIM_ONEKI + "6512a1b2c3d4e5f6a7b8c9d0";
+const BIZIM = IMAGE_PREFIX + "6512a1b2c3d4e5f6a7b8c9d0";
 
 // resimDugumu, belgedeki ilk resmi bulur.
 //
 // Resim SATIR İÇİ: belgenin doğrudan çocuğu değil, bir paragrafın
 // içinde duruyor. Doğrudan `content[0]` okumak, resmin nerede
 // durduğuna dair bir varsayım olurdu.
-function resimDugumu(e) {
+function imageNode(e) {
   let bulunan = null;
   e.state.doc.descendants((n) => {
     if (!bulunan && n.type.name === "image") bulunan = n;
@@ -88,7 +88,7 @@ describe("adres denetimi", () => {
 
     const m = /fileSrcOneki = "([^"]+)"/.exec(go);
     expect(m).not.toBeNull();
-    expect(RESIM_ONEKI).toBe(m[1]);
+    expect(IMAGE_PREFIX).toBe(m[1]);
   });
 });
 
@@ -143,13 +143,13 @@ describe("yapıştırılan HTML", () => {
     // yapıştırılan küçük bir ikon sayfanın yarısını kaplar.
     const e = kur('<img src="' + BIZIM + '" width="50" height="50">');
 
-    expect(resimDugumu(e).attrs.width).toBeNull();
+    expect(imageNode(e).attrs.width).toBeNull();
   });
 
   it("KENDİ genişliğimiz okunuyor ve çiziliyor", () => {
     const e = kur('<img src="' + BIZIM + '" data-width="50">');
 
-    expect(resimDugumu(e).attrs.width).toBe(50);
+    expect(imageNode(e).attrs.width).toBe(50);
     // Tarayıcı satır içi stili normalleştiriyor ("width: 50%;"), o
     // yüzden okunur nitelik üzerinden sınanıyor.
     expect(e.getHTML()).toContain('data-width="50"');
@@ -163,7 +163,7 @@ describe("yapıştırılan HTML", () => {
     // çiziliyor.
     for (const kotu of ["0", "5", "101", "99999", "abc", "-50"]) {
       const e = kur('<img src="' + BIZIM + '" data-width="' + kotu + '">');
-      expect(resimDugumu(e).attrs.width).toBeNull();
+      expect(imageNode(e).attrs.width).toBeNull();
       e.destroy();
     }
     editor = null;
@@ -205,15 +205,15 @@ describe("yapıştırılan HTML", () => {
     const alt = Number(/MinImageWidth = (\d+)/.exec(go)[1]);
     const ust = Number(/MaxImageWidth = (\d+)/.exec(go)[1]);
 
-    expect(RESIM_MIN).toBe(alt);
-    expect(RESIM_MAX).toBe(ust);
+    expect(IMAGE_MIN).toBe(alt);
+    expect(IMAGE_MAX).toBe(ust);
   });
 });
 
 describe("yükleme", () => {
   // sahteGorunum, ProseMirror görünümünün sınanan kadarı: şema ve
   // işlem gönderme.
-  function sahteGorunum(e) {
+  function fakeView(e) {
     const gonderilen = [];
     return {
       state: e.state,
@@ -228,7 +228,7 @@ describe("yükleme", () => {
 
   it("başarılı yükleme gövdeye ADRESİ koyuyor", async () => {
     const e = kur("<p>metin</p>");
-    const g = sahteGorunum(e);
+    const g = fakeView(e);
 
     installFetch((path) => {
       if (path.endsWith("/images")) {
@@ -237,13 +237,11 @@ describe("yükleme", () => {
       return ok({});
     });
 
-    const bildirimler = [];
-    await resimleriYukle(g, "n1", [dosya("a.png")], (d) =>
-      bildirimler.push(d),
-    );
+    const notices = [];
+    await uploadImages(g, "n1", [file("a.png")], (d) => notices.push(d));
 
     expect(e.getHTML()).toContain(BIZIM);
-    expect(bildirimler.at(-1)).toBeNull();
+    expect(notices.at(-1)).toBeNull();
   });
 
   it("YÜKLEME BAŞARISIZSA gövde DEĞİŞMİYOR", async () => {
@@ -252,33 +250,38 @@ describe("yükleme", () => {
     // sunucuya giderdi (07 design → karar 15).
     const e = kur("<p>metin</p>");
     const once = e.getHTML();
-    const g = sahteGorunum(e);
+    const g = fakeView(e);
 
     installFetch(() => ({
       status: 400,
-      body: { code: "file.too_large", message: "Dosya en fazla 10 MB olabilir." },
+      body: {
+        code: "file.too_large",
+        message: "Dosya en fazla 10 MB olabilir.",
+      },
     }));
 
-    const bildirimler = [];
-    await resimleriYukle(g, "n1", [dosya("a.png")], (d) =>
-      bildirimler.push(d),
-    );
+    const notices = [];
+    await uploadImages(g, "n1", [file("a.png")], (d) => notices.push(d));
 
     expect(e.getHTML()).toBe(once);
     expect(e.getHTML()).not.toContain("<img");
 
     // Sebep kullanıcıya SÖYLENİYOR.
-    const son = bildirimler.at(-1);
-    expect(son.tur).toBe("hata");
-    expect(son.mesaj).toContain("10 MB");
+    const last = notices.at(-1);
+    expect(last.tur).toBe("hata");
+    expect(last.mesaj).toContain("10 MB");
   });
 
   it("panodaki resim dosyaları ayıklanıyor", () => {
     const pano = {
-      files: [dosya("a.png"), dosya("b.txt", "text/plain"), dosya("c.jpg", "image/jpeg")],
+      files: [
+        file("a.png"),
+        file("b.txt", "text/plain"),
+        file("c.jpg", "image/jpeg"),
+      ],
     };
 
-    const cikan = resimDosyalari(pano);
+    const cikan = imageFiles(pano);
     expect(cikan.length).toBe(2);
     expect(cikan[0].name).toBe("a.png");
     expect(cikan[1].name).toBe("c.jpg");
@@ -286,8 +289,10 @@ describe("yükleme", () => {
 });
 
 // dosya, panodan gelmiş gibi duran bir dosya üretir.
-function dosya(ad, tip = "image/png") {
-  return new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], ad, { type: tip });
+function file(name, tip = "image/png") {
+  return new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], name, {
+    type: tip,
+  });
 }
 
 describe("eski blok resimlerin göçü", () => {
@@ -296,50 +301,48 @@ describe("eski blok resimlerin göçü", () => {
   // editör onları sessizce ATIYOR ve kullanıcı resimlerinin
   // kaybolduğunu görüyor.
 
-  const ESKI = {
+  const OLD = {
     type: "doc",
     content: [
-      { type: "paragraph", content: [{ type: "text", text: "metin" }] },
+      { type: "paragraph", content: [{ type: "text", text: "text" }] },
       { type: "image", attrs: { src: BIZIM, alt: "sema" } },
     ],
   };
 
   it("blok resim PARAGRAFA alınıyor", () => {
-    const yeni = resimleriSatirIciYap(ESKI);
+    const next = inlineImages(OLD);
 
-    expect(yeni.content[1].type).toBe("paragraph");
-    expect(yeni.content[1].content[0].type).toBe("image");
-    expect(yeni.content[1].content[0].attrs.src).toBe(BIZIM);
-    expect(yeni.content[1].content[0].attrs.alt).toBe("sema");
+    expect(next.content[1].type).toBe("paragraph");
+    expect(next.content[1].content[0].type).toBe("image");
+    expect(next.content[1].content[0].attrs.src).toBe(BIZIM);
+    expect(next.content[1].content[0].attrs.alt).toBe("sema");
 
     // Metin paragrafına DOKUNULMUYOR.
-    expect(yeni.content[0]).toEqual(ESKI.content[0]);
+    expect(next.content[0]).toEqual(OLD.content[0]);
   });
 
   it("göçen resim editöre YÜKLENEBİLİYOR", () => {
     // Asıl sınanan bu: dönüşümden geçmeyen belge yüklenince resim
     // kayboluyor.
-    const e = kur(resimleriSatirIciYap(ESKI));
+    const e = kur(inlineImages(OLD));
 
-    expect(resimDugumu(e)).not.toBeNull();
+    expect(imageNode(e)).not.toBeNull();
     expect(e.getHTML()).toContain(BIZIM);
   });
 
   it("eski resmin HİZASI paragrafa taşınıyor", () => {
     // Ortalanmış bir resim ortalanmış kalıyor.
-    const yeni = resimleriSatirIciYap({
+    const next = inlineImages({
       type: "doc",
-      content: [
-        { type: "image", attrs: { src: BIZIM, textAlign: "center" } },
-      ],
+      content: [{ type: "image", attrs: { src: BIZIM, textAlign: "center" } }],
     });
 
-    expect(yeni.content[0].attrs.textAlign).toBe("center");
-    expect(yeni.content[0].content[0].attrs.textAlign).toBeUndefined();
+    expect(next.content[0].attrs.textAlign).toBe("center");
+    expect(next.content[0].content[0].attrs.textAlign).toBeUndefined();
   });
 
   it("resmi olmayan belgeye DOKUNMUYOR", () => {
     const duz = { type: "doc", content: [{ type: "paragraph" }] };
-    expect(resimleriSatirIciYap(duz)).toBe(duz);
+    expect(inlineImages(duz)).toBe(duz);
   });
 });

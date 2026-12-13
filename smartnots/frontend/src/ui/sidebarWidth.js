@@ -10,7 +10,7 @@
 // dışında kalabilir.
 
 // AGAC, sol konu ağacı rayı.
-export const AGAC = {
+export const TREE = {
   key: "smartnots.sidebarWidth",
   collapseKey: "smartnots.sidebarCollapsed",
   min: 200,
@@ -20,7 +20,7 @@ export const AGAC = {
 
 // ETIKET, sağ etiket rayı. Sınırları daha dar: etiketler kısa kelimeler,
 // 480 piksel boşa gidiyor.
-export const ETIKET = {
+export const TAG = {
   key: "smartnots.tagsWidth",
   collapseKey: "smartnots.tagsCollapsed",
   min: 160,

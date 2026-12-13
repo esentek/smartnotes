@@ -4,7 +4,7 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 
 import { EditorToolbar } from "./EditorToolbar.jsx";
-import { BOS_BELGE, ayniMi, bosMu, plainText } from "./document.js";
+import { EMPTY_DOC, ayniMi, isEmpty, plainText } from "./document.js";
 import { eklentiler } from "./editorSchema.js";
 import { MAX_TURN } from "./limits.js";
 
@@ -28,8 +28,8 @@ const ONIZLEME = 90;
 // olmayan bir adımı geri getirirdi.
 export function TurnEditor({
   belge,
-  etiket,
-  yeni,
+  tag,
+  next,
   onKaydet,
   onSil,
   onVazgec,
@@ -42,14 +42,14 @@ export function TurnEditor({
 
   // sonYazilan, sunucuya en son giden içerik: aynı içeriği iki kere
   // göndermemek için. Gövdedeki `sonYazilan` ile aynı iş.
-  const sonYazilan = useRef(belge || BOS_BELGE);
+  const lastWritten = useRef(belge || EMPTY_DOC);
 
   const editor = useEditor({
     extensions: eklentiler(yerTutucu || "Buraya yaz…"),
     content: belge && belge.type === "doc" ? belge : "",
     editorProps: {
       attributes: {
-        "aria-label": etiket || "Açıklama",
+        "aria-label": tag || "Açıklama",
 
         // `min-h`: kutu tek satırlık bir form alanı gibi durmasın.
         // Buraya paragraflarca not yazılıyor ve dar bir şerit, yazmadan
@@ -66,9 +66,9 @@ export function TurnEditor({
 
   // icerik, kutudaki metnin kaydedilebilir hâli. Kaydedilemiyorsa
   // sebebini `uyari`ya yazıp `null` dönüyor.
-  function icerik() {
+  function content() {
     if (!editor) return null;
-    const yeniBelge = editor.getJSON();
+    const newDoc = editor.getJSON();
 
     // BOŞ HALKA KAYDEDİLMİYOR. Sunucu da boş içeriği reddediyor; burada
     // durdurmak kullanıcıya hata penceresi yerine bir satır uyarı
@@ -76,16 +76,16 @@ export function TurnEditor({
     //
     // Boşaltmak SİLME SAYILMIYOR: silmenin kendi düğmesi var. Metni
     // yanlışlıkla seçip silen kullanıcının halkası kaybolmuyor.
-    if (bosMu(yeniBelge)) {
+    if (isEmpty(newDoc)) {
       setUyari(
-        ayniMi(sonYazilan.current, BOS_BELGE)
+        ayniMi(lastWritten.current, EMPTY_DOC)
           ? ""
           : "Boş açıklama kaydedilmiyor — yazdığın hâli duruyor.",
       );
       return null;
     }
 
-    if (plainText(yeniBelge).length > MAX_TURN) {
+    if (plainText(newDoc).length > MAX_TURN) {
       setUyari(
         `Açıklama en fazla ${MAX_TURN.toLocaleString("tr")} karakter olabilir. Kaydedilmiyor.`,
       );
@@ -93,35 +93,35 @@ export function TurnEditor({
     }
 
     setUyari("");
-    return yeniBelge;
+    return newDoc;
   }
 
   function birakildi() {
     setOdakli(false);
 
     // YENİ HALKADA ODAKLA KAYDETME YOK: kaydı "Ekle" düğmesi yapıyor.
-    if (yeni) return;
+    if (next) return;
 
-    const yeniBelge = icerik();
-    if (!yeniBelge) return;
-    if (ayniMi(yeniBelge, sonYazilan.current)) return;
+    const newDoc = content();
+    if (!newDoc) return;
+    if (ayniMi(newDoc, lastWritten.current)) return;
 
-    sonYazilan.current = yeniBelge;
-    onKaydet(yeniBelge);
+    lastWritten.current = newDoc;
+    onKaydet(newDoc);
   }
 
   function ekle() {
-    const yeniBelge = icerik();
-    if (!yeniBelge) return;
+    const newDoc = content();
+    if (!newDoc) return;
 
-    sonYazilan.current = yeniBelge;
-    onKaydet(yeniBelge);
+    lastWritten.current = newDoc;
+    onKaydet(newDoc);
   }
 
   // onizleme, katlıyken etiketin yanında duran metin.
-  const metin = plainText(editor ? editor.getJSON() : belge || BOS_BELGE);
+  const text = plainText(editor ? editor.getJSON() : belge || EMPTY_DOC);
   const onizleme =
-    metin.length > ONIZLEME ? metin.slice(0, ONIZLEME).trimEnd() + "…" : metin;
+    text.length > ONIZLEME ? text.slice(0, ONIZLEME).trimEnd() + "…" : text;
 
   return (
     <div className="group/halka">
@@ -130,24 +130,24 @@ export function TurnEditor({
           ilgilenmediklerini kapatıp aradığına bakabilmesi gerekiyor.
           Katlıyken metnin ilk satırı etiketin yanında duruyor, yani
           hangisini açacağını kapağa bakarak biliyor. */}
-      {etiket && (
+      {tag && (
         <button
           type="button"
-          onClick={yeni ? undefined : () => setKatli((k) => !k)}
-          disabled={!!yeni}
+          onClick={next ? undefined : () => setKatli((k) => !k)}
+          disabled={!!next}
           aria-expanded={!katli}
-          title={yeni ? "" : katli ? "Aç" : "Kapat"}
+          title={next ? "" : katli ? "Aç" : "Kapat"}
           className={
             "-mb-px flex max-w-full items-center gap-1.5 rounded-t-lg border border-threadLine bg-white px-2.5 py-1 text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-muted" +
-            (yeni ? "" : " hover:text-accent")
+            (next ? "" : " hover:text-accent")
           }
         >
-          {!yeni && (
+          {!next && (
             <span className="text-[0.625rem] leading-none text-muted">
               {katli ? "▶" : "▼"}
             </span>
           )}
-          <span className="shrink-0">{etiket}</span>
+          <span className="shrink-0">{tag}</span>
 
           {katli && onizleme && (
             <span className="min-w-0 truncate font-normal normal-case tracking-normal text-muted/80">
@@ -179,7 +179,7 @@ export function TurnEditor({
           onBlur={birakildi}
           className={
             "rounded-xl border border-threadLine bg-white px-3.5 py-2.5 font-content text-[1.0625rem] leading-[1.7] shadow-sm transition-colors focus-within:border-mark" +
-            (etiket ? " rounded-tl-none" : "")
+            (tag ? " rounded-tl-none" : "")
           }
         >
           <EditorContent editor={editor} />
@@ -189,7 +189,7 @@ export function TurnEditor({
           {uyari && <p className="text-xs leading-5 text-muted">{uyari}</p>}
 
           <div className="ml-auto flex items-center gap-1">
-            {yeni && (
+            {next && (
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
@@ -206,10 +206,10 @@ export function TurnEditor({
                 // Odak korunuyor: olmasa tıklama önce `onBlur`u, yani
                 // gereksiz bir kaydı tetiklerdi.
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={yeni ? onVazgec : onSil}
+                onClick={next ? onVazgec : onSil}
                 className="rounded-lg px-2.5 py-1 text-xs font-medium text-muted hover:bg-red-50 hover:text-red-700"
               >
-                {yeni ? "Vazgeç" : "Sil"}
+                {next ? "Vazgeç" : "Sil"}
               </button>
             )}
           </div>

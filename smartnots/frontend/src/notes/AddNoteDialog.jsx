@@ -15,7 +15,7 @@ import { btn, field, ghost } from "../ui.js";
 // kutuda hangisinin seçili geleceği. Sunucu statüyü hiç almasa da
 // aynı değere düşürüyor, yani ikisi ayrı düşse bile kullanıcıya
 // yanlış bir şey gösterilmiyor — yalnız seçili seçenek değişirdi.
-const VARSAYILAN_STATU = "to-read";
+const DEFAULT_STATUS = "to-read";
 
 // AddNoteDialog, yeni not açar.
 //
@@ -59,11 +59,11 @@ export function AddNoteDialog({
   // çiziliyor. `VARSAYILAN_STATU` yalnız hangisinin seçili geleceğini
   // söylüyor; listede yoksa ilk sıradaki kullanılıyor.
   const [status, setStatus] = useState(() => {
-    const liste = statuses || [];
-    if (liste.some((s) => s.value === VARSAYILAN_STATU)) {
-      return VARSAYILAN_STATU;
+    const list = statuses || [];
+    if (list.some((s) => s.value === DEFAULT_STATUS)) {
+      return DEFAULT_STATUS;
     }
-    return liste[0]?.value || "";
+    return list[0]?.value || "";
   });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);

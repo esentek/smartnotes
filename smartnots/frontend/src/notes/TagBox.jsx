@@ -23,10 +23,10 @@ const ONERI_SINIRI = 8;
 //
 // `#` KULLANICIDAN İSTENMİYOR, çizimde ekleniyor: saklanan ada girseydi
 // aynı etiket `#ddd` ve `ddd` diye iki kere doğabilirdi.
-export function TagBox({ mevcut, onEkle, onKapat }) {
-  const [deger, setDeger] = useState("");
+export function TagBox({ current, onEkle, onClose }) {
+  const [value, setDeger] = useState("");
   const [hepsi, setHepsi] = useState([]);
-  const kutu = useRef(null);
+  const box = useRef(null);
 
   // Var olan etiketler BİR KERE çekiliyor, her tuşta değil: liste
   // kullanıcının kendi defterinden geliyor ve kutu açıkken değişmiyor.
@@ -49,21 +49,21 @@ export function TagBox({ mevcut, onEkle, onKapat }) {
   }, []);
 
   useEffect(() => {
-    kutu.current?.focus();
+    box.current?.focus();
   }, []);
 
-  const yazilan = deger.trim();
+  const written = value.trim();
 
   // Zaten takılı olanlar listede YOK: tıklandığında hiçbir şey
   // olmayacak bir öneri göstermek, kullanıcıyı boş yere uğraştırır.
-  const takili = new Set(mevcut || []);
+  const takili = new Set(current || []);
   const oneriler = hepsi
     .filter((t) => !takili.has(t.tag))
-    .filter((t) => !yazilan || t.tag.includes(yazilan))
+    .filter((t) => !written || t.tag.includes(written))
     .slice(0, ONERI_SINIRI);
 
-  function gonder(ad) {
-    const temiz = (ad ?? yazilan).trim();
+  function gonder(name) {
+    const temiz = (name ?? written).trim();
     if (!temiz) return;
 
     onEkle(temiz);
@@ -83,11 +83,11 @@ export function TagBox({ mevcut, onEkle, onKapat }) {
           #
         </span>
         <input
-          ref={kutu}
-          value={deger}
+          ref={box}
+          value={value}
           onChange={(e) => setDeger(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Escape") onKapat();
+            if (e.key === "Escape") onClose();
           }}
           aria-label="Etiket adı"
           placeholder="etiket adı"
@@ -96,14 +96,14 @@ export function TagBox({ mevcut, onEkle, onKapat }) {
         />
         <button
           type="submit"
-          disabled={!yazilan}
+          disabled={!written}
           className="rounded-lg bg-accent px-2.5 py-1 text-xs font-medium text-white disabled:opacity-40"
         >
           Ekle
         </button>
         <button
           type="button"
-          onClick={onKapat}
+          onClick={onClose}
           aria-label="Kapat"
           className="rounded-lg px-1.5 py-1 text-xs text-muted hover:bg-card"
         >

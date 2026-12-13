@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { btnSoft, field, ghost } from "../ui.js";
-import { SEMALAR, SEMA_CUMLE } from "./dilPromptu.js";
+import { SEMALAR, SEMA_CUMLE } from "./languagePrompt.js";
 
 // DilNotuYapistirma, dil modelinden dönen cevabı alır.
 //
@@ -16,29 +16,29 @@ import { SEMALAR, SEMA_CUMLE } from "./dilPromptu.js";
 // beklediğini bilmek zorunda ve prompt kutusu kapandıktan sonra o bilgi
 // elimizde durmuyor. Var olan dil notu varsa onun şemasıyla
 // başlıyor — kullanıcı aynı iplikte devam ediyor.
-export function DilNotuYapistirma({
-  mevcutSema,
-  kayitSayisi = 0,
+export function LanguageNotePaste({
+  currentSchema,
+  entryCount = 0,
   onEkle,
-  onKapat,
+  onClose,
 }) {
-  const [sema, setSema] = useState(mevcutSema || SEMA_CUMLE);
-  const [metin, setMetin] = useState("");
-  const [hata, setHata] = useState("");
+  const [sema, setSema] = useState(currentSchema || SEMA_CUMLE);
+  const [text, setMetin] = useState("");
+  const [err, setHata] = useState("");
   const [calisiyor, setCalisiyor] = useState(false);
 
   async function ekle() {
     setHata("");
-    if (!metin.trim()) {
+    if (!text.trim()) {
       setHata("Dil modelinin verdiği cevabı yapıştır");
       return;
     }
 
     setCalisiyor(true);
     try {
-      await onEkle(sema, metin);
+      await onEkle(sema, text);
       setMetin("");
-      onKapat();
+      onClose();
     } catch (ex) {
       // Alan KAPANMIYOR: kapanırsa kullanıcı yapıştırdığını kaybeder.
       // Tanınmayan yapıştırmanın sebebi de bu yoldan okunuyor.
@@ -61,9 +61,9 @@ export function DilNotuYapistirma({
           turda bütün kayıtları yeniden verdiği için yeni JSON eskileri
           de taşıyor. Bunu ekranın söylemesi gerekiyor. */}
       <p className="text-xs leading-5 text-muted">
-        {kayitSayisi > 0
+        {entryCount > 0
           ? `Sohbette art arda soru sorduysan, en SON cevabı yapıştır — ` +
-            `o cevap önceki ${kayitSayisi} soruyu da taşıyor ve hepsi burada ` +
+            `o cevap önceki ${entryCount} soruyu da taşıyor ve hepsi burada ` +
             `görünmeye devam eder. Tek bir cevabı yapıştırırsan öncekiler yerini ona bırakır.`
           : "Sohbette art arda soru sorarsan her seferinde en son cevabı " +
             "yapıştır; o cevap önceki soruları da taşıyor ve hepsi burada birikir."}
@@ -83,14 +83,14 @@ export function DilNotuYapistirma({
                 : "rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs text-muted hover:border-mark"
             }
           >
-            {s.ad}
+            {s.name}
           </button>
         ))}
       </div>
 
       <textarea
         className={field + " h-28 font-mono text-xs"}
-        value={metin}
+        value={text}
         placeholder="Cevabın tamamını yapıştır — JSON bloğu dahil"
         onChange={(e) => setMetin(e.target.value)}
       />
@@ -99,7 +99,7 @@ export function DilNotuYapistirma({
         Uygulama içindeki JSON bloğunu kendisi buluyor.
       </p>
 
-      {hata && <p className="text-xs leading-5 text-red-700">{hata}</p>}
+      {err && <p className="text-xs leading-5 text-red-700">{err}</p>}
 
       <div className="flex items-center gap-2">
         <button
@@ -110,7 +110,7 @@ export function DilNotuYapistirma({
         >
           {calisiyor ? "Ekleniyor…" : "Ekle"}
         </button>
-        <button type="button" className={ghost} onClick={onKapat}>
+        <button type="button" className={ghost} onClick={onClose}>
           Vazgeç
         </button>
       </div>

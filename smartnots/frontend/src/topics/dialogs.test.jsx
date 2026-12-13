@@ -12,7 +12,7 @@ import { TopicsPanel } from "./TopicsPanel.jsx";
 import { MoveTopicDialog } from "./MoveTopicDialog.jsx";
 import { RenameTopicDialog } from "./RenameTopicDialog.jsx";
 
-const AGAC = [
+const TREE = [
   { id: "a", parentId: "", name: "Yazılım" },
   { id: "b", parentId: "a", name: "Mimari" },
   { id: "c", parentId: "b", name: "DDD" },
@@ -22,7 +22,7 @@ const AGAC = [
 const STATULER = [{ value: "to-read", label: "Okunacaklar" }];
 
 // hata, sunucunun reddini üretir.
-const hata = (status, code, message) => ({
+const err = (status, code, message) => ({
   status,
   body: { code, message },
 });
@@ -36,7 +36,7 @@ describe("Konu Başlığı Ekle penceresi", () => {
     // İlk sürümde konu başlığı ve not aynı pencerede sorulduğu için kullanıcı
     // hangisini oluşturduğunu karıştırıyordu; iki iş ayrıldı.
     installFetch(() => ok({}));
-    render(<AddTopicDialog flat={AGAC} onClose={vi.fn()} onDone={vi.fn()} />);
+    render(<AddTopicDialog flat={TREE} onClose={vi.fn()} onDone={vi.fn()} />);
 
     expect(screen.getByLabelText("Başlık adı")).toBeTruthy();
     expect(screen.getByText("Üst başlık")).toBeTruthy();
@@ -45,7 +45,7 @@ describe("Konu Başlığı Ekle penceresi", () => {
     // Not alanının HİÇ olmadığının kanıtı.
     expect(screen.queryByLabelText(/not/i)).toBeNull();
     expect(screen.queryByText(/gövde/i)).toBeNull();
-    expect(screen.queryByText(/kaynak/i)).toBeNull();
+    expect(screen.queryByText(/source/i)).toBeNull();
   });
 
   it("seçenekleri İÇ İÇE çizer, yolu ayraçla yazmaz", () => {
@@ -53,7 +53,7 @@ describe("Konu Başlığı Ekle penceresi", () => {
     // "Yazılım" üç satırda görünür, satırlar uzayıp kesilir ve göz doğru
     // satırı bulmak için aynı adı birden çok yerde okur.
     installFetch(() => ok({}));
-    render(<AddTopicDialog flat={AGAC} onClose={vi.fn()} onDone={vi.fn()} />);
+    render(<AddTopicDialog flat={TREE} onClose={vi.fn()} onDone={vi.fn()} />);
 
     expect(screen.getByText("Mimari")).toBeTruthy();
     expect(screen.getByText("DDD")).toBeTruthy();
@@ -75,7 +75,7 @@ describe("Konu Başlığı Ekle penceresi", () => {
     // Notlar sanal bir düğüm; üst başlık olamaz. Ağaca `flattenVisible`
     // ekliyor, `pickerRows` eklemiyor (design → karar 17).
     installFetch(() => ok({}));
-    render(<AddTopicDialog flat={AGAC} onClose={vi.fn()} onDone={vi.fn()} />);
+    render(<AddTopicDialog flat={TREE} onClose={vi.fn()} onDone={vi.fn()} />);
 
     expect(screen.queryByText("Notlar")).toBeNull();
   });
@@ -87,7 +87,7 @@ describe("Konu Başlığı Ekle penceresi", () => {
     installFetch(() => ok({}));
     render(
       <AddTopicDialog
-        flat={AGAC}
+        flat={TREE}
         fixedParentId="b"
         onClose={vi.fn()}
         onDone={vi.fn()}
@@ -109,7 +109,7 @@ describe("Konu Başlığı Ekle penceresi", () => {
     const user = userEvent.setup();
     const { calls } = installFetch(() => ok({}));
 
-    render(<AddTopicDialog flat={AGAC} onClose={vi.fn()} onDone={vi.fn()} />);
+    render(<AddTopicDialog flat={TREE} onClose={vi.fn()} onDone={vi.fn()} />);
 
     await user.type(screen.getByLabelText("Başlık adı"), "   ");
     await user.click(screen.getByText("Kaydet"));
@@ -125,7 +125,7 @@ describe("Konu Başlığı Ekle penceresi", () => {
 
     render(
       <AddTopicDialog
-        flat={AGAC}
+        flat={TREE}
         fixedParentId="a"
         onClose={vi.fn()}
         onDone={onDone}
@@ -135,9 +135,9 @@ describe("Konu Başlığı Ekle penceresi", () => {
     await user.type(screen.getByLabelText("Başlık adı"), "Go");
     await user.click(screen.getByText("Kaydet"));
 
-    const istek = calls.find((c) => c.init?.method === "POST");
-    expect(istek.path).toContain("/topics");
-    expect(JSON.parse(istek.init.body)).toEqual({ name: "Go", parentId: "a" });
+    const req = calls.find((c) => c.init?.method === "POST");
+    expect(req.path).toContain("/topics");
+    expect(JSON.parse(req.init.body)).toEqual({ name: "Go", parentId: "a" });
     expect(onDone).toHaveBeenCalled();
   });
 
@@ -145,13 +145,13 @@ describe("Konu Başlığı Ekle penceresi", () => {
     const user = userEvent.setup();
     const { calls } = installFetch(() => ok({ id: "yeni" }));
 
-    render(<AddTopicDialog flat={AGAC} onClose={vi.fn()} onDone={vi.fn()} />);
+    render(<AddTopicDialog flat={TREE} onClose={vi.fn()} onDone={vi.fn()} />);
 
     await user.type(screen.getByLabelText("Başlık adı"), "  Go  ");
     await user.click(screen.getByText("Kaydet"));
 
-    const istek = calls.find((c) => c.init?.method === "POST");
-    expect(JSON.parse(istek.init.body).name).toBe("Go");
+    const req = calls.find((c) => c.init?.method === "POST");
+    expect(JSON.parse(req.init.body).name).toBe("Go");
   });
 
   it("aynı ad reddini gösterir ve pencereyi KAPATMAZ", async () => {
@@ -159,7 +159,7 @@ describe("Konu Başlığı Ekle penceresi", () => {
     // olduğunu okuyamaz.
     const user = userEvent.setup();
     installFetch(() =>
-      hata(
+      err(
         409,
         "topic.name_taken",
         "bu adda bir konu başlığı aynı üst başlıkta zaten var",
@@ -169,7 +169,7 @@ describe("Konu Başlığı Ekle penceresi", () => {
 
     render(
       <AddTopicDialog
-        flat={AGAC}
+        flat={TREE}
         fixedParentId="a"
         onClose={vi.fn()}
         onDone={onDone}
@@ -193,7 +193,7 @@ describe("Konu Başlığı Ekle penceresi", () => {
   it("derinlik sınırı reddini ne yapılacağını söyleyecek biçimde gösterir", async () => {
     const user = userEvent.setup();
     installFetch(() =>
-      hata(
+      err(
         400,
         "topic.depth_exceeded",
         "konu ağacı en fazla 20 seviye derin olabilir; konu başlığını daha üst bir seviyeye taşıyın",
@@ -202,7 +202,7 @@ describe("Konu Başlığı Ekle penceresi", () => {
 
     render(
       <AddTopicDialog
-        flat={AGAC}
+        flat={TREE}
         fixedParentId="c"
         onClose={vi.fn()}
         onDone={vi.fn()}
@@ -246,14 +246,14 @@ describe("Yeniden adlandırma penceresi", () => {
       />,
     );
 
-    const alan = screen.getByLabelText("Başlık adı");
-    await user.clear(alan);
-    await user.type(alan, "Yazılım Mimarisi");
+    const field = screen.getByLabelText("Başlık adı");
+    await user.clear(field);
+    await user.type(field, "Yazılım Mimarisi");
     await user.click(screen.getByText("Kaydet"));
 
-    const istek = calls.find((c) => c.init?.method === "PATCH");
-    expect(istek.path).toContain("/topics/b/name");
-    expect(JSON.parse(istek.init.body)).toEqual({ name: "Yazılım Mimarisi" });
+    const req = calls.find((c) => c.init?.method === "PATCH");
+    expect(req.path).toContain("/topics/b/name");
+    expect(JSON.parse(req.init.body)).toEqual({ name: "Yazılım Mimarisi" });
     expect(onDone).toHaveBeenCalled();
   });
 
@@ -285,7 +285,7 @@ describe("Taşıma penceresi", () => {
     installFetch(() => ok({}));
     render(
       <MoveTopicDialog
-        flat={AGAC}
+        flat={TREE}
         id="a"
         name="Yazılım"
         onClose={vi.fn()}
@@ -300,7 +300,7 @@ describe("Taşıma penceresi", () => {
     installFetch(() => ok({}));
     render(
       <MoveTopicDialog
-        flat={AGAC}
+        flat={TREE}
         id="a"
         name="Yazılım"
         onClose={vi.fn()}
@@ -319,7 +319,7 @@ describe("Taşıma penceresi", () => {
     installFetch(() => ok({}));
     render(
       <MoveTopicDialog
-        flat={AGAC}
+        flat={TREE}
         id="b"
         name="Mimari"
         onClose={vi.fn()}
@@ -334,7 +334,7 @@ describe("Taşıma penceresi", () => {
     installFetch(() => ok({}));
     render(
       <MoveTopicDialog
-        flat={AGAC}
+        flat={TREE}
         id="b"
         name="Mimari"
         onClose={vi.fn()}
@@ -352,7 +352,7 @@ describe("Taşıma penceresi", () => {
 
     render(
       <MoveTopicDialog
-        flat={AGAC}
+        flat={TREE}
         id="b"
         name="Mimari"
         onClose={vi.fn()}
@@ -363,16 +363,16 @@ describe("Taşıma penceresi", () => {
     await user.click(screen.getByText("Spor"));
     await user.click(screen.getByText("Taşı"));
 
-    const istek = calls.find((c) => c.init?.method === "PATCH");
-    expect(istek.path).toContain("/topics/b/parent");
-    expect(JSON.parse(istek.init.body)).toEqual({ parentId: "d" });
+    const req = calls.find((c) => c.init?.method === "PATCH");
+    expect(req.path).toContain("/topics/b/parent");
+    expect(JSON.parse(req.init.body)).toEqual({ parentId: "d" });
     expect(onDone).toHaveBeenCalled();
   });
 
   it("sunucunun döngü reddini gösterir", async () => {
     const user = userEvent.setup();
     installFetch(() =>
-      hata(
+      err(
         400,
         "topic.cycle",
         "bir konu başlığı kendisinin ya da alt başlıklarının altına taşınamaz",
@@ -381,7 +381,7 @@ describe("Taşıma penceresi", () => {
 
     render(
       <MoveTopicDialog
-        flat={AGAC}
+        flat={TREE}
         id="b"
         name="Mimari"
         onClose={vi.fn()}
@@ -403,7 +403,7 @@ describe("silme", () => {
   function panel(onReload = vi.fn()) {
     render(
       <TopicsPanel
-        flat={AGAC}
+        flat={TREE}
         statuses={STATULER}
         selectedId={null}
         onSelect={vi.fn()}
@@ -467,15 +467,15 @@ describe("silme", () => {
     // Penceredeki Sil.
     await user.click(screen.getAllByText("Sil")[0]);
 
-    const istek = calls.find((c) => c.init?.method === "DELETE");
-    expect(istek.path).toContain("/topics/d");
+    const req = calls.find((c) => c.init?.method === "DELETE");
+    expect(req.path).toContain("/topics/d");
     expect(onReload).toHaveBeenCalled();
   });
 
   it("dolu konu başlığı reddi AYNI pencerede kalır", async () => {
     const user = userEvent.setup();
     installFetch(() =>
-      hata(
+      err(
         409,
         "topic.not_empty",
         "İçinde not ya da alt başlık var. Silmek için önce onları başka bir konu başlığına taşı ya da sil.",
@@ -499,7 +499,7 @@ describe("silme", () => {
     // düğme bırakmak kullanıcıya yanlış bir şey yaptığını düşündürür.
     const user = userEvent.setup();
     installFetch(() =>
-      hata(409, "topic.not_empty", "İçinde not ya da alt başlık var."),
+      err(409, "topic.not_empty", "İçinde not ya da alt başlık var."),
     );
 
     panel();
@@ -520,7 +520,7 @@ describe("silme", () => {
     // kapatılamıyordu.
     const user = userEvent.setup();
     installFetch(() =>
-      hata(409, "topic.not_empty", "İçinde not ya da alt başlık var."),
+      err(409, "topic.not_empty", "İçinde not ya da alt başlık var."),
     );
 
     panel();
@@ -545,14 +545,14 @@ describe("panel akışı", () => {
     const user = userEvent.setup();
     installFetch(() => ok({ id: "yeni", parentId: "a", name: "Go" }));
 
-    let liste = AGAC;
+    let list = TREE;
     const onReload = vi.fn(async () => {
-      liste = [...AGAC, { id: "yeni", parentId: "a", name: "Go" }];
+      list = [...TREE, { id: "yeni", parentId: "a", name: "Go" }];
     });
 
     const { rerender } = render(
       <TopicsPanel
-        flat={liste}
+        flat={list}
         statuses={STATULER}
         selectedId={null}
         onSelect={vi.fn()}
@@ -569,7 +569,7 @@ describe("panel akışı", () => {
 
     rerender(
       <TopicsPanel
-        flat={liste}
+        flat={list}
         statuses={STATULER}
         selectedId={null}
         onSelect={vi.fn()}
@@ -589,7 +589,7 @@ describe("panel akışı", () => {
 
     render(
       <TopicsPanel
-        flat={AGAC}
+        flat={TREE}
         statuses={STATULER}
         selectedId={null}
         onSelect={vi.fn()}
@@ -607,8 +607,8 @@ describe("panel akışı", () => {
     await user.type(screen.getByLabelText("Başlık adı"), "DDD-2");
     await user.click(screen.getByText("Kaydet"));
 
-    const istek = calls.find((c) => c.init?.method === "POST");
-    expect(JSON.parse(istek.init.body)).toEqual({
+    const req = calls.find((c) => c.init?.method === "POST");
+    expect(JSON.parse(req.init.body)).toEqual({
       name: "DDD-2",
       parentId: "b",
     });
@@ -620,7 +620,7 @@ describe("panel akışı", () => {
 
     render(
       <TopicsPanel
-        flat={AGAC}
+        flat={TREE}
         statuses={STATULER}
         selectedId={null}
         onSelect={vi.fn()}

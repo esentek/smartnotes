@@ -6,12 +6,12 @@
 // ÖZYİNELİ olmak zorunda: resimler artık SATIR İÇİ (07 düzeltmesi),
 // yani paragrafların içinde duruyorlar. Yalnız en üst seviyeye
 // bakmak bugün sıfır sayardı.
-function resimSay(dugum) {
-  if (!dugum || typeof dugum !== "object") return 0;
+function countImages(node) {
+  if (!node || typeof node !== "object") return 0;
 
-  let n = dugum.type === "image" ? 1 : 0;
-  if (Array.isArray(dugum.content)) {
-    for (const cocuk of dugum.content) n += resimSay(cocuk);
+  let n = node.type === "image" ? 1 : 0;
+  if (Array.isArray(node.content)) {
+    for (const cocuk of node.content) n += countImages(cocuk);
   }
   return n;
 }
@@ -32,18 +32,18 @@ function resimSay(dugum) {
 // kaydında değil, ayrı koleksiyonda (ADR-0036, 10 design → karar 1).
 // Gelmezse sayım bölümsüz bir not sayıyor — listeyi çekemeyen bir
 // ekranda dökümün tamamen kaybolmasından iyi.
-export function noteContents(note, body, bolumler) {
-  const aciklamalar = (note && note.annotations) || [];
+export function noteContents(note, body, sections) {
+  const annotations = (note && note.annotations) || [];
 
   // ETİKETLER TEKİLLEŞTİRİLİYOR: aynı ad notun birkaç cümlesinde
   // birden olabilir ve kullanıcıya "5 etiket" demek yanıltıcı olurdu
   // — gözüyle gördüğü iki ad var.
-  const etiketler = new Set();
-  let yazi = 0;
+  const tags = new Set();
+  let text2 = 0;
 
-  for (const a of aciklamalar) {
-    yazi += ((a && a.turns) || []).length;
-    for (const e of (a && a.tags) || []) etiketler.add(e);
+  for (const a of annotations) {
+    text2 += ((a && a.turns) || []).length;
+    for (const e of (a && a.tags) || []) tags.add(e);
   }
 
   // BÖLÜMLERİN İÇİNDEKİLERİ DE SAYILIYOR (`reading-notes` spec'i).
@@ -56,20 +56,20 @@ export function noteContents(note, body, bolumler) {
   // bölüm SAYISI ve bölümlerin etiketleri — liste yanıtının taşıdığı
   // kadarı. Gövdeleri de saymak her bölüm için bir istek demekti ve
   // silme onayı on istek atmazdı.
-  const sayfalar = bolumler || [];
-  for (const s of sayfalar) {
-    for (const e of (s && s.tags) || []) etiketler.add(e);
+  const pages = sections || [];
+  for (const s of pages) {
+    for (const e of (s && s.tags) || []) tags.add(e);
   }
 
   const out = {
-    annotations: aciklamalar.length,
-    turns: yazi,
-    sections: sayfalar.length,
+    annotations: annotations.length,
+    turns: text2,
+    sections: pages.length,
 
     // Sıra SABİT: `Set` ekleme sırasını koruyor ama o sıra gövdedeki
     // işaret sırası, kullanıcının beklediği sıra değil.
-    tags: [...etiketler].sort((a, b) => a.localeCompare(b, "tr")),
-    images: resimSay(body),
+    tags: [...tags].sort((a, b) => a.localeCompare(b, "tr")),
+    images: countImages(body),
     sources: ((note && note.sources) || []).length,
   };
 

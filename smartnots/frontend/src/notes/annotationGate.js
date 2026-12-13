@@ -30,7 +30,7 @@ export function notKapisi(noteId) {
     noteId,
     sectionId: null,
 
-    addAnnotation: (metin) => notesApi.addAnnotation(noteId, metin),
+    addAnnotation: (text) => notesApi.addAnnotation(noteId, text),
 
     addTurn: (annotationId, payload) =>
       notesApi.addTurn(noteId, annotationId, payload),
@@ -65,13 +65,12 @@ export function notKapisi(noteId) {
 }
 
 // bolumKapisi, bir bölümün gövdesine yazan kapı.
-export function bolumKapisi(noteId, sectionId) {
+export function sectionGate(noteId, sectionId) {
   return {
     noteId,
     sectionId,
 
-    addAnnotation: (metin) =>
-      sectionsApi.addAnnotation(noteId, sectionId, metin),
+    addAnnotation: (text) => sectionsApi.addAnnotation(noteId, sectionId, text),
 
     addTurn: (annotationId, payload) =>
       sectionsApi.addTurn(noteId, sectionId, annotationId, payload),

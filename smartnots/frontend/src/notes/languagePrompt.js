@@ -9,28 +9,28 @@
 // veriyordu; kaldırıldılar (11 design → karar 14).
 
 export const SEMA_CUMLE = "sentence";
-export const SEMA_KELIME = "word";
+export const SCHEMA_WORD = "word";
 
 // SEMALAR, kutuda sunulan iki şema.
 export const SEMALAR = [
   {
     id: SEMA_CUMLE,
-    ad: "Cümle",
-    aciklama: "Anlamadığın bir cümlenin çözümlenmesi",
-    metinEtiketi: "Anlamadığın cümle",
-    metinYerTutucu: "aggregate is a cluster of domain objects",
+    name: "Cümle",
+    annotation: "Anlamadığın bir cümlenin çözümlenmesi",
+    textLabel: "Anlamadığın cümle",
+    textPlaceholder: "aggregate is a cluster of domain objects",
   },
   {
-    id: SEMA_KELIME,
-    ad: "Kelime / deyim",
-    aciklama: "Bir kelimenin ya da deyimin çözümlenmesi",
-    metinEtiketi: "Anlamadığın kelime ya da deyim",
-    metinYerTutucu: "cluster of",
+    id: SCHEMA_WORD,
+    name: "Kelime / deyim",
+    annotation: "Bir kelimenin ya da deyimin çözümlenmesi",
+    textLabel: "Anlamadığın kelime ya da deyim",
+    textPlaceholder: "cluster of",
   },
 ];
 
 // semaBul, kimliğinden şemayı döner.
-export function semaBul(id) {
+export function findSchema(id) {
   return SEMALAR.find((s) => s.id === id) || null;
 }
 
@@ -87,7 +87,7 @@ ${ORTAK_KURALLAR}
 \`\`\``;
 
 // kelimeSablonu, kelime şemasının prompt gövdesi.
-const KELIME_SABLONU = `Aşağıdaki İngilizce kelimeyi ya da deyimi çözümle.
+const WORD_TEMPLATE = `Aşağıdaki İngilizce kelimeyi ya da deyimi çözümle.
 
 Kelime tek başına değil, GEÇTİĞİ CÜMLEYLE birlikte anlatılsın: önce
 cümleyi yaz, sonra Türkçesini, sonra kelimenin anlamını.
@@ -121,7 +121,7 @@ ${ORTAK_KURALLAR}
 
 const SABLONLAR = {
   [SEMA_CUMLE]: CUMLE_SABLONU,
-  [SEMA_KELIME]: KELIME_SABLONU,
+  [SCHEMA_WORD]: WORD_TEMPLATE,
 };
 
 // promptUret, ilk sorunun promptunu kurar.
@@ -129,17 +129,17 @@ const SABLONLAR = {
 // Boş metinde BOŞ DİZGE dönüyor, hata fırlatmıyor: kutu promptu
 // kullanıcı yazarken canlı gösteriyor ve her tuşta hata yakalamak
 // gerekmesin.
-export function promptUret(semaId, metin, soru) {
+export function promptUret(semaId, text, question) {
   const sablon = SABLONLAR[semaId];
-  const kirpikMetin = (metin || "").trim();
-  if (!sablon || !kirpikMetin) return "";
+  const trimmedText = (text || "").trim();
+  if (!sablon || !trimmedText) return "";
 
-  const sema = semaBul(semaId);
-  const kirpikSoru = (soru || "").trim();
+  const sema = findSchema(semaId);
+  const trimmedQuestion = (question || "").trim();
 
-  let cikti = sablon + "\n\n## " + sema.metinEtiketi + "\n\n" + kirpikMetin;
-  if (kirpikSoru) {
-    cikti += "\n\n## Sorum\n\n" + kirpikSoru;
+  let out = sablon + "\n\n## " + sema.textLabel + "\n\n" + trimmedText;
+  if (trimmedQuestion) {
+    out += "\n\n## Sorum\n\n" + trimmedQuestion;
   }
-  return cikti;
+  return out;
 }

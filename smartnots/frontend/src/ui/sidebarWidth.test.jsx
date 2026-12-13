@@ -6,8 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ResizeHandle } from "./ResizeHandle.jsx";
 import {
-  AGAC,
-  ETIKET,
+  TREE,
+  TAG,
   clampWidth,
   readWidth,
   writeWidth,
@@ -21,76 +21,76 @@ describe("sınırlar", () => {
   it("alt sınırın altına inmez", () => {
     // Sınır olmasaydı kullanıcı rayı sıfıra indirip içeriğini
     // kaybedebilirdi.
-    expect(clampWidth(AGAC, 10)).toBe(AGAC.min);
+    expect(clampWidth(TREE, 10)).toBe(TREE.min);
   });
 
   it("üst sınırın üstüne çıkmaz", () => {
-    expect(clampWidth(AGAC, 5000)).toBe(AGAC.max);
+    expect(clampWidth(TREE, 5000)).toBe(TREE.max);
   });
 
   it("aradaki değeri olduğu gibi bırakır", () => {
-    expect(clampWidth(AGAC, 300)).toBe(300);
+    expect(clampWidth(TREE, 300)).toBe(300);
   });
 
   it("sayı olmayan değer varsayılana düşer", () => {
-    expect(clampWidth(AGAC, "abc")).toBe(AGAC.def);
+    expect(clampWidth(TREE, "abc")).toBe(TREE.def);
   });
 
   it("iki rayın sınırları AYRI", () => {
     // Etiketler kısa kelimeler; ağacın 480 piksellik üst sınırı orada
     // boşa gidiyor.
-    expect(ETIKET.max).toBeLessThan(AGAC.max);
-    expect(clampWidth(ETIKET, 5000)).toBe(ETIKET.max);
-    expect(clampWidth(AGAC, 5000)).toBe(AGAC.max);
-    expect(ETIKET.max).not.toBe(AGAC.max);
+    expect(TAG.max).toBeLessThan(TREE.max);
+    expect(clampWidth(TAG, 5000)).toBe(TAG.max);
+    expect(clampWidth(TREE, 5000)).toBe(TREE.max);
+    expect(TAG.max).not.toBe(TREE.max);
   });
 });
 
 describe("saklama", () => {
   it("hiç kayıt yoksa varsayılan döner", () => {
-    expect(readWidth(AGAC)).toBe(AGAC.def);
-    expect(readWidth(ETIKET)).toBe(ETIKET.def);
+    expect(readWidth(TREE)).toBe(TREE.def);
+    expect(readWidth(TAG)).toBe(TAG.def);
   });
 
   it("yazılan genişlik okunur", () => {
-    writeWidth(AGAC, 320);
+    writeWidth(TREE, 320);
 
-    expect(readWidth(AGAC)).toBe(320);
+    expect(readWidth(TREE)).toBe(320);
   });
 
   it("iki ray BİRBİRİNİ EZMİYOR", () => {
     // Aynı anahtarı paylaşsalardı birini sürüklemek diğerini de
     // değiştirirdi.
-    writeWidth(AGAC, 300);
-    writeWidth(ETIKET, 200);
+    writeWidth(TREE, 300);
+    writeWidth(TAG, 200);
 
-    expect(readWidth(AGAC)).toBe(300);
-    expect(readWidth(ETIKET)).toBe(200);
-    expect(AGAC.key).not.toBe(ETIKET.key);
+    expect(readWidth(TREE)).toBe(300);
+    expect(readWidth(TAG)).toBe(200);
+    expect(TREE.key).not.toBe(TAG.key);
   });
 
   it("sınır dışı kayıt sınıra çekilir", () => {
-    writeWidth(AGAC, 9999);
+    writeWidth(TREE, 9999);
 
-    expect(readWidth(AGAC)).toBe(AGAC.max);
+    expect(readWidth(TREE)).toBe(TREE.max);
   });
 
   it("bozuk kayıt varsayılana düşer", () => {
     // Kullanıcı depoyu elle kurcalamış olabilir; uygulama bu yüzden
     // açılmamazlık etmemeli.
-    window.localStorage.setItem(AGAC.key, "bozuk");
+    window.localStorage.setItem(TREE.key, "bozuk");
 
-    expect(readWidth(AGAC)).toBe(AGAC.def);
+    expect(readWidth(TREE)).toBe(TREE.def);
   });
 });
 
 describe("tutamak", () => {
-  function ciz(width = 240, ekstra = {}) {
+  function renderAt(width = 240, ekstra = {}) {
     const onChange = vi.fn();
     const onCommit = vi.fn();
     render(
       <ResizeHandle
-        ayar={AGAC}
+        ayar={TREE}
         label="Konu ağacı genişliği"
         width={width}
         onChange={onChange}
@@ -102,7 +102,7 @@ describe("tutamak", () => {
   }
 
   it("sürükleyince genişlik artar", () => {
-    const { onChange } = ciz(240);
+    const { onChange } = renderAt(240);
 
     const tutamak = screen.getByRole("separator");
     fireEvent.mouseDown(tutamak, { clientX: 240 });
@@ -112,7 +112,7 @@ describe("tutamak", () => {
   });
 
   it("sola sürükleyince daralır", () => {
-    const { onChange } = ciz(300);
+    const { onChange } = renderAt(300);
 
     fireEvent.mouseDown(screen.getByRole("separator"), { clientX: 300 });
     fireEvent.mouseMove(window, { clientX: 260 });
@@ -123,7 +123,7 @@ describe("tutamak", () => {
   it("TERS tutamakta sağa çekmek DARALTIR", () => {
     // Sağ ray ekranın öbür kenarında: sağa çekmek onu küçültüyor.
     // İşaret çevrilmezse tutamak imlecin tersine kaçıyor.
-    const { onChange } = ciz(300, { ayar: ETIKET, ters: true });
+    const { onChange } = renderAt(300, { ayar: TAG, ters: true });
 
     fireEvent.mouseDown(screen.getByRole("separator"), { clientX: 300 });
     fireEvent.mouseMove(window, { clientX: 360 });
@@ -132,26 +132,26 @@ describe("tutamak", () => {
   });
 
   it("TERS tutamak kendi sınırlarını kullanır", () => {
-    const { onChange } = ciz(300, { ayar: ETIKET, ters: true });
+    const { onChange } = renderAt(300, { ayar: TAG, ters: true });
 
     fireEvent.mouseDown(screen.getByRole("separator"), { clientX: 300 });
     fireEvent.mouseMove(window, { clientX: -2000 });
 
-    expect(onChange).toHaveBeenCalledWith(ETIKET.max);
+    expect(onChange).toHaveBeenCalledWith(TAG.max);
   });
 
   it("sürüklerken sınırı aşmaz", () => {
-    const { onChange } = ciz(240);
+    const { onChange } = renderAt(240);
 
     fireEvent.mouseDown(screen.getByRole("separator"), { clientX: 240 });
     fireEvent.mouseMove(window, { clientX: 2000 });
 
-    expect(onChange).toHaveBeenCalledWith(AGAC.max);
+    expect(onChange).toHaveBeenCalledWith(TREE.max);
   });
 
   it("bırakınca SON genişlikle kaydedilir", () => {
     // Kaydetme her piksel hareketinde değil, yalnız bırakınca.
-    const { onCommit } = ciz(240);
+    const { onCommit } = renderAt(240);
 
     fireEvent.mouseDown(screen.getByRole("separator"), { clientX: 240 });
     fireEvent.mouseMove(window, { clientX: 320 });
@@ -162,7 +162,7 @@ describe("tutamak", () => {
   });
 
   it("bıraktıktan sonra hareket genişliği değiştirmez", () => {
-    const { onChange } = ciz(240);
+    const { onChange } = renderAt(240);
 
     fireEvent.mouseDown(screen.getByRole("separator"), { clientX: 240 });
     fireEvent.mouseUp(window);
@@ -177,7 +177,7 @@ describe("tutamak", () => {
     // Yalnız sürüklemeyle çalışsaydı fare kullanamayan biri genişliği
     // hiç değiştiremezdi.
     const user = userEvent.setup();
-    const { onChange, onCommit } = ciz(240);
+    const { onChange, onCommit } = renderAt(240);
 
     const tutamak = screen.getByRole("separator");
     tutamak.focus();
@@ -188,7 +188,7 @@ describe("tutamak", () => {
   });
 
   it("TERS tutamakta sağ ok DARALTIR", () => {
-    const { onChange } = ciz(300, { ayar: ETIKET, ters: true });
+    const { onChange } = renderAt(300, { ayar: TAG, ters: true });
 
     fireEvent.keyDown(screen.getByRole("separator"), { key: "ArrowRight" });
 
@@ -197,7 +197,7 @@ describe("tutamak", () => {
 
   it("ilgisiz tuş genişliği değiştirmez", async () => {
     const user = userEvent.setup();
-    const { onChange } = ciz(240);
+    const { onChange } = renderAt(240);
 
     screen.getByRole("separator").focus();
     await user.keyboard("{Enter}");
@@ -208,7 +208,7 @@ describe("tutamak", () => {
   it("etiketi prop olarak alıyor", () => {
     // İki tutamak aynı etiketi taşısaydı ekran okuyucuda ayırt
     // edilemezlerdi.
-    ciz(240, { label: "Etiket rayı genişliği" });
+    renderAt(240, { label: "Etiket rayı genişliği" });
 
     expect(screen.getByLabelText("Etiket rayı genişliği")).toBeTruthy();
   });
