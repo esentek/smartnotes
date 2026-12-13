@@ -1,7 +1,7 @@
 # Çok aşamalı derleme: derleyici imajı 800 MB'ın üzerinde, çıktı tek binary.
 # Sonuç imajda Go araç zinciri bulunmuyor.
 
-FROM golang:1.26-alpine AS derle
+FROM golang:1.26.12-alpine AS derle
 
 WORKDIR /src
 

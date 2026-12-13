@@ -60,6 +60,10 @@ func New(opts Options) *Server {
 	// (ADR-0016).
 	s.app.Use(recover.New())
 
+	// Güvenlik başlıkları HER yanıta konuyor, yalnız /api/v1'e değil:
+	// sağlık uçları da bu uygulamadan çıkıyor.
+	s.app.Use(securityHeaders())
+
 	registerHealth(s.app, opts.Version, opts.Ready)
 
 	return s

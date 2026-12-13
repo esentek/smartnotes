@@ -1,0 +1,132 @@
+# SmartNots surekli entegrasyon hatti.
+#
+# README'de "testler geciyor" yaziyor; bu dosya o iddianin KANITI.
+# Kanitlanmayan bir iddia, depoya bakan birinin dogrulamak icin her seyi
+# kendi makinesine kurmasini gerektirir.
+#
+# UC IS AYRI: biri kirmizi olunca hangisinin kirildigi tek bakista
+# gorunsun. Tek isde toplansaydi "CI kirmizi" demek "bir yer kirildi"
+# demekten oteye gecmezdi.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Ayni dal icin ust uste kosu baslarsa eskisi IPTAL ediliyor: ard arda
+# itilen commit'ler sirada beklemesin.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Arka uç
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          # Surum go.mod'dan okunuyor: iki yerde yazilsaydi biri unutulurdu.
+          go-version-file: smartnots/backend/go.mod
+          cache-dependency-path: smartnots/backend/go.sum
+
+      # gofmt AYRI ADIM ve ilk: bicimlendirme kirikligi derlemeden once
+      # gorunsun, testlerin arkasinda kaybolmasin.
+      - name: gofmt
+        working-directory: smartnots/backend
+        run: |
+          bicimsiz=$(gofmt -l .)
+          if [ -n "$bicimsiz" ]; then
+            echo "Bicimlendirilmemis dosyalar:"
+            echo "$bicimsiz"
+            exit 1
+          fi
+
+      - name: go vet
+        working-directory: smartnots/backend
+        run: go vet ./...
+
+      # Depo testleri testcontainers ile GERCEK MongoDB kaldiriyor.
+      # ubuntu-latest kosucusunda Docker hazir geliyor, ek kurulum yok.
+      #
+      # -timeout 40m SART: varsayilan 10 dakika ve notes depo paketi
+      # konteyner soguk baslarken onu asiyor.
+      - name: go test
+        working-directory: smartnots/backend
+        run: go test ./... -timeout 40m
+
+  frontend:
+    name: İstemci
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: smartnots/frontend/package-lock.json
+
+      # npm ci, npm install DEGIL: kilit dosyasina birebir uyuyor.
+      # install surumleri yeniden cozerdi ve CI yerelden farkli bir agacla
+      # kosardi.
+      - name: npm ci
+        working-directory: smartnots/frontend
+        run: npm ci
+
+      - name: Biçim denetimi
+        working-directory: smartnots/frontend
+        run: npx prettier --check "src/**/*.{js,jsx}"
+
+      - name: vitest
+        working-directory: smartnots/frontend
+        run: npx vitest run
+
+      - name: Derleme
+        working-directory: smartnots/frontend
+        run: npm run build
+
+  guvenlik:
+    name: Güvenlik
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: smartnots/backend/go.mod
+          cache-dependency-path: smartnots/backend/go.sum
+
+      # govulncheck Go ekibinin kendi araci: kodun GERCEKTEN cagirdigi
+      # yollardaki acikları soyluyor, yalnizca "bu surumde acik var"
+      # demiyor. Yanlis alarm orani bu yuzden dusuk.
+      - name: govulncheck
+        working-directory: smartnots/backend
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: smartnots/frontend/package-lock.json
+
+      # Uretim bagimliliklari KIRMIZI yapar; gelistirme bagimliliklarindaki
+      # acik uyari olarak gecilir (`|| true`). Ikisi ayri cunku gelistirme
+      # paketleri kullanicinin tarayicisina hic inmiyor.
+      - name: npm audit (üretim)
+        working-directory: smartnots/frontend
+        run: npm audit --omit=dev
+
+      - name: npm audit (geliştirme — yalnız uyarı)
+        working-directory: smartnots/frontend
+        run: npm audit || true
