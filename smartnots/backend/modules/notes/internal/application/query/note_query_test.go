@@ -440,6 +440,18 @@ func (f *fakeNoteStore) DeleteTurn(
 	return errYazma
 }
 
+func (f *fakeNoteStore) SetFormTurn(
+	context.Context, string, string, string, domain.Form,
+) (string, error) {
+	return "", errYazma
+}
+
+func (f *fakeNoteStore) SetPartOrder(
+	context.Context, string, string, string, []string,
+) error {
+	return errYazma
+}
+
 func (f *fakeNoteStore) AddTag(_ context.Context, _, _, _, _ string) error {
 	return nil
 }

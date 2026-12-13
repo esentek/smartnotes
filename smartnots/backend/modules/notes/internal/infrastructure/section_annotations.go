@@ -347,3 +347,101 @@ func (r *SectionRepository) RemoveTag(
 
 // Arayüzün TAM karşılandığı derleme anında doğrulanıyor.
 var _ application.SectionAnnotations = (*SectionRepository)(nil)
+
+// SetFormTurn, bölümdeki ipliğin dil notunu yazar: yoksa ekler, varsa
+// tazeler. Davranış not tarafıyla aynı (`note_repository.go`).
+func (r *SectionRepository) SetFormTurn(
+	ctx context.Context, userID, noteID, sectionID, annotationID string,
+	form domain.Form,
+) (string, error) {
+	oid, err := bson.ObjectIDFromHex(sectionID)
+	if err != nil {
+		return "", application.ErrSectionNotFound()
+	}
+
+	a, err := r.aciklamaBul(ctx, userID, noteID, sectionID, annotationID)
+	if err != nil {
+		return "", err
+	}
+
+	filtre := sectionFilter(oid, userID, noteID)
+	filtre["annotations.id"] = annotationID
+
+	if mevcut := domain.FormTurn(a); mevcut != nil {
+		res, err := r.col.UpdateOne(ctx, filtre,
+			bson.M{"$set": bson.M{
+				"annotations.$[a].turns.$[t].form": form,
+			}},
+			options.UpdateOne().SetArrayFilters([]any{
+				bson.M{"a.id": annotationID},
+				bson.M{"t.id": mevcut.ID},
+			}),
+		)
+		if err != nil {
+			return "", apperr.Unknown(fmt.Errorf("dil notu tazelenemedi: %w", err))
+		}
+		if res.MatchedCount == 0 {
+			return "", application.ErrAnnotationNotFound()
+		}
+		if err := r.aramaTazele(ctx, userID, noteID, sectionID); err != nil {
+			return "", err
+		}
+		return mevcut.ID, nil
+	}
+
+	if len(a.Turns) >= domain.MaxTurnsPerAnnotation {
+		return "", application.ErrTooManyTurns()
+	}
+
+	t := domain.Turn{
+		ID:   bson.NewObjectID().Hex(),
+		Seq:  domain.NextTurnSeq(a),
+		Kind: domain.TurnKindForm,
+		Form: &form,
+	}
+
+	res, err := r.col.UpdateOne(ctx, filtre,
+		bson.M{"$push": bson.M{"annotations.$[a].turns": t}},
+		options.UpdateOne().SetArrayFilters([]any{bson.M{"a.id": annotationID}}),
+	)
+	if err != nil {
+		return "", apperr.Unknown(fmt.Errorf("dil notu eklenemedi: %w", err))
+	}
+	if res.MatchedCount == 0 {
+		return "", application.ErrAnnotationNotFound()
+	}
+
+	if err := r.aramaTazele(ctx, userID, noteID, sectionID); err != nil {
+		return "", err
+	}
+	return t.ID, nil
+}
+
+// SetPartOrder, bölümdeki ipliğin parça sırasını yazar.
+//
+// Arama satırı tazelenmiyor: düzen bilgisi aranabilir metni
+// değiştirmiyor.
+func (r *SectionRepository) SetPartOrder(
+	ctx context.Context, userID, noteID, sectionID, annotationID string,
+	order []string,
+) error {
+	oid, err := bson.ObjectIDFromHex(sectionID)
+	if err != nil {
+		return application.ErrSectionNotFound()
+	}
+
+	filtre := sectionFilter(oid, userID, noteID)
+	filtre["annotations.id"] = annotationID
+
+	res, err := r.col.UpdateOne(ctx, filtre,
+		bson.M{"$set": bson.M{"annotations.$[a].partOrder": order}},
+		options.UpdateOne().SetArrayFilters([]any{bson.M{"a.id": annotationID}}),
+	)
+	if err != nil {
+		return apperr.Unknown(fmt.Errorf("parça sırası yazılamadı: %w", err))
+	}
+	if res.MatchedCount == 0 {
+		return application.ErrAnnotationNotFound()
+	}
+	return nil
+}

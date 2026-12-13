@@ -130,7 +130,17 @@ func AnnotationSearchText(a Annotation) string {
 	b.WriteString(a.SelectedText)
 
 	for _, t := range a.Turns {
-		metin := strings.TrimSpace(PlainText(t.Payload))
+		// DİL NOTU BELGE TAŞIMIYOR, şema alanları taşıyor: `PlainText`
+		// onu boş görür ve içeriği sessizce aranamaz olurdu.
+		var metin string
+		if t.Kind == TurnKindForm {
+			if t.Form == nil {
+				continue
+			}
+			metin = strings.TrimSpace(FormText(*t.Form))
+		} else {
+			metin = strings.TrimSpace(PlainText(t.Payload))
+		}
 		if metin == "" {
 			continue
 		}

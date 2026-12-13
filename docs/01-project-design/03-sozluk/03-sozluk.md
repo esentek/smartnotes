@@ -60,9 +60,11 @@ biçim | `Mark` | Metin parçasına takılan kalın, renk, boyut gibi nitelik |
 beyaz liste | — | Sunucunun tanıdığı düğüm ve biçim tipleri. Dışındakiler atılır |
 okuma statüsü | `ReadingStatus` | Dört sabit değerden biri |
 açıklama | `Annotation` | Gövdedeki bir seçime bağlı kayıt |
-seçim | editörün işareti | Gövdede boyanan parça. Metne **yapışık** yaşıyor; karakter aralığı olarak saklanmıyor (ADR-0032) |
-halka | `Turn` | Açıklama ipliğinin bir parçası |
+seçim | editörün işareti | Gövdede boyanan metin. Metne **yapışık** yaşıyor; karakter aralığı olarak saklanmıyor (ADR-0032) |
+halka | `Turn` | İpliği oluşturan tek kayıt |
 iplik | `Annotation.Turns` | Halkaların sıralı listesi |
+parça | `ThreadPart` | İplik kutusunun üç ana kısmından biri: Etiketler, Açıklamalar, Dil notu |
+parça sırası | `Annotation.PartOrder` | Parçaların kullanıcının verdiği sırası. Parça **adıyla** saklanır, konumla değil |
 etiket | `Tag` | Açıklamaya takılan ad. Ayrı koleksiyon yok, gömülü |
 paylaşım | `NoteShare` | Bir notun bir hesaba salt okunur verilmesi |
 sahip | `OwnerID` | Notu oluşturan hesap |
@@ -86,19 +88,82 @@ Saklanan değerler İngilizce ve kısa çizgili. Eski sürümde Türkçe
 
 | Türkçe | Kod | Nedir |
 |---|---|---|
-serbest halka | `TurnKindFree` | Kullanıcının düz yazısı |
-form halkası | `TurnKindForm` | Tanınmış skill çıktısı |
+serbest halka | `TurnKindFree` | Kullanıcının kendi yazdığı biçimli metin |
+dil notu | `TurnKindForm` | Yapıştırılan skill çıktısından tanınan halka |
+
+**"Dil notu" kullanıcının gördüğü ad, `Form` ise kod adı.** İkisi ayrı çünkü
+halkanın *türü* genel (şema taşıyan bir halka), bugünkü *kullanımı* ise dil
+çalışması. İlk tasarımda Türkçesi de "form halkası"ydı; kullanıcı arayüzünde bu ad
+hiçbir şey anlatmıyordu.
+
+Bir açıklamada en fazla bir dil notu bulunur. Yeniden yapıştırma onu tazeler,
+yenisini eklemez.
 
 ## Skill şemaları
 
-| Türkçe | Kod | Alanları |
-|---|---|---|
-serbest açıklama | `SchemaFree` | tek metin alanı |
-dil anlatımı | `SchemaLanguage` | çeviri, anlatım, kelimeler |
+Şemaları **ürün tanımlar**; kullanıcı kendi şemasını yazamaz. İki tane var ve
+ikisi de bir **baş** ile bir **kuyruk** taşır.
 
-Çıktıdaki etiketler kullanıcının gördüğü hâliyle Türkçe kalır (`[ceviri]`,
-`[anlatim]`, `[kelimeler]`) — bunlar kullanıcı arayüzünün parçası, kod adı değil.
-Ayrıştırıcı bu etiketleri tanır ve İngilizce alan adlarına yazar.
+| Türkçe | Kod | Nedir |
+|---|---|---|
+cümle şeması | `SchemaSentence` | Anlaşılmayan bir cümlenin çözümlenmesi |
+kelime şeması | `SchemaWord` | Bir kelimenin ya da deyimin çözümlenmesi |
+baş | — | Şemaya özel alanlar. Bir kez yazılır, takip cevaplarında tekrarlanmaz |
+kuyruk | — | Soru-cevap kayıtlarının listesi. İki şemada da **aynı** |
+
+Cümle şemasının başı:
+
+| Türkçe | Kod | Nedir |
+|---|---|---|
+İngilizce metin | `Text` | Cümlenin kendisi, olduğu gibi |
+Türkçe çeviri | `Translation` | Birebir çeviri |
+açıklama | `Meaning` | Cümlenin ne anlattığı |
+
+Kelime şemasının başı:
+
+| Türkçe | Kod | Nedir |
+|---|---|---|
+cümle | `Sentence` | Kelimenin geçtiği İngilizce cümle |
+cümlenin Türkçesi | `SentenceTranslation` | O cümlenin çevirisi |
+anlam | `Sense` | Kelimenin bu bağlamdaki anlamı |
+diğer anlamlar | `OtherSenses` | Sık kullanılan başka anlamları |
+örnekler | `Examples` | Kelimenin geçtiği örnek cümleler |
+sözcükler | `Words` | Çok sözcüklü deyimde her sözcüğün tek başına anlamı |
+birleşik anlam | `Combined` | Sözcükler birleşince çıkan anlam |
+
+Kuyruk, iki şemada da aynı:
+
+| Türkçe | Kod | Nedir |
+|---|---|---|
+kayıt | `Entry` | Tek bir soru-cevap: kullanıcının sorusu, modelin cevabı, kısa başlık |
+grup | `EntryGroup` | Kullanıcının açtığı başlık ve altına topladığı kayıtlar |
+alan sırası | `Turn.FieldOrder` | Baş kutularının kullanıcının verdiği sırası. **Alan adıyla** saklanır |
+dil notunun adı | `Form.Label` | Kullanıcının dil notuna verdiği ad. Boşsa başlıkta şema ve soru sayısı görünür |
+
+**Kayıt türe ayrılmaz.** `gramer`, `çeviri`, `anlam` diye ayrı alanlar yoktur;
+kullanıcı hepsini sorabildiği için her soru aynı kayıt biçimine girer.
+
+**Gruplama soru metnine bağlanır**, sıra numarasına değil. Dil notu yeniden
+yapıştırıldığında soru metni eşleşen kayıt grubunda kalır; eşleşmeyen gruplanmamış
+listeye düşer ve yanlış grupta görünmez.
+
+## Prompt
+
+| Türkçe | Kod | Nedir |
+|---|---|---|
+prompt | — | Uygulamanın ürettiği, kullanıcının kendi dil modeline vereceği metin |
+takip promptu | — | İkinci ve sonraki sorular için üretilen kısa hatırlatıcı |
+
+Uygulama dil modeline **hiç çıkmaz**
+([ADR-0020](../../02-architecture/adr/tr/0020-disa-ag-cagrisi-yasagi.md)). Promptu
+kullanıcı kopyalar, kendi aracında çalıştırır, dönen cevabı yapıştırır.
+
+Dil modelinin cevabı **kümülatiftir**: her turda bütün kayıt listesini yeniden
+üretir. Kullanıcı tatmin olduğunda bir kez yapıştırır.
+
+Yapıştırılan metin önce JSON bloğu, bulunamazsa etiketli metin olarak denenir.
+İkisi de tanınmazsa yapıştırma reddedilir — o kutu yalnız dil notu içindir, serbest
+yazının kendi yolu vardır.
 
 ## Kimlik
 

@@ -1,10 +1,10 @@
 # Yetenekler
 
 On üç yetenek var: **on bir ürün yeteneği** ve **iki platform yeteneği**.
-Dokuzunun `MUST` düzeyindeki tanımı `openspec/specs/<yetenek>/spec.md`
-içindedir; `skill-forms` ve `note-sharing` henüz yazılmadı, spec'leri yok. Bu
-dosya yetenekleri sayar ve aralarındaki bağı gösterir — senaryoları
-tekrarlamaz.
+On birinin `MUST` düzeyindeki tanımı `openspec/specs/<yetenek>/spec.md`
+içindedir; `note-sharing` henüz yazılmadı, spec'i yok.
+
+Bu dosya yetenekleri sayar ve aralarındaki bağı gösterir — senaryoları tekrarlamaz.
 
 ## Ürün yetenekleri
 
@@ -19,7 +19,7 @@ tekrarlamaz.
 `inline-annotations` | Seçime bağlı açıklama ipliği, renk, açılır görünüm | `notes` | çalışıyor |
 `tag-index` | Açıklama etiketleri, defter çapında tarama, sonuç sayfası | `notes` | çalışıyor |
 `note-search` | Başlık, gövde ve açıklama kapsamlarında arama, Türkçe metin dizini | `notes` | çalışıyor |
-`skill-forms` | Etiketli skill çıktısını forma çevirme | `notes` | **yok** |
+`skill-forms` | Yapıştırılan skill çıktısını dil notuna çevirme | `notes` | çalışıyor |
 `note-sharing` | Not başına salt okunur paylaşım | `notes` | **yok** |
 
 ## Platform yetenekleri

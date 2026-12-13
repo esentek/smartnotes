@@ -223,6 +223,19 @@ type SectionAnnotations interface {
 		turnID string, payload domain.Document,
 	) error
 
+	// SetFormTurn, bölümdeki ipliğin dil notunu yazar: yoksa ekler,
+	// varsa tazeler. Davranış not tarafıyla aynı.
+	SetFormTurn(
+		ctx context.Context, userID, noteID, sectionID, annotationID string,
+		form domain.Form,
+	) (turnID string, err error)
+
+	// SetPartOrder, bölümdeki ipliğin parça sırasını yazar.
+	SetPartOrder(
+		ctx context.Context, userID, noteID, sectionID, annotationID string,
+		order []string,
+	) error
+
 	// DeleteTurn, bir halkayı ipliğinden çıkarır.
 	DeleteTurn(
 		ctx context.Context, userID, noteID, sectionID, annotationID,

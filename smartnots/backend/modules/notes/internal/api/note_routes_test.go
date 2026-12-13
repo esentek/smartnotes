@@ -254,6 +254,17 @@ func notUygulama(t *testing.T) (*fiber.App, *fakeTopics, *fakeNoteStore) {
 				AddTurn:       command.NewAddTurnHandler(notes),
 				UpdateTurn:    command.NewUpdateTurnHandler(notes),
 				DeleteTurn:    command.NewDeleteTurnHandler(notes),
+
+				SetForm:       command.NewSetFormHandler(notes),
+				SetFormLayout: command.NewSetFormLayoutHandler(notes),
+				SetPartOrder:  command.NewSetPartOrderHandler(notes),
+
+				SetSectionForm: command.NewSetSectionFormHandler(
+					sections, sections),
+				SetSectionFormLayout: command.NewSetSectionFormLayoutHandler(
+					sections, sections),
+				SetSectionPartOrder: command.NewSetSectionPartOrderHandler(
+					sections, sections),
 			},
 			Queries: api.Queries{
 				ListTopics:          query.NewListTopicsHandler(topics),
@@ -533,6 +544,70 @@ func (f *fakeNoteStore) AddAnnotation(
 		return "", err
 	}
 	return id, nil
+}
+
+// SetFormTurn, dil notunu yazar: yoksa ekler, varsa tazeler.
+func (f *fakeNoteStore) SetFormTurn(
+	_ context.Context, userID, noteID, annotationID string,
+	form domain.Form,
+) (string, error) {
+	f.sayac++
+	id := fmt.Sprintf("t%d", f.sayac)
+	bulundu := false
+
+	err := f.set(userID, noteID, func(n *domain.Note) {
+		for i := range n.Annotations {
+			if n.Annotations[i].ID != annotationID {
+				continue
+			}
+			bulundu = true
+			for j := range n.Annotations[i].Turns {
+				if n.Annotations[i].Turns[j].Kind == domain.TurnKindForm {
+					kopya := form
+					n.Annotations[i].Turns[j].Form = &kopya
+					id = n.Annotations[i].Turns[j].ID
+					return
+				}
+			}
+			kopya := form
+			n.Annotations[i].Turns = append(n.Annotations[i].Turns,
+				domain.Turn{
+					ID:   id,
+					Seq:  domain.NextTurnSeq(n.Annotations[i]),
+					Kind: domain.TurnKindForm,
+					Form: &kopya,
+				})
+		}
+	})
+	if err != nil {
+		return "", err
+	}
+	if !bulundu {
+		return "", application.ErrAnnotationNotFound()
+	}
+	return id, nil
+}
+
+func (f *fakeNoteStore) SetPartOrder(
+	_ context.Context, userID, noteID, annotationID string,
+	order []string,
+) error {
+	bulundu := false
+	err := f.set(userID, noteID, func(n *domain.Note) {
+		for i := range n.Annotations {
+			if n.Annotations[i].ID == annotationID {
+				bulundu = true
+				n.Annotations[i].PartOrder = order
+			}
+		}
+	})
+	if err != nil {
+		return err
+	}
+	if !bulundu {
+		return application.ErrAnnotationNotFound()
+	}
+	return nil
 }
 
 func (f *fakeNoteStore) AddTurn(
@@ -1085,6 +1160,51 @@ func (f *fakeSections) AddAnnotation(
 	})
 	f.rows[sectionID] = s
 	return id, nil
+}
+
+// SetFormTurn, bölümdeki dil notunu yazar: yoksa ekler, varsa tazeler.
+func (f *fakeSections) SetFormTurn(
+	_ context.Context, userID, noteID, sectionID, annotationID string,
+	form domain.Form,
+) (string, error) {
+	s, i, err := f.aciklamaBul(userID, noteID, sectionID, annotationID)
+	if err != nil {
+		return "", err
+	}
+
+	for j := range s.Annotations[i].Turns {
+		if s.Annotations[i].Turns[j].Kind == domain.TurnKindForm {
+			kopya := form
+			s.Annotations[i].Turns[j].Form = &kopya
+			f.rows[sectionID] = s
+			return s.Annotations[i].Turns[j].ID, nil
+		}
+	}
+
+	f.sayac++
+	id := apiSahteKimlik(f.sayac)
+	kopya := form
+	s.Annotations[i].Turns = append(s.Annotations[i].Turns, domain.Turn{
+		ID:   id,
+		Seq:  domain.NextTurnSeq(s.Annotations[i]),
+		Kind: domain.TurnKindForm,
+		Form: &kopya,
+	})
+	f.rows[sectionID] = s
+	return id, nil
+}
+
+func (f *fakeSections) SetPartOrder(
+	_ context.Context, userID, noteID, sectionID, annotationID string,
+	order []string,
+) error {
+	s, i, err := f.aciklamaBul(userID, noteID, sectionID, annotationID)
+	if err != nil {
+		return err
+	}
+	s.Annotations[i].PartOrder = order
+	f.rows[sectionID] = s
+	return nil
 }
 
 func (f *fakeSections) AddTurn(

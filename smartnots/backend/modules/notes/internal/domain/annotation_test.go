@@ -144,14 +144,26 @@ func TestValidateTurnAcceptsFreeRing(t *testing.T) {
 	}
 }
 
-func TestValidateTurnRejectsFormRingForNow(t *testing.T) {
-	// Form halkası grup 8'de. Ayrıştırıcısı yokken kabul etmek,
-	// doğrulanmamış içerik saklamak olurdu.
+func TestValidateTurnRejectsFormWithoutContent(t *testing.T) {
+	// Türü "dil notu" deyip içerik göndermemek: eskiden bütün form
+	// halkaları reddediliyordu, artık yalnız içeriksiz olan.
 	tur := serbestHalka("x")
 	tur.Kind = domain.TurnKindForm
+	tur.Payload = domain.Document{}
 
-	if _, err := domain.ValidateTurn(tur); !errors.Is(err, domain.ErrTurnKindInvalid) {
-		t.Errorf("form halkası kabul edildi, hata: %v", err)
+	if _, err := domain.ValidateTurn(tur); !errors.Is(err, domain.ErrFormMissing) {
+		t.Errorf("içeriksiz dil notu kabul edildi, hata: %v", err)
+	}
+}
+
+func TestValidateTurnRejectsFreeTurnCarryingForm(t *testing.T) {
+	// Serbest halka şema alanı taşıyorsa istemci türü yanlış göndermiş
+	// demektir. Sessizce atmak kullanıcının yapıştırdığını kaybettirirdi.
+	tur := serbestHalka("x")
+	tur.Form = &domain.Form{SchemaID: domain.SchemaSentence, Text: "a"}
+
+	if _, err := domain.ValidateTurn(tur); !errors.Is(err, domain.ErrFormOnFreeTurn) {
+		t.Errorf("şema alanı taşıyan serbest halka kabul edildi, hata: %v", err)
 	}
 }
 

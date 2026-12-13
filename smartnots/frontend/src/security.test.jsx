@@ -1,6 +1,10 @@
 // İstemci güvenlik kurallarını BÜTÜN kaynak ağacı üzerinde koşturan
 // test. Arka uçtaki modules/arch_test.go'nun istemci karşılığı
 // (ADR-0021, ADR-0027).
+//
+// UZANTISI `.jsx`: dosya artık metin taramasının yanında bir de ÇİZİM
+// sınıyor (dil notu, güvenilmeyen içerik). Vitest ikisini de topluyor
+// (`src/**/*.test.{js,jsx}`).
 
 // Bu test kuralları metin üzerinde arıyor. Kaba bir yöntem ama etkili:
 // ilk sürümdeki iki gerçek açığın ikisi de "kimse yazmaz" varsayımıyla
@@ -8,7 +12,10 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+
+import { DilNotuGorunumu } from "./notes/DilNotuGorunumu.jsx";
 
 const KAYNAK = path.join(process.cwd(), "src");
 
@@ -174,5 +181,60 @@ describe("kaynak ağacı taraması", () => {
       if (!k.includes('target="_blank"')) continue;
       expect(k, kisaYol(d)).toContain('rel="noopener noreferrer"');
     }
+  });
+});
+
+// DİL NOTU AYRI SINANIYOR: içeriği kullanıcının DİL MODELİNDEN geliyor,
+// yani uygulamanın hiç görmediği bir kaynaktan. Gövde en azından
+// uygulamanın kendi editöründen geçiyor; dil notu geçmiyor.
+describe("dil notu güvenilmeyen içerik taşıyor", () => {
+  const kotuMetinler = [
+    '<img src=x onerror="alert(1)">',
+    "<script>alert(1)</script>",
+    '<a href="javascript:alert(1)">tıkla</a>',
+    "<svg onload=alert(1)>",
+  ];
+
+  it("işaretleme görünümlü içerik DÜZ YAZI olarak kalıyor", () => {
+    for (const kotu of kotuMetinler) {
+      const { container, unmount } = render(
+        <DilNotuGorunumu
+          form={{
+            schemaId: "sentence",
+            text: kotu,
+            meaning: kotu,
+            fieldOrder: ["text", "meaning"],
+            entries: [{ title: kotu, question: kotu, answer: kotu }],
+          }}
+        />,
+      );
+
+      // Metin GÖRÜNÜYOR ama çizime dönmüyor.
+      expect(container.querySelector("img")).toBeNull();
+      expect(container.querySelector("script")).toBeNull();
+      expect(container.querySelector("svg")).toBeNull();
+      expect(container.querySelector("a")).toBeNull();
+      expect(container.textContent).toContain(kotu);
+
+      unmount();
+    }
+  });
+
+  it("grup başlığı da düz yazı olarak kalıyor", () => {
+    const kotu = "<img src=x onerror=alert(1)>";
+    const { container } = render(
+      <DilNotuGorunumu
+        form={{
+          schemaId: "sentence",
+          text: "a",
+          fieldOrder: ["text"],
+          entries: [{ question: "s", answer: "c" }],
+          groups: [{ title: kotu, questions: ["s"] }],
+        }}
+      />,
+    );
+
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.textContent).toContain(kotu);
   });
 });

@@ -1,0 +1,119 @@
+// Dil notu yapıştırma alanı: açıklama kutusunun içinde durur.
+
+import { useState } from "react";
+
+import { btnSoft, field, ghost } from "../ui.js";
+import { SEMALAR, SEMA_CUMLE } from "./dilPromptu.js";
+
+// DilNotuYapistirma, dil modelinden dönen cevabı alır.
+//
+// PROMPT KUTUSUNDA DEĞİL, BURADA. İki iş aynı anda olmuyor: promptu
+// alıp uygulamadan çıkıyorsun, cevap dakikalar — bazen günler — sonra
+// geliyor. Aynı kutuda durmaları, hiçbir zaman birlikte kullanılmayan
+// iki alanı yan yana koymak demekti (11 design → karar 3).
+//
+// ŞEMA BURADA DA SORULUYOR. Ayrıştırmayı yapan sunucu hangi şemayı
+// beklediğini bilmek zorunda ve prompt kutusu kapandıktan sonra o bilgi
+// elimizde durmuyor. Var olan dil notu varsa onun şemasıyla
+// başlıyor — kullanıcı aynı iplikte devam ediyor.
+export function DilNotuYapistirma({
+  mevcutSema,
+  kayitSayisi = 0,
+  onEkle,
+  onKapat,
+}) {
+  const [sema, setSema] = useState(mevcutSema || SEMA_CUMLE);
+  const [metin, setMetin] = useState("");
+  const [hata, setHata] = useState("");
+  const [calisiyor, setCalisiyor] = useState(false);
+
+  async function ekle() {
+    setHata("");
+    if (!metin.trim()) {
+      setHata("Dil modelinin verdiği cevabı yapıştır");
+      return;
+    }
+
+    setCalisiyor(true);
+    try {
+      await onEkle(sema, metin);
+      setMetin("");
+      onKapat();
+    } catch (ex) {
+      // Alan KAPANMIYOR: kapanırsa kullanıcı yapıştırdığını kaybeder.
+      // Tanınmayan yapıştırmanın sebebi de bu yoldan okunuyor.
+      setHata(ex.message);
+    } finally {
+      setCalisiyor(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2 rounded-xl border border-threadLine bg-white/70 px-3.5 py-3">
+      <p className="text-sm font-medium text-ink">
+        Dil modelinin verdiği cevabı buraya yapıştır
+      </p>
+
+      {/* KÜMÜLATİF DAVRANIŞI YAZIYORUZ.
+          Kullanıcı "ikinci cevabı yapıştırınca birincisi gider mi" diye
+          soruyor — haklı bir soru, çünkü yapıştırma EKLEMİYOR, dil
+          notunun tamamını yeniden yazıyor. Cevap şu: dil modeli her
+          turda bütün kayıtları yeniden verdiği için yeni JSON eskileri
+          de taşıyor. Bunu ekranın söylemesi gerekiyor. */}
+      <p className="text-xs leading-5 text-muted">
+        {kayitSayisi > 0
+          ? `Sohbette art arda soru sorduysan, en SON cevabı yapıştır — ` +
+            `o cevap önceki ${kayitSayisi} soruyu da taşıyor ve hepsi burada ` +
+            `görünmeye devam eder. Tek bir cevabı yapıştırırsan öncekiler yerini ona bırakır.`
+          : "Sohbette art arda soru sorarsan her seferinde en son cevabı " +
+            "yapıştır; o cevap önceki soruları da taşıyor ve hepsi burada birikir."}
+      </p>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs text-muted">Şema:</span>
+        {SEMALAR.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            onClick={() => setSema(s.id)}
+            aria-pressed={sema === s.id}
+            className={
+              sema === s.id
+                ? "rounded-lg border border-mark bg-mist px-2.5 py-1 text-xs font-medium text-mark"
+                : "rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs text-muted hover:border-mark"
+            }
+          >
+            {s.ad}
+          </button>
+        ))}
+      </div>
+
+      <textarea
+        className={field + " h-28 font-mono text-xs"}
+        value={metin}
+        placeholder="Cevabın tamamını yapıştır — JSON bloğu dahil"
+        onChange={(e) => setMetin(e.target.value)}
+      />
+      <p className="text-xs leading-5 text-muted">
+        Cevabın tamamını yapıştırabilirsin — Türkçe anlatımıyla birlikte.
+        Uygulama içindeki JSON bloğunu kendisi buluyor.
+      </p>
+
+      {hata && <p className="text-xs leading-5 text-red-700">{hata}</p>}
+
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          className={btnSoft}
+          onClick={ekle}
+          disabled={calisiyor}
+        >
+          {calisiyor ? "Ekleniyor…" : "Ekle"}
+        </button>
+        <button type="button" className={ghost} onClick={onKapat}>
+          Vazgeç
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -13,11 +13,13 @@ import (
 	"unicode/utf8"
 )
 
-// Halka türleri. Glossary'deki adlar: serbest halka · form halkası.
+// Halka türleri. Sözlükteki adlar: serbest halka · dil notu.
 //
-// Form halkası GRUP 8'de geliyor (skill formu). Tipi şimdi tanımlı ama
-// doğrulama onu REDDEDİYOR: ayrıştırıcısı olmayan bir halka türünü kabul
-// etmek, doğrulanmamış içerik saklamak demek olurdu.
+// "Dil notu" kullanıcının gördüğü ad, `Form` ise kod adı: halkanın TÜRÜ
+// genel (şema taşıyan bir halka), bugünkü KULLANIMI ise dil çalışması.
+//
+// İçerikleri ayrı tipte: serbest halka biçimli belge (`Turn.Payload`),
+// dil notu şema alanları (`Turn.Form`) taşıyor.
 const (
 	TurnKindFree = "free"
 	TurnKindForm = "form"
@@ -89,6 +91,37 @@ var (
 	// ErrTurnEmpty, halka hiç metin taşımıyor.
 	ErrTurnEmpty = errors.New("halka boş olamaz")
 
+	// ErrSchemaInvalid, dil notunun şeması tanınmıyor.
+	ErrSchemaInvalid = errors.New("skill şeması tanınmıyor")
+
+	// ErrFormMissing, halka dil notu olduğunu söylüyor ama içeriği yok.
+	ErrFormMissing = errors.New("dil notunun içeriği boş")
+
+	// ErrFormOnFreeTurn, serbest halka dil notu içeriği taşıyor.
+	ErrFormOnFreeTurn = errors.New("serbest halka şema alanı taşıyamaz")
+
+	// ErrTooManyEntries, dil notu kayıt sınırını aşıyor.
+	ErrTooManyEntries = errors.New("dil notunun kayıt sınırı doldu")
+
+	// ErrTooManyGroups, dil notu grup sınırını aşıyor.
+	ErrTooManyGroups = errors.New("dil notunun grup sınırı doldu")
+
+	// ErrFormLabelTooLong, dil notuna verilen ad çok uzun.
+	ErrFormLabelTooLong = errors.New("dil notunun adı çok uzun")
+
+	// ErrFormTooLong, dil notu karakter sınırını aşıyor.
+	//
+	// `ErrTurnTooLong`'dan AYRI, çünkü iki sınır farklı: serbest halka
+	// 10.000, dil notu 30.000. Tek hata olsaydı kullanıcıya yanlış sayı
+	// söylenirdi.
+	ErrFormTooLong = errors.New("dil notu çok uzun")
+
+	// ErrFormTurnExists, açıklamada zaten bir dil notu var.
+	//
+	// Yeni dil notu EKLENMİYOR, var olan tazeleniyor: aynı içerik
+	// iplikte iki kez durmasın diye.
+	ErrFormTurnExists = errors.New("bu açıklamada zaten bir dil notu var")
+
 	// ErrTagEmpty, etiket adı boş ya da yalnız boşluktan oluşuyor.
 	ErrTagEmpty = errors.New("etiket adı boş olamaz")
 
@@ -122,6 +155,73 @@ type Annotation struct {
 	SelectedText string   `json:"selectedText" bson:"selectedText"`
 	Tags         []string `json:"tags,omitempty" bson:"tags,omitempty"`
 	Turns        []Turn   `json:"turns,omitempty" bson:"turns,omitempty"`
+
+	// PartOrder, iplik kutusundaki üç parçanın kullanıcının verdiği
+	// sırası. Boşsa varsayılan düzene düşülüyor.
+	PartOrder []string `json:"partOrder,omitempty" bson:"partOrder,omitempty"`
+}
+
+// İpliğin parçaları. Sözlükteki ad: parça.
+//
+// "Parça" denmesinin sebebi "bölüm"ün ALINMIŞ olması: bu projede bölüm
+// notun ayrı bir sayfası (`Section`, ADR-0036). Aynı kelimeyi ipliğin
+// kısımları için de kullanmak, "başlık" kelimesinde yaşanan karışıklığın
+// ikincisini üretirdi (ADR-0024).
+const (
+	PartTags = "tags"
+	PartFree = "free"
+	PartForm = "form"
+)
+
+// DefaultPartOrder, parçaların varsayılan sırası.
+//
+// Etiketler üstte: etiket CÜMLEYE ait, tek tek yazılara değil — işaretli
+// cümlenin hemen altında durması bunu söylüyor (08 design → karar 6).
+func DefaultPartOrder() []string {
+	return []string{PartTags, PartFree, PartForm}
+}
+
+// ValidPart, parça adının tanınıp tanınmadığı.
+func ValidPart(s string) bool {
+	return s == PartTags || s == PartFree || s == PartForm
+}
+
+// NormalizePartOrder, saklanacak parça sırasını üretir.
+//
+// Tanınmayan ad atılıyor, eksik kalan parçalar varsayılan sıradaki
+// yerlerinden sona ekleniyor. Hiçbiri tanınmıyorsa varsayılana
+// düşülüyor — sıra bozuk diye ipliği çizmemek olmaz.
+func NormalizePartOrder(verilen []string) []string {
+	sira := make([]string, 0, 3)
+	kondu := map[string]bool{}
+
+	for _, p := range verilen {
+		if ValidPart(p) && !kondu[p] {
+			sira = append(sira, p)
+			kondu[p] = true
+		}
+	}
+	if len(sira) == 0 {
+		return DefaultPartOrder()
+	}
+	for _, p := range DefaultPartOrder() {
+		if !kondu[p] {
+			sira = append(sira, p)
+		}
+	}
+	return sira
+}
+
+// FormTurn, ipliğin dil notunu döner; yoksa nil.
+//
+// Bir açıklamada EN FAZLA BİR dil notu bulunuyor, o yüzden tekil dönüyor.
+func FormTurn(a Annotation) *Turn {
+	for i := range a.Turns {
+		if a.Turns[i].Kind == TurnKindForm {
+			return &a.Turns[i]
+		}
+	}
+	return nil
 }
 
 // Turn, ipliğin bir halkası.
@@ -130,13 +230,25 @@ type Annotation struct {
 // silindiğinde kalanların numarası değişmiyor, yani bir halkaya verilen
 // numara ömrü boyunca aynı kalıyor.
 //
-// Payload şu an serbest halkanın biçimli metni. Form halkası grup 8'de
-// gelecek ve şema alanlarını da taşıması gerekecek.
+// İÇERİK TÜRE GÖRE AYRI ALANDA:
+//
+//	serbest halka -> Payload, biçimli belge (ADR-0032 beyaz listesi)
+//	dil notu      -> Form, şema alanları (düz metin)
+//
+// İkisi tek alanda birleştirilemezdi: `Payload` bir ProseMirror belgesi ve
+// dil notunun alanları belge düğümü değil. ADR-0011'in doküman şeması tek
+// `payload` çiziyordu, ama o taslak form tasarımından önce yazıldı ve
+// alanın TİPİNİ değil varlığını anlatıyor.
+//
+// İçerik güvenilmeyen kaynaktan (dil modeli) geldiği için dil notunun
+// alanları DÜZ METİN: beyaz liste ve temizleme yükü hiç doğmuyor,
+// ADR-0021'in yüzeyi küçülüyor.
 type Turn struct {
 	ID      string   `json:"id" bson:"id"`
 	Seq     int      `json:"seq" bson:"seq"`
 	Kind    string   `json:"kind" bson:"kind"`
-	Payload Document `json:"payload" bson:"payload"`
+	Payload Document `json:"payload,omitempty" bson:"payload,omitempty"`
+	Form    *Form    `json:"form,omitempty" bson:"form,omitempty"`
 }
 
 // ValidateSelectedText, işaretlenecek metni doğrular ve saklanacak
@@ -216,12 +328,23 @@ func ValidAnnotationID(s string) bool {
 // ayrı beyaz liste zamanla birbirinden ayrı düşerdi.
 func ValidateTurn(t Turn) (Turn, error) {
 	if t.Kind == TurnKindForm {
-		// Form halkası grup 8'de. Ayrıştırıcısı yokken kabul etmek,
-		// doğrulanmamış içeriği saklamak olurdu.
-		return Turn{}, ErrTurnKindInvalid
+		if t.Form == nil {
+			return Turn{}, ErrFormMissing
+		}
+		form, err := ValidateForm(*t.Form)
+		if err != nil {
+			return Turn{}, err
+		}
+		return Turn{ID: t.ID, Seq: t.Seq, Kind: t.Kind, Form: &form}, nil
 	}
 	if t.Kind != TurnKindFree {
 		return Turn{}, ErrTurnKindInvalid
+	}
+	// Serbest halka şema alanı taşıyamaz: taşıyorsa istemci türü yanlış
+	// göndermiştir ve sessizce atmak, kullanıcının yapıştırdığını
+	// kaybettirirdi.
+	if t.Form != nil {
+		return Turn{}, ErrFormOnFreeTurn
 	}
 
 	temiz, err := SanitizeDocument(t.Payload)

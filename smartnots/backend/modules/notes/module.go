@@ -123,6 +123,14 @@ func New(opts Options) (*Module, error) {
 			AddTag:    command.NewAddTagHandler(notes),
 			RemoveTag: command.NewRemoveTagHandler(notes),
 
+			// Dil notu da yalnız not deposu alıyor: form halkanın
+			// içinde, halka da açıklamanın içinde yaşıyor (ADR-0011).
+			// Ayrıştırma `domain` tarafında, o yüzden handler'a
+			// ayrıştırıcı verilmiyor (design → karar 15).
+			SetForm:       command.NewSetFormHandler(notes),
+			SetFormLayout: command.NewSetFormLayoutHandler(notes),
+			SetPartOrder:  command.NewSetPartOrderHandler(notes),
+
 			// Bölüm handler'ları YALNIZ bölüm deposu alıyor (ADR-0036).
 			//
 			// `CreateNote` başlık deposunu da alıyordu, çünkü hedef
@@ -147,6 +155,12 @@ func New(opts Options) (*Module, error) {
 			AddSectionTag: command.NewAddSectionTagHandler(
 				sections, sections),
 			RemoveSectionTag: command.NewRemoveSectionTagHandler(
+				sections, sections),
+			SetSectionForm: command.NewSetSectionFormHandler(
+				sections, sections),
+			SetSectionFormLayout: command.NewSetSectionFormLayoutHandler(
+				sections, sections),
+			SetSectionPartOrder: command.NewSetSectionPartOrderHandler(
 				sections, sections),
 
 			CreateSection:     command.NewCreateSectionHandler(sections),

@@ -5,7 +5,7 @@
 // sonucu tam o yasağın koruduğu yer — parça kullanıcının kendi yazdığı
 // metinden geliyor.
 //
-// Yasağın bekçisi `src/security.test.js`: kaynak ağacını METİN olarak
+// Yasağın bekçisi `src/security.test.jsx`: kaynak ağacını METİN olarak
 // tarıyor ve istisnası yok — yorumda bile geçmiyor, bu yüzden yasaklı
 // işlevin adı burada yazılmıyor.
 //

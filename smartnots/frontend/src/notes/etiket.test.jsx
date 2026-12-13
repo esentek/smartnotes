@@ -446,12 +446,17 @@ describe("iplikte sıra", () => {
       />,
     );
 
+    // PARÇA BAŞLIKLARI KARŞILAŞTIRILIYOR, halkanın kendisi değil.
+    //
+    // İplik artık üç parçadan oluşuyor ve Açıklamalar parçası KAPALI
+    // geliyor (11 design → karar 9), yani "Açıklama 1" kutusu daha
+    // çizilmemiş oluyor. Sınanan şey değişmedi: etiketler üstte mi.
     const etiketBasligi = screen.getByText("Etiketler");
-    const ilkYazi = screen.getByText("Açıklama 1");
+    const yaziBasligi = screen.getByText("Açıklamalar");
 
     // DOCUMENT_POSITION_FOLLOWING: ikincisi birincisinden SONRA.
     expect(
-      etiketBasligi.compareDocumentPosition(ilkYazi) &
+      etiketBasligi.compareDocumentPosition(yaziBasligi) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });

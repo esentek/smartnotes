@@ -164,6 +164,32 @@ type NoteRepository interface {
 		ctx context.Context, userID, noteID, annotationID, turnID string,
 	) error
 
+	// SetFormTurn, ipliğin DİL NOTUNU yazar: yoksa ekler, varsa tazeler.
+	//
+	// TEK METOT İKİ İŞ, çünkü bir açıklamada en fazla bir dil notu
+	// bulunuyor. Ayrı `AddForm` ve `UpdateForm` olsaydı çağıran önce
+	// "var mı" diye sormak zorunda kalırdı ve iki istek arasında
+	// ipliğin değişmediğini varsayardı.
+	//
+	// ALAN SIRASI VE GRUPLARI DA BU METOT YAZIYOR: ikisi de dil notunun
+	// içinde duruyor ve tazelemede korunmaları gerekiyor. Çağıran
+	// (handler) var olan hâli okuyup taşıyarak gönderiyor.
+	SetFormTurn(
+		ctx context.Context, userID, noteID, annotationID string,
+		form domain.Form,
+	) (turnID string, err error)
+
+	// SetPartOrder, ipliğin PARÇA sırasını yazar.
+	//
+	// Parça: Etiketler · Açıklamalar · Dil notu. Halkaların `seq`
+	// değerlerine DOKUNMUYOR — parça sırası ayrı bir alan, çünkü `seq`
+	// bir halkayı tek başına işaret eden kimlik ve ömrü boyunca aynı
+	// kalmak zorunda.
+	SetPartOrder(
+		ctx context.Context, userID, noteID, annotationID string,
+		order []string,
+	) error
+
 	// AddTag, açıklamaya etiket takar.
 	//
 	// ETİKET AYRI BİR KAYIT DEĞİL, bir ad. Açıklamanın içinde bir dizi

@@ -331,3 +331,179 @@ func (h *RemoveSectionTagHandler) Handle(
 	}
 	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
 }
+
+// --- Dil notu ---
+//
+// Üçü de not tarafının eşi (`form_handlers.go`); tek fark isteğin bölüm
+// kimliğini de taşıması ve yanıtın BÖLÜMÜN güncel hâli olması.
+
+// bolumAciklamasiniBul, bölümün bir açıklamasını döner.
+func (d sectionAnnotationDeps) bolumAciklamasiniBul(
+	ctx context.Context, userID, noteID, sectionID, annotationID string,
+) (domain.Annotation, error) {
+	s, err := d.reads.FindByID(ctx, userID, noteID, sectionID)
+	if err != nil {
+		return domain.Annotation{}, err
+	}
+	for _, a := range s.Annotations {
+		if a.ID == annotationID {
+			return a, nil
+		}
+	}
+	return domain.Annotation{}, application.ErrAnnotationNotFound()
+}
+
+// SetSectionFormRequest, bölümdeki ipliğe yapıştırmadan dil notu yazma
+// isteği.
+type SetSectionFormRequest struct {
+	NoteID       string `uri:"id"`
+	SectionID    string `uri:"sectionId"`
+	AnnotationID string `uri:"annotationId"`
+	SchemaID     string `json:"schemaId"`
+	Pasted       string `json:"pasted"`
+}
+
+// SetSectionFormHandler, bölümdeki ipliğin dil notunu yazar.
+type SetSectionFormHandler struct {
+	sectionAnnotationDeps
+}
+
+func NewSetSectionFormHandler(
+	writes application.SectionAnnotations,
+	reads application.SectionRepository,
+) *SetSectionFormHandler {
+	return &SetSectionFormHandler{
+		sectionAnnotationDeps{writes: writes, reads: reads}}
+}
+
+func (h *SetSectionFormHandler) Handle(
+	ctx context.Context, req *SetSectionFormRequest,
+) (*application.SectionResponse, error) {
+	userID, err := application.UserIDFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	form, err := domain.ParsePastedForm(req.SchemaID, req.Pasted)
+	if err != nil {
+		return nil, application.FromSectionDomainError(err)
+	}
+
+	a, err := h.bolumAciklamasiniBul(
+		ctx, userID, req.NoteID, req.SectionID, req.AnnotationID)
+	if err != nil {
+		return nil, err
+	}
+
+	form, err = domain.ValidateForm(duzeniTasi(form, a))
+	if err != nil {
+		return nil, application.FromSectionDomainError(err)
+	}
+
+	if _, err := h.writes.SetFormTurn(ctx, userID, req.NoteID, req.SectionID,
+		req.AnnotationID, form); err != nil {
+		return nil, err
+	}
+	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
+}
+
+// SetSectionFormLayoutRequest, bölümdeki dil notunun düzenini yazma
+// isteği.
+type SetSectionFormLayoutRequest struct {
+	NoteID       string              `uri:"id"`
+	SectionID    string              `uri:"sectionId"`
+	AnnotationID string              `uri:"annotationId"`
+	TurnID       string              `uri:"turnId"`
+	Label        string              `json:"label"`
+	FieldOrder   []string            `json:"fieldOrder"`
+	Groups       []domain.EntryGroup `json:"groups"`
+}
+
+// SetSectionFormLayoutHandler, bölümdeki dil notunun alan sırasını ve
+// gruplarını yazar.
+type SetSectionFormLayoutHandler struct {
+	sectionAnnotationDeps
+}
+
+func NewSetSectionFormLayoutHandler(
+	writes application.SectionAnnotations,
+	reads application.SectionRepository,
+) *SetSectionFormLayoutHandler {
+	return &SetSectionFormLayoutHandler{
+		sectionAnnotationDeps{writes: writes, reads: reads}}
+}
+
+func (h *SetSectionFormLayoutHandler) Handle(
+	ctx context.Context, req *SetSectionFormLayoutRequest,
+) (*application.SectionResponse, error) {
+	userID, err := application.UserIDFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	a, err := h.bolumAciklamasiniBul(
+		ctx, userID, req.NoteID, req.SectionID, req.AnnotationID)
+	if err != nil {
+		return nil, err
+	}
+
+	mevcut := domain.FormTurn(a)
+	if mevcut == nil || mevcut.ID != req.TurnID || mevcut.Form == nil {
+		return nil, application.ErrTurnNotFound()
+	}
+
+	form := *mevcut.Form
+	form.Label = req.Label
+	form.FieldOrder = req.FieldOrder
+	form.Groups = req.Groups
+
+	temiz, err := domain.ValidateForm(form)
+	if err != nil {
+		return nil, application.FromSectionDomainError(err)
+	}
+
+	if _, err := h.writes.SetFormTurn(ctx, userID, req.NoteID, req.SectionID,
+		req.AnnotationID, temiz); err != nil {
+		return nil, err
+	}
+	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
+}
+
+// SetSectionPartOrderRequest, bölümdeki ipliğin parça sırasını yazma
+// isteği.
+type SetSectionPartOrderRequest struct {
+	NoteID       string   `uri:"id"`
+	SectionID    string   `uri:"sectionId"`
+	AnnotationID string   `uri:"annotationId"`
+	PartOrder    []string `json:"partOrder"`
+}
+
+// SetSectionPartOrderHandler, bölümdeki ipliğin parça sırasını yazar.
+type SetSectionPartOrderHandler struct {
+	sectionAnnotationDeps
+}
+
+func NewSetSectionPartOrderHandler(
+	writes application.SectionAnnotations,
+	reads application.SectionRepository,
+) *SetSectionPartOrderHandler {
+	return &SetSectionPartOrderHandler{
+		sectionAnnotationDeps{writes: writes, reads: reads}}
+}
+
+func (h *SetSectionPartOrderHandler) Handle(
+	ctx context.Context, req *SetSectionPartOrderRequest,
+) (*application.SectionResponse, error) {
+	userID, err := application.UserIDFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	sira := domain.NormalizePartOrder(req.PartOrder)
+
+	if err := h.writes.SetPartOrder(ctx, userID, req.NoteID, req.SectionID,
+		req.AnnotationID, sira); err != nil {
+		return nil, err
+	}
+	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
+}

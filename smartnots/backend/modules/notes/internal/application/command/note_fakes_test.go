@@ -275,6 +275,12 @@ type notOrtam struct {
 	status    *command.SetNoteStatusHandler
 	move      *command.MoveNoteHandler
 	delete    *command.DeleteNoteHandler
+
+	setForm   *command.SetFormHandler
+	setLayout *command.SetFormLayoutHandler
+	setParts  *command.SetPartOrderHandler
+	addTurn   *command.AddTurnHandler
+	delTurn   *command.DeleteTurnHandler
 }
 
 func notKur() *notOrtam {
@@ -297,6 +303,12 @@ func notKur() *notOrtam {
 		// de gidiyor (ADR-0036, 10 design → karar 3). Buradaki sahte
 		// depo boş; bu testler bölüm kurmuyor.
 		delete: command.NewDeleteNoteHandler(notes, newFakeSectionStore()),
+
+		setForm:   command.NewSetFormHandler(notes),
+		setLayout: command.NewSetFormLayoutHandler(notes),
+		setParts:  command.NewSetPartOrderHandler(notes),
+		addTurn:   command.NewAddTurnHandler(notes),
+		delTurn:   command.NewDeleteTurnHandler(notes),
 	}
 }
 
@@ -389,6 +401,58 @@ func (f *fakeNoteStore) AddTurn(
 	})
 	f.rows[noteID] = n
 	return id, nil
+}
+
+// SetFormTurn, dil notunu yazar: yoksa ekler, varsa TAZELER.
+//
+// Gerçek deponun davranışını izliyor; tazelemede halkanın kimliği ve
+// sıra numarası değişmiyor.
+func (f *fakeNoteStore) SetFormTurn(
+	_ context.Context, userID, noteID, annotationID string,
+	form domain.Form,
+) (string, error) {
+	n, i, err := f.aciklama(userID, noteID, annotationID)
+	if err != nil {
+		return "", err
+	}
+
+	for j := range n.Annotations[i].Turns {
+		if n.Annotations[i].Turns[j].Kind == domain.TurnKindForm {
+			kopya := form
+			n.Annotations[i].Turns[j].Form = &kopya
+			f.rows[noteID] = n
+			return n.Annotations[i].Turns[j].ID, nil
+		}
+	}
+
+	if len(n.Annotations[i].Turns) >= domain.MaxTurnsPerAnnotation {
+		return "", application.ErrTooManyTurns()
+	}
+
+	f.sayac++
+	id := fmt.Sprintf("t%d", f.sayac)
+	kopya := form
+	n.Annotations[i].Turns = append(n.Annotations[i].Turns, domain.Turn{
+		ID:   id,
+		Seq:  domain.NextTurnSeq(n.Annotations[i]),
+		Kind: domain.TurnKindForm,
+		Form: &kopya,
+	})
+	f.rows[noteID] = n
+	return id, nil
+}
+
+func (f *fakeNoteStore) SetPartOrder(
+	_ context.Context, userID, noteID, annotationID string,
+	order []string,
+) error {
+	n, i, err := f.aciklama(userID, noteID, annotationID)
+	if err != nil {
+		return err
+	}
+	n.Annotations[i].PartOrder = order
+	f.rows[noteID] = n
+	return nil
 }
 
 func (f *fakeNoteStore) UpdateTurn(

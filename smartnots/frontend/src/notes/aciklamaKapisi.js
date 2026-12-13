@@ -5,9 +5,10 @@ import { sections as sectionsApi } from "../api/sections.js";
 
 // NEDEN BU DOSYA VAR.
 //
-// Açıklama bileşenleri (AnnotationBubble, ThreadView) altı uç
+// Açıklama bileşenleri (AnnotationBubble, ThreadView) dokuz uç
 // çağırıyor: açıklama ekle, halka ekle/değiştir/sil, etiket
-// ekle/çıkar. ADR-0036'dan sonra bu çağrıların İKİ hedefi var —
+// ekle/çıkar, dil notu yaz, formun düzeni, parça sırası.
+// ADR-0036'dan sonra bu çağrıların İKİ hedefi var —
 // notun gövdesi ve bölümün gövdesi.
 //
 // ELENEN YOL: bileşenlere `sectionId` prop'u geçirip içlerinde
@@ -44,6 +45,22 @@ export function notKapisi(noteId) {
 
     removeTag: (annotationId, tag) =>
       notesApi.removeTag(noteId, annotationId, tag),
+
+    setForm: (annotationId, schemaId, pasted) =>
+      notesApi.setForm(noteId, annotationId, schemaId, pasted),
+
+    setFormLayout: (annotationId, turnId, label, fieldOrder, groups) =>
+      notesApi.setFormLayout(
+        noteId,
+        annotationId,
+        turnId,
+        label,
+        fieldOrder,
+        groups,
+      ),
+
+    setPartOrder: (annotationId, partOrder) =>
+      notesApi.setPartOrder(noteId, annotationId, partOrder),
   };
 }
 
@@ -70,5 +87,22 @@ export function bolumKapisi(noteId, sectionId) {
 
     removeTag: (annotationId, tag) =>
       sectionsApi.removeTag(noteId, sectionId, annotationId, tag),
+
+    setForm: (annotationId, schemaId, pasted) =>
+      sectionsApi.setForm(noteId, sectionId, annotationId, schemaId, pasted),
+
+    setFormLayout: (annotationId, turnId, label, fieldOrder, groups) =>
+      sectionsApi.setFormLayout(
+        noteId,
+        sectionId,
+        annotationId,
+        turnId,
+        label,
+        fieldOrder,
+        groups,
+      ),
+
+    setPartOrder: (annotationId, partOrder) =>
+      sectionsApi.setPartOrder(noteId, sectionId, annotationId, partOrder),
   };
 }

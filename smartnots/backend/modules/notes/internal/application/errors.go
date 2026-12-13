@@ -228,7 +228,8 @@ func ErrTooManyTurns() error {
 
 // ErrTurnKindInvalid, halka türü tanınmıyor.
 //
-// Form halkası GRUP 8'de geliyor; şu an yalnız serbest halka var.
+// İki tür var: serbest halka ve dil notu. Üçüncü bir tür gelirse
+// istemci yanlış değer göndermiştir.
 func ErrTurnKindInvalid() error {
 	return apperr.Invalid("annotation.turn_kind_invalid",
 		"Halka türü tanınmıyor.")
@@ -242,6 +243,23 @@ func ErrTurnInvalid(mesaj string) error {
 // ErrTagInvalid, etiket adı boş ya da çok uzun.
 func ErrTagInvalid(mesaj string) error {
 	return apperr.Invalid("annotation.tag_invalid", mesaj)
+}
+
+// ErrFormInvalid, dil notunun içeriği kurallara uymuyor.
+func ErrFormInvalid(mesaj string) error {
+	return apperr.Invalid("annotation.form_invalid", mesaj)
+}
+
+// ErrPasteUnrecognized, yapıştırılan metinde dil notu bulunamadı.
+//
+// MESAJ DOĞRU YOLU SÖYLÜYOR. Bu kutu yalnız dil notu için; kullanıcı
+// serbest yazı yapıştırmış olabilir ve ona ne yapacağını söylemeden
+// reddetmek, onu çıkmaza sokardı.
+func ErrPasteUnrecognized() error {
+	return apperr.Invalid("annotation.paste_unrecognized",
+		"Yapıştırdığın metinde dil notu bulunamadı. Dil modelinin verdiği "+
+			"JSON bloğunu olduğu gibi yapıştır; kendi yazın için "+
+			"\"Açıklama ekle\"yi kullan.")
 }
 
 // ErrTooManyTags, açıklama etiket sınırını aşıyor.
@@ -322,6 +340,22 @@ func FromNoteDomainError(err error) error {
 		return ErrTurnInvalid("Halka boş olamaz.")
 	case errors.Is(err, domain.ErrTurnTooLong):
 		return ErrTurnInvalid("Halka en fazla 10.000 karakter olabilir.")
+	case errors.Is(err, domain.ErrFormLabelTooLong):
+		return ErrFormInvalid("Dil notunun adı en fazla 80 karakter olabilir.")
+	case errors.Is(err, domain.ErrFormTooLong):
+		return ErrFormInvalid("Dil notu en fazla 30.000 karakter olabilir.")
+	case errors.Is(err, domain.ErrSchemaInvalid):
+		return ErrFormInvalid("Skill şeması tanınmıyor.")
+	case errors.Is(err, domain.ErrFormMissing):
+		return ErrFormInvalid("Dil notunun içeriği boş.")
+	case errors.Is(err, domain.ErrFormOnFreeTurn):
+		return ErrFormInvalid("Serbest halka şema alanı taşıyamaz.")
+	case errors.Is(err, domain.ErrTooManyEntries):
+		return ErrFormInvalid("Dil notunda en fazla 100 kayıt olabilir.")
+	case errors.Is(err, domain.ErrTooManyGroups):
+		return ErrFormInvalid("Dil notunda en fazla 20 grup olabilir.")
+	case errors.Is(err, domain.ErrPasteUnrecognized):
+		return ErrPasteUnrecognized()
 	case errors.Is(err, domain.ErrTagEmpty):
 		return ErrTagInvalid("Etiket adı boş olamaz.")
 	case errors.Is(err, domain.ErrTagTooLong):

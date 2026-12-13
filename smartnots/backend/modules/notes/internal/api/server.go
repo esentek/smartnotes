@@ -41,6 +41,12 @@ type Commands struct {
 	AddTag    *command.AddTagHandler
 	RemoveTag *command.RemoveTagHandler
 
+	// Dil notu uçları. Silme AYRI DEĞİL: dil notu da bir halka, var
+	// olan `DeleteTurn` onu siliyor.
+	SetForm       *command.SetFormHandler
+	SetFormLayout *command.SetFormLayoutHandler
+	SetPartOrder  *command.SetPartOrderHandler
+
 	// Bölümün açıklama uçları. Not tarafının AYNISI, tek fark adresin
 	// bölüm kimliğini de taşıması (`note-sections` spec'i).
 	AddSectionAnnotation *command.AddSectionAnnotationHandler
@@ -49,6 +55,10 @@ type Commands struct {
 	DeleteSectionTurn    *command.DeleteSectionTurnHandler
 	AddSectionTag        *command.AddSectionTagHandler
 	RemoveSectionTag     *command.RemoveSectionTagHandler
+
+	SetSectionForm       *command.SetSectionFormHandler
+	SetSectionFormLayout *command.SetSectionFormLayoutHandler
+	SetSectionPartOrder  *command.SetSectionPartOrderHandler
 
 	// Bölüm uçları (ADR-0036).
 	CreateSection     *command.CreateSectionHandler
@@ -237,6 +247,26 @@ func Register(r fiber.Router, opts Options) {
 	notes.Delete("/:id/annotations/:annotationId/turns/:turnId",
 		httpserver.Serve(c.DeleteTurn, fiber.StatusOK, t))
 
+	// DİL NOTU UÇLARI.
+	//
+	// PUT, POST DEĞİL: bir açıklamada en fazla BİR dil notu bulunuyor,
+	// yani uç bir koleksiyona ekleme yapmıyor, tek bir kaynağı yazıyor.
+	// İkinci yapıştırma var olanı tazeliyor; POST olsaydı adres her
+	// çağrıda yeni bir kaynak doğuruyormuş gibi okunurdu.
+	notes.Put("/:id/annotations/:annotationId/form",
+		httpserver.Serve(c.SetForm, fiber.StatusOK, t))
+
+	// Formun düzeni: alan sırası ve kayıt grupları BİRLİKTE. İkisi de
+	// aynı işin iki yüzü — "formun düzeni" (ADR-0022'nin "uç başına tek
+	// iş" kuralı bu işi tek sayıyor). Ayrı uçlar olsaydı birini yazan
+	// istek diğerini okumadan göndermek zorunda kalırdı.
+	notes.Put("/:id/annotations/:annotationId/turns/:turnId/layout",
+		httpserver.Serve(c.SetFormLayout, fiber.StatusOK, t))
+
+	// İpliğin parça sırası: Etiketler · Açıklamalar · Dil notu.
+	notes.Put("/:id/annotations/:annotationId/part-order",
+		httpserver.Serve(c.SetPartOrder, fiber.StatusOK, t))
+
 	// BÖLÜM UÇLARI (ADR-0036).
 	//
 	// Hepsi /notes altında, `/sections/:id` gibi kendi kökünde DEĞİL.
@@ -321,6 +351,19 @@ func Register(r fiber.Router, opts Options) {
 	notes.Delete(
 		"/:id/sections/:sectionId/annotations/:annotationId/tags/:tag",
 		httpserver.Serve(c.RemoveSectionTag, fiber.StatusOK, t))
+
+	// Bölümün dil notu uçları: not tarafının aynısı.
+	notes.Put(
+		"/:id/sections/:sectionId/annotations/:annotationId/form",
+		httpserver.Serve(c.SetSectionForm, fiber.StatusOK, t))
+
+	notes.Put(
+		"/:id/sections/:sectionId/annotations/:annotationId/turns/:turnId/layout",
+		httpserver.Serve(c.SetSectionFormLayout, fiber.StatusOK, t))
+
+	notes.Put(
+		"/:id/sections/:sectionId/annotations/:annotationId/part-order",
+		httpserver.Serve(c.SetSectionPartOrder, fiber.StatusOK, t))
 
 	// ETİKET UÇLARI (08 design → karar 1).
 	//

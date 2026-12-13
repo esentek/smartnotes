@@ -1060,3 +1060,113 @@ func kimlikVer(in []domain.Source) []domain.Source {
 	}
 	return out
 }
+
+// SetFormTurn, ipliğin dil notunu yazar: yoksa ekler, varsa tazeler.
+//
+// TAZELEME VAR OLAN HALKANIN ÜSTÜNE YAZIYOR, yenisini eklemiyor.
+// Sebebi kullanıcının akışı: üç cevap sonra yapıştırıp sohbete devam
+// edebiliyor, beş cevap sonra tekrar yapıştırabiliyor. Her yapıştırma
+// yeni halka olsaydı aynı içerik iplikte iki kez dururdu.
+//
+// Halkanın KİMLİĞİ VE SIRA NUMARASI tazelemede değişmiyor: `seq` bir
+// halkayı tek başına işaret eden kimlik ve kullanıcı ipliğin sırasını
+// kendi düzenlemiş olabilir.
+func (r *NoteRepository) SetFormTurn(
+	ctx context.Context, userID, noteID, annotationID string,
+	form domain.Form,
+) (string, error) {
+	oid, err := bson.ObjectIDFromHex(noteID)
+	if err != nil {
+		return "", application.ErrNoteNotFound()
+	}
+
+	a, err := r.aciklamaBul(ctx, userID, noteID, annotationID)
+	if err != nil {
+		return "", err
+	}
+
+	filtre := bson.M{"_id": oid, "userId": userID, "annotations.id": annotationID}
+
+	if mevcut := domain.FormTurn(a); mevcut != nil {
+		res, err := r.col.UpdateOne(ctx, filtre,
+			bson.M{"$set": bson.M{
+				"annotations.$[a].turns.$[t].form": form,
+				"updatedAt":                        r.now().UTC(),
+			}},
+			options.UpdateOne().SetArrayFilters([]any{
+				bson.M{"a.id": annotationID},
+				bson.M{"t.id": mevcut.ID},
+			}),
+		)
+		if err != nil {
+			return "", apperr.Unknown(fmt.Errorf("dil notu tazelenemedi: %w", err))
+		}
+		if res.MatchedCount == 0 {
+			return "", application.ErrAnnotationNotFound()
+		}
+		if err := r.aramaTazele(ctx, userID, noteID); err != nil {
+			return "", err
+		}
+		return mevcut.ID, nil
+	}
+
+	if len(a.Turns) >= domain.MaxTurnsPerAnnotation {
+		return "", application.ErrTooManyTurns()
+	}
+
+	t := domain.Turn{
+		ID:   bson.NewObjectID().Hex(),
+		Seq:  domain.NextTurnSeq(a),
+		Kind: domain.TurnKindForm,
+		Form: &form,
+	}
+
+	res, err := r.col.UpdateOne(ctx, filtre,
+		bson.M{
+			"$push": bson.M{"annotations.$[a].turns": t},
+			"$set":  bson.M{"updatedAt": r.now().UTC()},
+		},
+		options.UpdateOne().SetArrayFilters([]any{bson.M{"a.id": annotationID}}),
+	)
+	if err != nil {
+		return "", apperr.Unknown(fmt.Errorf("dil notu eklenemedi: %w", err))
+	}
+	if res.MatchedCount == 0 {
+		return "", application.ErrAnnotationNotFound()
+	}
+
+	if err := r.aramaTazele(ctx, userID, noteID); err != nil {
+		return "", err
+	}
+	return t.ID, nil
+}
+
+// SetPartOrder, ipliğin parça sırasını yazar.
+//
+// ARAMA SATIRI TAZELENMİYOR: parça sırası bir düzen bilgisi, aranabilir
+// metnin içeriği değişmiyor.
+func (r *NoteRepository) SetPartOrder(
+	ctx context.Context, userID, noteID, annotationID string,
+	order []string,
+) error {
+	oid, err := bson.ObjectIDFromHex(noteID)
+	if err != nil {
+		return application.ErrNoteNotFound()
+	}
+
+	res, err := r.col.UpdateOne(ctx,
+		bson.M{"_id": oid, "userId": userID, "annotations.id": annotationID},
+		bson.M{"$set": bson.M{
+			"annotations.$[a].partOrder": order,
+			"updatedAt":                  r.now().UTC(),
+		}},
+		options.UpdateOne().SetArrayFilters([]any{bson.M{"a.id": annotationID}}),
+	)
+	if err != nil {
+		return apperr.Unknown(fmt.Errorf("parça sırası yazılamadı: %w", err))
+	}
+	if res.MatchedCount == 0 {
+		return application.ErrAnnotationNotFound()
+	}
+	return nil
+}

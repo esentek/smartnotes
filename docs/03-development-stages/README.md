@@ -36,9 +36,10 @@ docs/03-development-stages/
   08-etiket/         change: 08-etiket
   09-arama-kutusu/   change: 09-notlarda-arama-kutusu
   10-not-bolumleri/  change: 10-not-bolumleri
+  11-skill-formlari/ change: 11-skill-formlari
 ```
 
-On change'in **hepsi** arşivde (`openspec/changes/archive/`) ve delta
+On bir change'in **hepsi** arşivde (`openspec/changes/archive/`) ve delta
 spec'lerinin tamamı ana spec'e geçti. Açık change yok.
 
 ## Aşamalar
@@ -57,10 +58,11 @@ spec'lerinin tamamı ana spec'e geçti. Açık change yok.
 08 | [Etiket](08-etiket/08-etiket.md) | 2026-12-11 | Açıklamaya takılan ad, yalnız etiketli cümle, bütün etiketler listesi, kendi adresi olan sonuç sayfası, öneri listesi, silme onaylarının döküm sayması |
 09 | [Arama kutusu](09-arama-kutusu/09-arama-kutusu.md) | 2026-12-11 | Header'da arama kapsülü ve dört kapsam çipi, açılır sonuç listesi, eşleşen sözün vurgulanması, kendi adresi olan tam sayfa sonuç, aranabilir düz metin koleksiyonu ve Türkçe metin dizini, yeniden kurma komutu |
 10 | [Notun bölümleri](10-not-bolumleri/10-not-bolumleri.md) | 2026-12-12 | Bölüm kendi kaydı ve kendi sayfası, notun kendisi birinci sayfa, sıra ve sayfa numarası, gövdeden türeyen ara başlık, konu ağacında notun sayfaları, bölümden bölüme referans ve silmede sökülmesi, bölüm gövdesine açıklama ve etiket, aramada her sayfanın kendi satırı |
+11 | [Dil notu](11-skill-formlari/11-skill-formlari.md) | 2026-12-13 | Uygulamanın hazırladığı prompt, kullanıcının kendi dil modelinde çalıştırması, dönen JSON'un forma dönmesi, iki şema, soru-cevap kuyruğu ve gruplama, dil notuna ad verme, ipliğin üç parçası ve açılıp kapanması, iki seviyede sıralama, `skills/` klasörünün kalkması
 
 ## Yetenekler nerede duruyor
 
-On bir ürün yeteneğinden dokuzu çalışıyor. Kalan ikisi henüz hiç yazılmadı.
+On bir ürün yeteneğinden onu çalışıyor. Kalan biri henüz hiç yazılmadı.
 
 | Yetenek | Durum | Aşama |
 |---|---|---|
@@ -73,27 +75,18 @@ On bir ürün yeteneğinden dokuzu çalışıyor. Kalan ikisi henüz hiç yazıl
 `note-sections` | çalışıyor | 10 |
 `section-navigation` | çalışıyor | 10 |
 `section-references` | çalışıyor | 10 |
-`skill-forms` | **yok** | — |
+`skill-forms` | çalışıyor | 11 |
 `note-sharing` | **yok** | — |
 
 ## Sırada
 
-Kodu hiç yazılmamış iki yetenek kaldı. İkisinin de ürün tarifi
+**12 — not paylaşımı (`note-sharing`).** Bir notu başka bir hesaba salt okunur
+açmak. Alıcı notu ve açıklamalarını görüyor, değiştiremiyor; kendi listesinde
+"Bana paylaşılanlar" altında duruyor. İki yeri baştan düşünmek gerekiyor:
+alıcının **kendi** statüsü (sahibin statüsünden bağımsız, paylaşım kaydında
+saklanıyor) ve salt okunurluğun bir güvenlik sınırı olması (düğmeyi gizlemek
+yetmez, sunucu reddeder).
+
+Ürün tarifi
 [01-kullanici-akislari](../01-project-design/01-kullanici-akislari/01-kullanici-akislari.md)
-içinde, mimari zemini ADR'lerde duruyor; yapılmamış olan spec ve koddur.
-
-**11 — not paylaşımı (`note-sharing`).** Bir notu başka bir hesaba salt okunur
-açmak. Alıcı notu ve açıklamalarını görüyor, değiştiremiyor; kendi
-listesinde "Bana paylaşılanlar" altında duruyor. İki yeri baştan
-düşünmek gerekiyor: alıcının **kendi** statüsü (sahibin statüsünden bağımsız,
-paylaşım kaydında saklanıyor) ve salt okunurluğun bir güvenlik sınırı olması
-(düğmeyi gizlemek yetmez, sunucu reddeder).
-
-**12 — skill formları (`skill-forms`).** Dışarıda ürettiğin etiketli skill
-çıktısını açıklamanın içine yapıştırınca forma dönmesi: çeviri, anlatım,
-kelimeler ayrı alanlar hâlinde. Uygulama bir dil modeline **hiç** çıkmıyor
-([ADR-0020](../02-architecture/adr/tr/0020-disa-ag-cagrisi-yasagi.md)); metni
-kullanıcı kendi aracında üretip yapıştırıyor, bu yetenek yalnız biçimi
-tanıyor.
-
-Sıra kullanıcının kararı; ikisi birbirine bağlı değil.
+içinde, mimari zemini ADR'lerde; yapılmamış olan spec ve koddur.

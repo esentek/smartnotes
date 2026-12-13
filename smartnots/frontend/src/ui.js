@@ -37,3 +37,29 @@ export const kolon = "px-5 lg:px-12";
 // olcu, okuma genişliği: satırda 70-80 karakter. Daha genişi uzun
 // makalede gözü satır başına döndürürken yorduruyor.
 export const olcu = "max-w-[42rem]";
+
+// --- İPLİĞİN DÜĞMELERİ ---
+//
+// İpliğin üst bandındaki ve parçalarındaki küçük düğmeler. Sayfanın
+// büyük düğmelerinden (`btn`, `btnSoft`) AYRI: iplik gövdenin akışında
+// duran küçük bir kutu ve oradaki düğmeler 2.5 birimlik dolgu taşırsa
+// kutu düğme tarlasına dönüyor.
+//
+// Önce yalnız yazıydılar — ne tıklanabilir oldukları ne de nerede
+// bittikleri belliydi. Kenarlık ve beyaz zemin ikisini de söylüyor.
+export const iplikDugme =
+  "rounded-xl border border-threadLine bg-white px-2.5 py-1 font-label " +
+  "text-[0.8125rem] font-medium text-ink shadow-sm transition-colors " +
+  "hover:border-mark hover:text-mark " +
+  "disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-threadLine " +
+  "disabled:hover:text-ink";
+
+// iplikDugmeTehlike, GERİ ALINAMAZ işler: kaldır, sil.
+//
+// Kırmızı zemin, hover'da değil BAŞTAN. Önce yalnız üstüne gelince
+// kırmızılaşıyordu; o hâlde "Kaldır" ile "Etiket ekle" aynı düğme gibi
+// duruyordu ve biri açıklamayı yok ediyordu.
+export const iplikDugmeTehlike =
+  "rounded-xl border border-red-200 bg-red-50 px-2.5 py-1 font-label " +
+  "text-[0.8125rem] font-medium text-red-700 transition-colors " +
+  "hover:bg-red-100 hover:border-red-300";

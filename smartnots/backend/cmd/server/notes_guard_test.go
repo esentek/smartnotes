@@ -288,6 +288,12 @@ func TestAnnotationEndpointsRequireASession(t *testing.T) {
 		{http.MethodPatch, "/api/v1/notes/abc/annotations/def/turns/ghi",
 			`{"payload":{"type":"doc","content":[]}}`},
 		{http.MethodDelete, "/api/v1/notes/abc/annotations/def/turns/ghi", ""},
+		{http.MethodPut, "/api/v1/notes/abc/annotations/def/form",
+			`{"schemaId":"sentence","pasted":"{}"}`},
+		{http.MethodPut, "/api/v1/notes/abc/annotations/def/turns/ghi/layout",
+			`{"fieldOrder":[]}`},
+		{http.MethodPut, "/api/v1/notes/abc/annotations/def/part-order",
+			`{"partOrder":["tags"]}`},
 	}
 
 	for _, uc := range uclar {
@@ -357,6 +363,15 @@ func TestSectionEndpointsRequireASession(t *testing.T) {
 		{http.MethodPost,
 			"/api/v1/notes/abc/sections/def/annotations/ghi/tags",
 			`{"tag":"Aggregate"}`},
+		{http.MethodPut,
+			"/api/v1/notes/abc/sections/def/annotations/ghi/form",
+			`{"schemaId":"sentence","pasted":"{}"}`},
+		{http.MethodPut,
+			"/api/v1/notes/abc/sections/def/annotations/ghi/turns/jkl/layout",
+			`{"fieldOrder":[]}`},
+		{http.MethodPut,
+			"/api/v1/notes/abc/sections/def/annotations/ghi/part-order",
+			`{"partOrder":["tags"]}`},
 		{http.MethodDelete,
 			"/api/v1/notes/abc/sections/def/annotations/ghi/tags/Aggregate",
 			""},

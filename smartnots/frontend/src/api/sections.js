@@ -128,6 +128,38 @@ export const sections = {
       { method: "DELETE" },
     ),
 
+  // Dil notu uçları: not tarafının aynısı, yol bölüm kimliğini de
+  // taşıyor.
+  setForm: (noteId, sectionId, annotationId, schemaId, pasted) =>
+    request(
+      `${bolumYolu(noteId, sectionId)}` +
+        `/annotations/${encodeURIComponent(annotationId)}/form`,
+      { method: "PUT", body: JSON.stringify({ schemaId, pasted }) },
+    ),
+
+  setFormLayout: (
+    noteId,
+    sectionId,
+    annotationId,
+    turnId,
+    label,
+    fieldOrder,
+    groups,
+  ) =>
+    request(
+      `${bolumYolu(noteId, sectionId)}` +
+        `/annotations/${encodeURIComponent(annotationId)}` +
+        `/turns/${encodeURIComponent(turnId)}/layout`,
+      { method: "PUT", body: JSON.stringify({ label, fieldOrder, groups }) },
+    ),
+
+  setPartOrder: (noteId, sectionId, annotationId, partOrder) =>
+    request(
+      `${bolumYolu(noteId, sectionId)}` +
+        `/annotations/${encodeURIComponent(annotationId)}/part-order`,
+      { method: "PUT", body: JSON.stringify({ partOrder }) },
+    ),
+
   // addTag, bölümün açıklamasına etiket takar.
   //
   // `#` GÖNDERİLMİYOR: kullanıcı yalnız adı yazıyor ve işaret çizim

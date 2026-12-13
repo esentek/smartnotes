@@ -352,6 +352,61 @@ func (f *fakeSectionStore) AddTurn(
 	return id, nil
 }
 
+// SetFormTurn, bölümdeki dil notunu yazar: yoksa ekler, varsa tazeler.
+func (f *fakeSectionStore) SetFormTurn(
+	_ context.Context, userID, noteID, sectionID, annotationID string,
+	form domain.Form,
+) (string, error) {
+	if err := f.hata["SetFormTurn"]; err != nil {
+		return "", err
+	}
+	s, i, err := f.aciklamaBul(userID, noteID, sectionID, annotationID)
+	if err != nil {
+		return "", err
+	}
+
+	for j := range s.Annotations[i].Turns {
+		if s.Annotations[i].Turns[j].Kind == domain.TurnKindForm {
+			kopya := form
+			s.Annotations[i].Turns[j].Form = &kopya
+			f.rows[sectionID] = s
+			return s.Annotations[i].Turns[j].ID, nil
+		}
+	}
+
+	if len(s.Annotations[i].Turns) >= domain.MaxTurnsPerAnnotation {
+		return "", application.ErrTooManyTurns()
+	}
+
+	f.sayac++
+	id := sahteKimlik(f.sayac)
+	kopya := form
+	s.Annotations[i].Turns = append(s.Annotations[i].Turns, domain.Turn{
+		ID:   id,
+		Seq:  domain.NextTurnSeq(s.Annotations[i]),
+		Kind: domain.TurnKindForm,
+		Form: &kopya,
+	})
+	f.rows[sectionID] = s
+	return id, nil
+}
+
+func (f *fakeSectionStore) SetPartOrder(
+	_ context.Context, userID, noteID, sectionID, annotationID string,
+	order []string,
+) error {
+	if err := f.hata["SetPartOrder"]; err != nil {
+		return err
+	}
+	s, i, err := f.aciklamaBul(userID, noteID, sectionID, annotationID)
+	if err != nil {
+		return err
+	}
+	s.Annotations[i].PartOrder = order
+	f.rows[sectionID] = s
+	return nil
+}
+
 func (f *fakeSectionStore) UpdateTurn(
 	ctx context.Context, userID, noteID, sectionID, annotationID,
 	turnID string, payload domain.Document,

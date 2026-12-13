@@ -126,45 +126,98 @@ Tek kutu değil, büyüyen bir zincir:
 ```
   seçim: "Aggregate"
     ├── halka 1   kendi yazdığı açıklama
-    ├── halka 2   skill formu (çeviri + anlatım + kelimeler)
-    └── halka 3   YouTube linki -> oynatıcı
+    ├── halka 2   kendi yazdığı ikinci açıklama
+    ├── halka 3   YouTube linki -> oynatıcı
+    └── dil notu  yapıştırılan skill çıktısı (bölüm 6)
 ```
 
 Yeni içerik varsayılan olarak **alta** eklenir. Herhangi bir halka tek tek
 değiştirilebilir ya da silinebilir; biri silinince diğerleri yerinde kalır.
 
+Halkalar iplik kutusunda tek liste hâlinde durmaz; kutu üç **parçaya** ayrılır ve
+dil notu kendi parçasında yaşar (bölüm 6).
+
 Bir halka şunları barındırabilir: birden fazla paragraf, kalın yazı, liste, link,
 YouTube/Vimeo linki. Video **link olarak** gömülür; dosya yüklenmez. Oynatıcıyı
 kullanıcının tarayıcısı çizer, sunucu videoyla ilgilenmez.
 
-## 6. Skill formu
+## 6. Dil notu
 
-Uygulama dil modeli çağırmaz. Akış şöyle:
+Uygulama dil modeli çağırmaz. Kullanıcı promptu kopyalar, kendi aracında
+çalıştırır, dönen cevabı yapıştırır.
+
+Dil notu bir **açıklamanın içinde** yaşar; cümleye bağlı olmayan dil notu yoktur.
+O yüzden giriş seçim balonunda değil, açık ipliğin üst bandındadır.
 
 ```
-  1. Kullanıcı skills/ altındaki şablonu alır
+  1. Cumleyi sec -> "Aciklama ekle" -> iplik acilir
             |
             v
-  2. Kendi aracına (ChatGPT, Claude, ne kullanıyorsa) yapıştırır
+  2. Ipligin ust bandi: [Etiket ekle] [Dil notu ekle] [Kaldir] [X]
             |
             v
-  3. Çıktı etiketli gelir:
-            [ceviri]  ...
-            [anlatim] ...
-            [kelimeler] ...
+  3. UYARI: bu notu doldurmak icin once yapay zeka sohbet aracina
+     verilecek bir prompt hazirlamak gerekiyor
             |
             v
-  4. Çıktıyı açıklamaya yapıştırır
+  4. KUTU
+       Tur:    ( ) cumle    ( ) kelime / deyim
+       Metin:  secilen metin hazir gelir
+       Sorum:  kullanicinin kendi sorusu
+       uretilen prompt (salt okunur)          [ Kopyala ]
+       ------------------------------------------------
+       "Dil modelinin verdigi cevabi asagiya yapistirin"
+       yapistirma kutusu                        [ Ekle ]
             |
             v
-  5. Uygulama etiketleri TANIR ve formu çizer
-     çeviri / anlatım / kelimeler ayrı bölümler halinde
+  5. Kullanici promptu kendi aracina verir, JSON cevabi alir
+            |
+            v
+  6. Cevabi ayni kutuya yapistirir -> iplikte DIL NOTU cizilir
+            |
+            v
+  7. Anlamadigi yer kaldiysa: ayni kutudan takip promptu, yeni soru,
+     buyumus JSON, TAZELEME
 ```
 
-Etiket tanınmazsa metin düz **serbest halka** olarak eklenir — hata verilmez.
+**Cevap kümülatiftir.** Dil modeli her turda bütün kayıt listesini yeniden
+üretir; kullanıcı tatmin olduğunda **bir kez** yapıştırır. Yeniden yapıştırma var
+olan dil notunu tazeler, yenisini eklemez — ve kullanıcının kendi yazdığı serbest
+halkalara dokunmaz.
 
-İki form şeması var ve ürün tanımlar: **serbest açıklama** ve **dil anlatımı**.
-Dil anlatımı zorunlu değildir; kullanıcı istemezse hiç kullanmaz.
+**Tanınmayan yapıştırma reddedilir.** Bu kutu yalnız dil notu içindir; serbest
+yazının kendi yolu "Açıklama ekle"dir.
+
+İki şema var ve ürün tanımlar: **cümle** ve **kelime / deyim**. Alanları
+[sözlükte](../03-sozluk/03-sozluk.md) yazılı. Dil notu zorunlu değildir;
+kullanıcı istemezse hiç kullanmaz.
+
+### İplik üç parçadan oluşur
+
+```
+  +-------------------------------------------------+
+  |  ETIKETLER      #aggregate                      |
+  |  -------------------------------------------    |
+  |  > ACIKLAMALAR (2)                   kapali     |
+  |  -------------------------------------------    |
+  |  v DIL NOTU - cumle                  acik       |
+  |      [ INGILIZCE ]  [ TURKCE ]  [ ACIKLAMA ]    |
+  |      GRAMER                                     |
+  |        "of" edati neden geliyor                 |
+  |      CEVIRI                                     |
+  |        "cluster" neden kume diye cevrilmis      |
+  +-------------------------------------------------+
+```
+
+- Açıklamalar ve Dil notu açılıp kapanır ve **kapalı gelir**: kullanıcı dil notunu
+  okurken açıklamaları görmek zorunda kalmaz. Boş parça hiç çizilmez; niyetle
+  açılan parça açık doğar.
+- Üç parçanın **sırası değiştirilebilir**.
+- Dil notunun baş alanları **ayrı kutularda** çizilir ve onların da sırası
+  değiştirilebilir.
+- Kullanıcı kayıtları **başlık açıp gruplayabilir**. Gruplar sıralanır; grup
+  içindeki kayıtlar kronolojik kalır — anlama sırayla biriktiği için grup içinde
+  sıra bozulmaz.
 
 ## 7. Etiketleme ve toplama
 

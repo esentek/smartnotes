@@ -191,6 +191,40 @@ export const notes = {
         `/turns/${encodeURIComponent(turnId)}`,
       { method: "DELETE" },
     ),
+
+  // setForm, yapıştırılan çıktıyı dil notuna çevirir.
+  //
+  // PUT, POST DEĞİL: bir açıklamada en fazla bir dil notu var. İkinci
+  // yapıştırma var olanı TAZELİYOR, yenisini eklemiyor.
+  //
+  // HAM METİN gönderiliyor, ayrıştırılmış form değil: ayrıştırma
+  // sunucuda (11 design → karar 15).
+  setForm: (id, annotationId, schemaId, pasted) =>
+    request(
+      `/notes/${encodeURIComponent(id)}` +
+        `/annotations/${encodeURIComponent(annotationId)}/form`,
+      { method: "PUT", body: JSON.stringify({ schemaId, pasted }) },
+    ),
+
+  // setFormLayout, dil notunun alan sırasını ve kayıt gruplarını yazar.
+  //
+  // İKİSİ BİRLİKTE: aynı işin iki yüzü. Ayrı uçlar olsaydı birini yazan
+  // istek diğerini okumadan göndermek zorunda kalırdı.
+  setFormLayout: (id, annotationId, turnId, label, fieldOrder, groups) =>
+    request(
+      `/notes/${encodeURIComponent(id)}` +
+        `/annotations/${encodeURIComponent(annotationId)}` +
+        `/turns/${encodeURIComponent(turnId)}/layout`,
+      { method: "PUT", body: JSON.stringify({ label, fieldOrder, groups }) },
+    ),
+
+  // setPartOrder, ipliğin parça sırasını yazar.
+  setPartOrder: (id, annotationId, partOrder) =>
+    request(
+      `/notes/${encodeURIComponent(id)}` +
+        `/annotations/${encodeURIComponent(annotationId)}/part-order`,
+      { method: "PUT", body: JSON.stringify({ partOrder }) },
+    ),
 };
 
 // PAYLAŞIM UÇLARI BU DOSYADA DEĞİL. İlk sürümde buradaydılar ama arka uç
