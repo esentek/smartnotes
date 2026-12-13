@@ -1,5 +1,19 @@
 # ADR-0020 — Dışa ağ çağrısı yasağı
 
+> **Bir maddesi [ADR-0037](0037-posta-gonderimi.md)'ye taşındı:** "Arka uç
+> internete **hiç** çıkmaz" cümlesinin mutlaklığı. Yerine "yalnızca
+> yapılandırmadan gelen tek bir posta sunucusuna çıkar" geçti. Sebep:
+> uygulama kendi sunucusuna çıkıyor ve
+> [ADR-0030](0030-acik-kayit-ve-eposta-dogrulama.md) üretimde `dev` doğrulama
+> kipini yasakladığı için gerçek e-posta zorunlu hâle geldi.
+>
+> Bu ADR'nin **geri kalanı yürürlükte**: kullanıcının verdiği adrese istek
+> atılmaması (asıl güvenlik kuralı), `titlefetch` ve `fetch-title` ucunun geri
+> gelmemesi, kaynak linkinin yalnızca künye olması, `pkg/httpclient`
+> yazılmaması, uygulama içinden dil modeli çağrılmaması, ve `modules/`
+> ağacındaki `http.Client` / `http.Get` / `http.NewRequest` yasağı ile onu
+> zorlayan test. Gövdeye dokunulmadı.
+
 - **Durum:** Kabul edildi
 - **Tarih:** 2026-12-07
 - **Karar sahibi:** Yazılım geliştirici

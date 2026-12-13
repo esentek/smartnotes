@@ -27,16 +27,63 @@ flowchart TD
 ## 1. Hesap
 
 ```
-  Kayıt:  e-posta + şifre  ->  hesap açılır  ->  giriş yapılır
-  Giriş:  e-posta + şifre  ->  jeton alınır  ->  defter açılır
-  Çıkış:  jeton silinir     ->  defter kapanır
+  Kayit:  e-posta  ->  posta kutusuna KOD gelir  ->  kod + isim + sifre
+          ->  hesap acilir ve giris yapilmis olur
+
+  Giris:  e-posta + sifre  ->  defter acilir
+
+  Cikis:  sunucudaki oturum kaydi silinir  ->  defter kapanir
 ```
 
-Jeton tarayıcıda saklanır ve her istekte gönderilir. Jetonun ömrü sınırlıdır;
-süre dolunca yeniden giriş istenir
-([ADR-0013](../../02-architecture/adr/tr/0013-kimlik-dogrulama-ve-oturum.md)).
+Adres kayıt sırasında **doğrulanır**: kod posta kutusuna gidiyor ve kullanıcı onu
+geri yazıyor. Doğrulanmamış adresle hesap açılmıyor — şifre sıfırlamanın tek
+dayanağı o adres
+([ADR-0030](../../02-architecture/adr/tr/0030-acik-kayit-ve-eposta-dogrulama.md)).
+
+Jeton tarayıcının **okuyamadığı** bir çerezte durur (`HttpOnly`) ve
+`localStorage`'a hiç girmez; süresi dolunca sessizce yenilenir, kullanıcı bunu
+görmez ([ADR-0029](../../02-architecture/adr/tr/0029-oturum-jwt-ve-doner-yenileme.md)).
 
 Girişsiz hiçbir defter verisi görünmez — not, konu başlığı, etiket, hiçbiri.
+
+### Şifremi unuttum
+
+```
+  e-posta  ->  posta kutusuna KOD gelir  ->  kod + yeni sifre
+           ->  BUTUN oturumlar kapanir  ->  yeni sifreyle giris
+```
+
+Adresin kayıtlı olup olmadığı **söylenmez**: iki durumda da aynı yanıt dönüyor.
+Söylenseydi bu ekran bir adres listesi doğrulama aracına dönerdi.
+
+Bütün oturumların kapanması bilinçli: bu akışın sebeplerinden biri "şifrem
+çalındı" ve hırsızın oturumu açık kalırsa sıfırlamanın bir anlamı olmazdı.
+Yeni oturum da **açılmaz** — kod posta kutusundan geldi, posta kutusu başka bir
+cihazda olabilir.
+
+### Hesap sayfası
+
+Ayarlar menüsünden açılır; kendi adresi vardır.
+
+```
+  Kullanici bilgileri        Defter ozeti
+  -------------------        ------------
+  ad                         not sayisi
+  e-posta (degistirilemez)   konu basligi sayisi
+  sifre degistirme           aciklama sayisi
+                             etiket sayisi
+```
+
+E-posta adresi **değiştirilemez**: adres hesabın kimliği, doğrulama ve şifre
+sıfırlama onun üzerinden yürüyor.
+
+Şifre değiştirme **mevcut şifreyi sorar** — oturum açık olması yetmez; açık
+bırakılmış bir bilgisayarın başına geçen biri hesabı ele geçirebilirdi.
+Değişince **diğer** cihazların oturumu kapanır, işlemi yapan tarayıcı açık
+kalır.
+
+Özetteki sayılar defterin **tamamını** kapsar, ekranda açık olan konu
+başlığıyla sınırlı değildir.
 
 ## 2. Konu başlığı kurma
 
@@ -280,7 +327,12 @@ görünür.
 **Notu başka konu başlığına taşımak statüyü değiştirmez.** Okunacaklar'daki bir not
 "Spor" konu başlığınıne taşınırsa Spor / Okunacaklar'da durur.
 
-## 9. Paylaşım
+## 9. Paylaşım — sürüm 1'in dışında
+
+Bu akış **yazılmadı**. Tarif burada duruyor çünkü ürünün parçası; yapılmamış
+olan spec ve koddur. Gerekçe ve neyin baştan düşünülmesi gerektiği
+[docs/03-development-stages/README.md](../../03-development-stages/README.md)
+içinde.
 
 ```
   A, bir notu B'nin e-postasıyla paylaşır

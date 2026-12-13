@@ -1,6 +1,6 @@
 # 11 — Dil notu
 
-Change: `11-skill-formlari`. Yeni ADR yazılmadı; gerekçesi aşağıda.
+Change: `11-skill-forms`. Yeni ADR yazılmadı; gerekçesi aşağıda.
 
 Yabancı dilde okurken anlamadığın bir cümleyi kendi yapay zeka sohbet aracında
 çözümletip sonucu defterin içine almak. Uygulama hiçbir dil modeline

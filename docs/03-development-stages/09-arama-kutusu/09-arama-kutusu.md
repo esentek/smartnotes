@@ -1,6 +1,6 @@
 # 09 — Notlarda arama kutusu
 
-Change: `09-notlarda-arama-kutusu`.
+Change: `09-note-search`.
 
 Header'ın ortasında bir arama kutusu, altında dört kapsam çipi. Ne
 arayacağını seçiyorsun, yazıyorsun, Enter'a basıyorsun; sonuçlar kutunun

@@ -1,6 +1,6 @@
 # 08 — Etiket
 
-Change: `08-etiket` · arşivlendi (2026-12-11).
+Change: `08-tag-index` · arşivlendi (2026-12-11).
 
 Etiket, bir cümleye takılan addır. İşi dağınık notlardaki aynı konuyu
 birleştirmek: `#aggregate` etiketine tıklayınca o adı taşıyan bütün

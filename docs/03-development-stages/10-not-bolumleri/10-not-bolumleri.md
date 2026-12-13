@@ -1,6 +1,6 @@
 # 10 — Notun bölümleri
 
-Change: `10-not-bolumleri`. Karar: [ADR-0036](../../02-architecture/adr/tr/0036-not-bolumleri.md).
+Change: `10-note-sections`. Karar: [ADR-0036](../../02-architecture/adr/tr/0036-not-bolumleri.md).
 
 Bir not artık tek bir gövde değil, **sayfalardan** oluşuyor. Notun kendisi
 birinci sayfa; eklediğin her bölüm bir sonraki sayfa. Her sayfanın kendi

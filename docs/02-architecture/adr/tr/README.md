@@ -47,6 +47,7 @@ Biçim ve disiplin [ADR-0001](0001-adr-sablonu.md) içinde. Yeni karar yazarken
 | [0034](0034-turkce-metin-karsilastirma.md) | Türkçe metin karşılaştırma | Harf katlaması veritabanında (`locale: "tr"`); kullanıcı metnine `ToLower` uygulanmaz; etikette harf büyüklüğü ayrımdır |
 | [0035](0035-arama-karsilastirmasi.md) | Arama karşılaştırması | Aramada katlama metin dizininin dilinden gelir (`turkish`); `collation` arama yolunda sessizce yok sayılıyor; aranabilir metin ayrı koleksiyonda satır satır durur |
 | [0036](0036-not-bolumleri.md) | Not bölümleri ve sayfalar | Bölüm kendi kaydı ve bir sayfa; not birinci sayfa; bölümler düz, ara başlık gövdeden türetilir; sıra saklanır, numara hesaplanır |
+| [0037](0037-posta-gonderimi.md) | Posta gönderimi | Arka uç yalnız yapılandırmadan gelen tek posta sunucusuna çıkar; SMTP, HTTP API değil; ADR-0020'nin "hiç çıkmaz" maddesi düştü, geri kalanı yürürlükte |
 
 ## Durum
 
@@ -61,6 +62,7 @@ yazıldı. Altısı sonradan yazıldı:
 | [0034](0034-turkce-metin-karsilastirma.md) | 2026-12-11 | 08 — etiket |
 | [0035](0035-arama-karsilastirmasi.md) | 2026-12-11 | 09 — arama kutusu |
 | [0036](0036-not-bolumleri.md) | 2026-12-12 | 10 — not bölümleri |
+| [0038](0038-guvenlik-basliklari-ve-tarama.md) | Güvenlik başlıkları ve bağımlılık taraması | Yanıt başlıkları Go ve nginx'te birlikte; CSP satır içi script'e izin vermiyor; `govulncheck` ve `npm audit` derleme hattında; Go yama sürümü sabit |
 
 İlk beşi kod yazılırken doğdu. [0036](0036-not-bolumleri.md) ise aşamanın
 kodu yazılmadan önce, change'in girdisi olarak yazıldı.

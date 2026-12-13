@@ -1,6 +1,6 @@
 # 07 — Not açıklaması
 
-Change: `07-not-aciklamasi` · arşivlendi (2026-12-11).
+Change: `07-inline-annotations` · arşivlendi (2026-12-11).
 
 Ürünün çekirdeği: gövdede bir cümle seçiliyor, altına bir açıklama
 bağlanıyor, açıklamanın içine istenildiği kadar yazı yazılıyor. Not
@@ -15,7 +15,7 @@ grup 6     resim          BITTI
 grup 7     kaynaklar      BITTI
 ```
 
-**Etiket bu change'den çıktı** ve `08-etiket` oldu. Kuralları (etiket
+**Etiket bu change'den çıktı** ve `08-tag-index` oldu. Kuralları (etiket
 adının normalleştirilmesi, sınırlar) 07'de yazıldı ve yerinde duruyor;
 08 onların üstüne biniyor.
 

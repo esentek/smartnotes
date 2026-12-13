@@ -1,8 +1,8 @@
 # Yetenekler
 
-On üç yetenek var: **on bir ürün yeteneği** ve **iki platform yeteneği**.
-On birinin `MUST` düzeyindeki tanımı `openspec/specs/<yetenek>/spec.md`
-içindedir; `note-sharing` henüz yazılmadı, spec'i yok.
+On dört yetenek var: **on iki ürün yeteneği** ve **iki platform yeteneği**.
+On ikisinin `MUST` düzeyindeki tanımı `openspec/specs/<yetenek>/spec.md`
+içindedir; `note-sharing` sürüm 1'in dışında bırakıldı, spec'i yok.
 
 Bu dosya yetenekleri sayar ve aralarındaki bağı gösterir — senaryoları tekrarlamaz.
 
@@ -20,7 +20,8 @@ Bu dosya yetenekleri sayar ve aralarındaki bağı gösterir — senaryoları te
 `tag-index` | Açıklama etiketleri, defter çapında tarama, sonuç sayfası | `notes` | çalışıyor |
 `note-search` | Başlık, gövde ve açıklama kapsamlarında arama, Türkçe metin dizini | `notes` | çalışıyor |
 `skill-forms` | Yapıştırılan skill çıktısını dil notuna çevirme | `notes` | çalışıyor |
-`note-sharing` | Not başına salt okunur paylaşım | `notes` | **yok** |
+`account-management` | Hesap sayfası: kullanıcı bilgileri, defter özeti, şifre değiştirme | `identity` + `notes` | çalışıyor |
+`note-sharing` | Not başına salt okunur paylaşım | `notes` | **sürüm 1 dışı** |
 
 ## Platform yetenekleri
 
@@ -147,19 +148,19 @@ oluyor; bu üç yeri birden etkiliyor:
   sonra siliniyor: sahipsiz kalan bölüm görünmez, ama bölümsüz kalan not
   kullanıcıya boş bir sayfa gösterirdi.
 
-### Paylaşım × statü
+### Paylaşım × her şey — yazılmadı
 
-Bir notun **iki** statüsü olabilir: sahibinin statüsü ve alıcının statüsü. İkisi
-birbirinden bağımsızdır. Sahibin notu Okunanlar'dayken alıcı kendi görünümünde
-Okunacaklar seçebilir.
+Aşağıdakiler `note-sharing` yazıldığında çözülmesi gereken kesişmeler. Burada
+duruyorlar çünkü **tasarımın parçası**; yapılmamış olan spec ve kod.
 
-Bu yüzden statü, paylaşım kaydında da ayrıca saklanır.
-
-### Paylaşım × salt okunurluk
-
-Alıcı notu **değiştiremez** ve bu bir güvenlik sınırıdır — arayüzde düğmeyi
-gizlemek yetmez, sunucu reddeder. Alıcının yapabildiği tek yazma işlemi kendi
-statüsünü seçmektir.
+- **Statü.** Bir notun iki statüsü olur: sahibinki ve alıcınınki. İkisi
+  bağımsız; sahibin notu Okunanlar'dayken alıcı Okunacaklar seçebilmeli. Yani
+  statü notun üstünde değil, paylaşım kaydının üstünde durmak zorunda.
+- **Salt okunurluk.** Alıcı notu değiştirememeli ve bu bir **güvenlik
+  sınırı**: arayüzde düğmeyi gizlemek yetmez, sunucunun reddetmesi gerekir.
+  ADR-0012'nin "her sorgu kullanıcı kimliğiyle" kuralı, "her sorgu kullanıcı
+  kimliği VE erişim seviyesiyle" hâline gelir.
+- **Yer.** Konu ağacı sahibin ağacı; paylaşılan not oraya girmez.
 
 ## Kapsam dışı
 

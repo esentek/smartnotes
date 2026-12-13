@@ -432,7 +432,7 @@ ise gerçek saatle üretilmiş jetonla yapılıyor.
 ## Change niçin uzun açık kaldı
 
 Arka uç değişmediği sürece her tasarım düzeltmesi için ayrı change açmak,
-işin kendisinden uzun sürüyor. Bu yüzden `05-not-yuzeyi` arşivlenmeden
+işin kendisinden uzun sürüyor. Bu yüzden `05-note-surface` arşivlenmeden
 duruyordu ve yüzeye ait her yeni iş oraya görev olarak eklendi — on iki
 grup, 63 görev.
 

@@ -1,5 +1,11 @@
 # ADR-0027 — Güvenlik tabanı
 
+> **ADR-0038 iki açık soruyu kapattı.** Bu ADR'nin "koda bırakılan"
+> başlığı altında duran iki madde — güvenlik başlıkları ve `gosec` /
+> `govulncheck`'in derleme adımına girip girmeyeceği — karara bağlandı:
+> [ADR-0038](0038-guvenlik-basliklari-ve-tarama.md). Bu ADR'nin 29
+> kuralı aynen yürürlükte; hiçbiri düşmedi.
+
 - **Durum:** Kabul edildi
 - **Tarih:** 2026-12-07
 - **Karar sahibi:** Yazılım geliştirici

@@ -66,7 +66,7 @@ iplik | `Annotation.Turns` | Halkaların sıralı listesi |
 parça | `ThreadPart` | İplik kutusunun üç ana kısmından biri: Etiketler, Açıklamalar, Dil notu |
 parça sırası | `Annotation.PartOrder` | Parçaların kullanıcının verdiği sırası. Parça **adıyla** saklanır, konumla değil |
 etiket | `Tag` | Açıklamaya takılan ad. Ayrı koleksiyon yok, gömülü |
-paylaşım | `NoteShare` | Bir notun bir hesaba salt okunur verilmesi |
+paylaşım | `NoteShare` | Bir notun bir hesaba salt okunur verilmesi. **Sürüm 1'de yok**; terim tasarım için duruyor |
 sahip | `OwnerID` | Notu oluşturan hesap |
 alıcı | `RecipientID` | Paylaşımı alan hesap |
 
@@ -173,6 +173,14 @@ hesap, kullanıcı | `User` | E-posta + şifre özütü |
 şifre özütü | `PasswordHash` | bcrypt çıktısı. Şifrenin kendisi saklanmaz |
 oturum | `Session` | Jeton + kullanıcı + son kullanma |
 jeton | `Token` | Rastgele değer. İstemci her istekte gönderir |
+doğrulama kodu | `Verification` | Posta kutusuna giden kod. Özütü saklanır, kendisi değil |
+kodun amacı | `Purpose` | `register` ya da `password-reset`. İkisi ayrı kayıt |
+hesap sayfası | `AccountPage` | Kullanıcı bilgileri ve defter özeti |
+defter özeti | `DeskSummary` | Dört sayı: not, konu başlığı, açıklama, etiket |
+
+**"Defter" neden `Desk`:** arayüzde kullanıcının bütün kayıtlarının toplamına
+"defter" deniyor ve ekranın kabuğu zaten `Desk`. `Notebook` denseydi `Note` ile
+karışırdı — bir not ile notların toplamı aynı kökten iki tip olurdu.
 
 ## Kullanılmayan terimler
 

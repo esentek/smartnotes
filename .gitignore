@@ -10,9 +10,8 @@ smartnots/backend/server
 smartnots/frontend/node_modules
 smartnots/frontend/dist
 
-# Eski arka uçtan taşınacak parçaların geçici kopyası.
-# Faz 05'te domain'e taşınınca bu klasör silinir; depoya girmesine gerek yok.
-# Ayrıntı: referans/eski-backend/README.md
+# Eski arka ucun kopyası. Yalnız yerelde duruyor: yeniden yazım bitti ve
+# depoya girmesinin bir faydası yok — kaynak değil, hatıra.
 referans/
 
 # Kullanıcının yüklediği resimler — ADR-0033.

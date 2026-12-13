@@ -30,16 +30,17 @@ docs/03-development-stages/
   02-identity/       change: 02-identity
   03-konu-agaci/     change: 03-topic-tree
   04-not/            change: 04-reading-notes
-  05-yuzey/          change: 05-not-yuzeyi
-  06-zengin-metin/   change: 06-zengin-metin
-  07-not-aciklamasi/ change: 07-not-aciklamasi
-  08-etiket/         change: 08-etiket
-  09-arama-kutusu/   change: 09-notlarda-arama-kutusu
-  10-not-bolumleri/  change: 10-not-bolumleri
-  11-skill-formlari/ change: 11-skill-formlari
+  05-yuzey/          change: 05-note-surface
+  06-rich-text/   change: 06-rich-text
+  07-inline-annotations/ change: 07-inline-annotations
+  08-tag-index/         change: 08-tag-index
+  09-arama-kutusu/   change: 09-note-search
+  10-note-sections/  change: 10-note-sections
+  11-skill-forms/ change: 11-skill-forms
+  12-mail-and-account/ change: 12-mail-and-account
 ```
 
-On bir change'in **hepsi** arşivde (`openspec/changes/archive/`) ve delta
+On iki change'in **hepsi** arşivde (`openspec/changes/archive/`) ve delta
 spec'lerinin tamamı ana spec'e geçti. Açık change yok.
 
 ## Aşamalar
@@ -59,10 +60,11 @@ spec'lerinin tamamı ana spec'e geçti. Açık change yok.
 09 | [Arama kutusu](09-arama-kutusu/09-arama-kutusu.md) | 2026-12-11 | Header'da arama kapsülü ve dört kapsam çipi, açılır sonuç listesi, eşleşen sözün vurgulanması, kendi adresi olan tam sayfa sonuç, aranabilir düz metin koleksiyonu ve Türkçe metin dizini, yeniden kurma komutu |
 10 | [Notun bölümleri](10-not-bolumleri/10-not-bolumleri.md) | 2026-12-12 | Bölüm kendi kaydı ve kendi sayfası, notun kendisi birinci sayfa, sıra ve sayfa numarası, gövdeden türeyen ara başlık, konu ağacında notun sayfaları, bölümden bölüme referans ve silmede sökülmesi, bölüm gövdesine açıklama ve etiket, aramada her sayfanın kendi satırı |
 11 | [Dil notu](11-skill-formlari/11-skill-formlari.md) | 2026-12-13 | Uygulamanın hazırladığı prompt, kullanıcının kendi dil modelinde çalıştırması, dönen JSON'un forma dönmesi, iki şema, soru-cevap kuyruğu ve gruplama, dil notuna ad verme, ipliğin üç parçası ve açılıp kapanması, iki seviyede sıralama, `skills/` klasörünün kalkması
+12 | [Posta ve hesap](12-posta-ve-hesap/12-posta-ve-hesap.md) | 2026-12-13 | Doğrulama kodunun gerçek e-postayla gitmesi, `net/smtp` göndericisi ve açılışta bağlantı denemesi, doğrulama kodunun amacı, şifremi unuttum akışı, şifre değiştirme ve oturumların düşmesi, defter özeti, ayarlar menüsünde hesap girişi ve ayrı zeminde çıkış, sol menülü hesap sayfası
 
 ## Yetenekler nerede duruyor
 
-On bir ürün yeteneğinden onu çalışıyor. Kalan biri henüz hiç yazılmadı.
+On iki ürün yeteneğinden on biri çalışıyor. Kalan biri **sürüm 1'in dışında**.
 
 | Yetenek | Durum | Aşama |
 |---|---|---|
@@ -76,17 +78,29 @@ On bir ürün yeteneğinden onu çalışıyor. Kalan biri henüz hiç yazılmad�
 `section-navigation` | çalışıyor | 10 |
 `section-references` | çalışıyor | 10 |
 `skill-forms` | çalışıyor | 11 |
-`note-sharing` | **yok** | — |
+`account-management` | çalışıyor | 12 |
+`note-sharing` | **sürüm 1 kapsamı dışında** | — |
 
 ## Sırada
 
-**12 — not paylaşımı (`note-sharing`).** Bir notu başka bir hesaba salt okunur
-açmak. Alıcı notu ve açıklamalarını görüyor, değiştiremiyor; kendi listesinde
-"Bana paylaşılanlar" altında duruyor. İki yeri baştan düşünmek gerekiyor:
-alıcının **kendi** statüsü (sahibin statüsünden bağımsız, paylaşım kaydında
-saklanıyor) ve salt okunurluğun bir güvenlik sınırı olması (düğmeyi gizlemek
-yetmez, sunucu reddeder).
+**Sürüm 1 kapandı.** Tek kullanıcının kendi defterini tuttuğu uygulama bitti:
+okuma, açıklama, etiket, arama, bölüm, dil notu ve hesap yönetimi çalışıyor.
+
+**Not paylaşımı (`note-sharing`) bilinçli olarak dışarıda bırakıldı**, unutulmadı.
+Gerekçe: paylaşım uygulamayı tek kullanıcılıktan çok kullanıcılıya geçiriyor ve
+bu bir özellik eklemesi değil bir model değişikliği. Üç şeyi baştan düşünmeyi
+gerektiriyor:
+
+- **Alıcının kendi statüsü.** Sahibin "okundu"su alıcıyı bağlamıyor; statü notta
+  değil paylaşım kaydında durmak zorunda.
+- **Salt okunurluğun bir güvenlik sınırı olması.** Düğmeyi gizlemek yetmiyor;
+  her yazma ucunun sunucuda reddetmesi gerekiyor —
+  [ADR-0012](../02-architecture/adr/tr/0012-kayit-sahipligi.md)'nin "her sorgu
+  kullanıcı kimliğiyle" kuralı "her sorgu kullanıcı kimliği VE erişim
+  seviyesiyle" hâline geliyor.
+- **Alıcının defterinde nerede duracağı.** Konu ağacı sahibin ağacı; paylaşılan
+  not oraya girmiyor.
 
 Ürün tarifi
 [01-kullanici-akislari](../01-project-design/01-kullanici-akislari/01-kullanici-akislari.md)
-içinde, mimari zemini ADR'lerde; yapılmamış olan spec ve koddur.
+içinde duruyor; yapılmamış olan spec ve koddur.
