@@ -1,6 +1,4 @@
-// ROL:     DOMAIN
-//          Ad biçimi, derinlik sınırı ve döngü yasağının testleri.
-// KALIP:   -
+// Ad biçimi, derinlik sınırı ve döngü yasağının testleri.
 
 package domain_test
 

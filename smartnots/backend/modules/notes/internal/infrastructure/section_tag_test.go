@@ -1,7 +1,5 @@
-// ROL:     DRIVEN ADAPTER
-//          Etiket sorgusunun bölümleri de taradığının gerçek MongoDB'ye
-//          karşı testleri (10 design → karar 11).
-// KALIP:   -
+// Etiket sorgusunun bölümleri de taradığının gerçek MongoDB'ye
+// karşı testleri (10 design → karar 11).
 
 package infrastructure_test
 
@@ -18,7 +16,7 @@ import (
 )
 
 // etiketliBolumDepo, etiket index'leri de kurulu bir ortam döner.
-func etiketliBolumDepo(t *testing.T) (
+func taggedSectionStore(t *testing.T) (
 	*infrastructure.SectionRepository,
 	*infrastructure.NoteRepository,
 	*infrastructure.TagIndex,
@@ -26,7 +24,7 @@ func etiketliBolumDepo(t *testing.T) (
 ) {
 	t.Helper()
 
-	r, notes, not := bolumDepo(t)
+	r, notes, not := sectionStore(t)
 
 	if _, err := mongodb.EnsureIndexes(context.Background(), paylasilanDB,
 		[]mongodb.IndexSet{
@@ -43,8 +41,8 @@ func etiketliBolumDepo(t *testing.T) (
 //
 // Adı "sayi" DEĞİL: o ad tag_index_test.go içinde zaten var ve farklı
 // bir tip alıyor. Aynı pakette aynı ada iki fonksiyon yazılamıyor.
-func bolumSayisi(liste []application.TagCount, tag string) int {
-	for _, c := range liste {
+func sectionCount(rows []application.TagCount, tag string) int {
+	for _, c := range rows {
 		if c.Tag == tag {
 			return c.Count
 		}
@@ -55,27 +53,27 @@ func bolumSayisi(liste []application.TagCount, tag string) int {
 // --- Görev 6.1: bölümde kullanılan etiket listeye giriyor ---
 
 func TestTagUsedOnlyInASectionAppearsInTheList(t *testing.T) {
-	r, _, tags, not := etiketliBolumDepo(t)
+	r, _, tags, not := taggedSectionStore(t)
 	ctx := context.Background()
 
-	bolum := bolumEkle(t, r, not, "Aggregate")
-	aid, err := r.AddAnnotation(ctx, kullanici, not, bolum, "cümle")
+	section := addSection(t, r, not, "Aggregate")
+	aid, err := r.AddAnnotation(ctx, kullanici, not, section, "cümle")
 	if err != nil {
 		t.Fatalf("açıklama eklenemedi: %v", err)
 	}
 	if err := r.AddTag(
-		ctx, kullanici, not, bolum, aid, "YalnizBolumde"); err != nil {
+		ctx, kullanici, not, section, aid, "YalnizBolumde"); err != nil {
 		t.Fatalf("etiket takılamadı: %v", err)
 	}
 
-	liste, err := tags.ListTags(ctx, kullanici)
+	rows, err := tags.ListTags(ctx, kullanici)
 	if err != nil {
 		t.Fatalf("etiketler okunamadı: %v", err)
 	}
 
 	// Bu tarama olmadan kullanıcı etiketlediği şeyi BULAMAZDI ve hata
 	// da almazdı — sessiz kayıp.
-	if n := bolumSayisi(liste, "YalnizBolumde"); n != 1 {
+	if n := sectionCount(rows, "YalnizBolumde"); n != 1 {
 		t.Fatalf("bölümdeki etiket listede %d, 1 beklenirdi", n)
 	}
 }
@@ -83,7 +81,7 @@ func TestTagUsedOnlyInASectionAppearsInTheList(t *testing.T) {
 // --- Görev 6.2: sayım iki kaynağı topluyor ---
 
 func TestTagCountSumsNoteAndSectionUses(t *testing.T) {
-	r, notes, tags, not := etiketliBolumDepo(t)
+	r, notes, tags, not := taggedSectionStore(t)
 	ctx := context.Background()
 
 	// Notun kendi açıklamasına bir kez.
@@ -97,32 +95,32 @@ func TestTagCountSumsNoteAndSectionUses(t *testing.T) {
 	}
 
 	// Bölümün açıklamalarına iki kez.
-	bolum := bolumEkle(t, r, not, "Aggregate")
+	section := addSection(t, r, not, "Aggregate")
 	for i := 0; i < 2; i++ {
-		aid, err := r.AddAnnotation(ctx, kullanici, not, bolum, "cümle")
+		aid, err := r.AddAnnotation(ctx, kullanici, not, section, "cümle")
 		if err != nil {
 			t.Fatalf("açıklama eklenemedi: %v", err)
 		}
 		if err := r.AddTag(
-			ctx, kullanici, not, bolum, aid, "Ortak"); err != nil {
+			ctx, kullanici, not, section, aid, "Ortak"); err != nil {
 			t.Fatalf("etiket takılamadı: %v", err)
 		}
 	}
 
-	liste, err := tags.ListTags(ctx, kullanici)
+	rows, err := tags.ListTags(ctx, kullanici)
 	if err != nil {
 		t.Fatalf("etiketler okunamadı: %v", err)
 	}
 
 	// AD ÜZERİNDEN BİRLEŞİYOR: aynı ad tek satır, sayı toplanıyor
 	// (ADR-0011 etiketi bir ad sayıyor).
-	if n := bolumSayisi(liste, "Ortak"); n != 3 {
+	if n := sectionCount(rows, "Ortak"); n != 3 {
 		t.Fatalf("sayı %d, 3 beklenirdi", n)
 	}
 
 	// Tek satır olduğunu da doğruluyoruz.
 	kac := 0
-	for _, c := range liste {
+	for _, c := range rows {
 		if c.Tag == "Ortak" {
 			kac++
 		}
@@ -135,7 +133,7 @@ func TestTagCountSumsNoteAndSectionUses(t *testing.T) {
 // --- Görev 6.3 ve 6.4: eşleşmeler ve sayfa bilgisi ---
 
 func TestTagMatchesComeFromBothCollections(t *testing.T) {
-	r, notes, tags, not := etiketliBolumDepo(t)
+	r, notes, tags, not := taggedSectionStore(t)
 	ctx := context.Background()
 
 	notAid, _ := notes.AddAnnotation(ctx, kullanici, not, "nottaki cümle")
@@ -144,10 +142,10 @@ func TestTagMatchesComeFromBothCollections(t *testing.T) {
 		t.Fatalf("etiket takılamadı: %v", err)
 	}
 
-	bolum := bolumEkle(t, r, not, "Aggregate nedir")
-	bolumAid, _ := r.AddAnnotation(ctx, kullanici, not, bolum, "bölümdeki")
+	section := addSection(t, r, not, "Aggregate nedir")
+	sectionAID, _ := r.AddAnnotation(ctx, kullanici, not, section, "bölümdeki")
 	if err := r.AddTag(
-		ctx, kullanici, not, bolum, bolumAid, "Ortak"); err != nil {
+		ctx, kullanici, not, section, sectionAID, "Ortak"); err != nil {
 		t.Fatalf("etiket takılamadı: %v", err)
 	}
 
@@ -183,7 +181,7 @@ func TestTagMatchesComeFromBothCollections(t *testing.T) {
 	if bolumunki.SectionTitle != "Aggregate nedir" {
 		t.Fatalf("bölüm adı %q", bolumunki.SectionTitle)
 	}
-	if bolumunki.SectionID != bolum {
+	if bolumunki.SectionID != section {
 		t.Fatalf("bölüm kimliği %q", bolumunki.SectionID)
 	}
 
@@ -200,17 +198,17 @@ func TestTagMatchesComeFromBothCollections(t *testing.T) {
 }
 
 func TestTagMatchKeepsTheWholeAnnotation(t *testing.T) {
-	r, _, tags, not := etiketliBolumDepo(t)
+	r, _, tags, not := taggedSectionStore(t)
 	ctx := context.Background()
 
-	bolum := bolumEkle(t, r, not, "Aggregate")
-	aid, _ := r.AddAnnotation(ctx, kullanici, not, bolum, "işaretli cümle")
-	if _, err := r.AddTurn(ctx, kullanici, not, bolum, aid,
+	section := addSection(t, r, not, "Aggregate")
+	aid, _ := r.AddAnnotation(ctx, kullanici, not, section, "işaretli cümle")
+	if _, err := r.AddTurn(ctx, kullanici, not, section, aid,
 		domain.DocumentFromText("halkanın metni")); err != nil {
 		t.Fatalf("halka eklenemedi: %v", err)
 	}
 	if err := r.AddTag(
-		ctx, kullanici, not, bolum, aid, "Etiket"); err != nil {
+		ctx, kullanici, not, section, aid, "Etiket"); err != nil {
 		t.Fatalf("etiket takılamadı: %v", err)
 	}
 
@@ -232,17 +230,17 @@ func TestTagMatchKeepsTheWholeAnnotation(t *testing.T) {
 }
 
 func TestTagMatchesFilterOutUntaggedAnnotations(t *testing.T) {
-	r, _, tags, not := etiketliBolumDepo(t)
+	r, _, tags, not := taggedSectionStore(t)
 	ctx := context.Background()
 
-	bolum := bolumEkle(t, r, not, "Aggregate")
-	etiketli, _ := r.AddAnnotation(ctx, kullanici, not, bolum, "etiketli")
+	section := addSection(t, r, not, "Aggregate")
+	etiketli, _ := r.AddAnnotation(ctx, kullanici, not, section, "etiketli")
 	if _, err := r.AddAnnotation(
-		ctx, kullanici, not, bolum, "etiketsiz"); err != nil {
+		ctx, kullanici, not, section, "etiketsiz"); err != nil {
 		t.Fatalf("eklenemedi: %v", err)
 	}
 	if err := r.AddTag(
-		ctx, kullanici, not, bolum, etiketli, "Etiket"); err != nil {
+		ctx, kullanici, not, section, etiketli, "Etiket"); err != nil {
 		t.Fatalf("etiket takılamadı: %v", err)
 	}
 
@@ -261,21 +259,21 @@ func TestTagMatchesFilterOutUntaggedAnnotations(t *testing.T) {
 }
 
 func TestSectionTagsDoNotLeakToOtherAccounts(t *testing.T) {
-	r, _, tags, not := etiketliBolumDepo(t)
+	r, _, tags, not := taggedSectionStore(t)
 	ctx := context.Background()
 
-	bolum := bolumEkle(t, r, not, "Aggregate")
-	aid, _ := r.AddAnnotation(ctx, kullanici, not, bolum, "cümle")
+	section := addSection(t, r, not, "Aggregate")
+	aid, _ := r.AddAnnotation(ctx, kullanici, not, section, "cümle")
 	if err := r.AddTag(
-		ctx, kullanici, not, bolum, aid, "Gizli"); err != nil {
+		ctx, kullanici, not, section, aid, "Gizli"); err != nil {
 		t.Fatalf("etiket takılamadı: %v", err)
 	}
 
-	liste, err := tags.ListTags(ctx, digeri)
+	rows, err := tags.ListTags(ctx, digeri)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
-	if n := bolumSayisi(liste, "Gizli"); n != -1 {
+	if n := sectionCount(rows, "Gizli"); n != -1 {
 		t.Fatalf("başka hesaba sızdı: %d", n)
 	}
 
@@ -291,12 +289,12 @@ func TestSectionTagsDoNotLeakToOtherAccounts(t *testing.T) {
 // --- Görev 6.5: bölüme topicId KOPYALANMIYOR ---
 
 func TestSectionDocumentHasNoTopicID(t *testing.T) {
-	r, _, _, not := etiketliBolumDepo(t)
+	r, _, _, not := taggedSectionStore(t)
 	ctx := context.Background()
 
-	bolum := bolumEkle(t, r, not, "Aggregate")
+	section := addSection(t, r, not, "Aggregate")
 
-	oid, err := bson.ObjectIDFromHex(bolum)
+	oid, err := bson.ObjectIDFromHex(section)
 	if err != nil {
 		t.Fatalf("kimlik çevrilemedi: %v", err)
 	}
@@ -311,7 +309,7 @@ func TestSectionDocumentHasNoTopicID(t *testing.T) {
 	// taşınınca ikinci bir `updateMany` gerekiyor ve okumada bir sorgu
 	// kazanmak için yazmada risk alınmıyor. Aynı karar bölüm için de
 	// verildi (10 design → karar 11).
-	if _, varMi := ham["topicId"]; varMi {
+	if _, found := ham["topicId"]; found {
 		t.Fatal("bölüme topicId kopyalanmış — ADR-0011'in reddettiği kalıp")
 	}
 }

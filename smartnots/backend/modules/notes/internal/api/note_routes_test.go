@@ -1,7 +1,5 @@
-// ROL:     DRIVING ADAPTER
-//          Not uçlarının testleri: durum kodları, rota sırası ve yanıt
-//          gövdesinde hangi alanların GÖRÜNMEDİĞİ.
-// KALIP:   Test Double (Fake)
+// Not uçlarının testleri: durum kodları, rota sırası ve yanıt
+// gövdesinde hangi alanların GÖRÜNMEDİĞİ.
 
 package api_test
 
@@ -29,7 +27,7 @@ import (
 // fakeNoteStore, rota testlerinin bellek içi not deposu.
 type fakeNoteStore struct {
 	rows  map[string]domain.Note
-	sayac int
+	count int
 }
 
 func newFakeNoteStore() *fakeNoteStore {
@@ -39,8 +37,8 @@ func newFakeNoteStore() *fakeNoteStore {
 func (f *fakeNoteStore) ekle(
 	userID, topicID, title string, status domain.ReadingStatus,
 ) string {
-	f.sayac++
-	id := fmt.Sprintf("n%d", f.sayac)
+	f.count++
+	id := fmt.Sprintf("n%d", f.count)
 	f.rows[id] = domain.Note{
 		ID: id, UserID: userID, TopicID: topicID, Title: title, Status: status,
 	}
@@ -50,8 +48,8 @@ func (f *fakeNoteStore) ekle(
 func (f *fakeNoteStore) Create(
 	_ context.Context, n domain.Note,
 ) (string, error) {
-	f.sayac++
-	id := fmt.Sprintf("n%d", f.sayac)
+	f.count++
+	id := fmt.Sprintf("n%d", f.count)
 	n.ID = id
 	f.rows[id] = n
 	return id, nil
@@ -101,22 +99,22 @@ func (f *fakeNoteStore) UpdateTitle(
 
 func (f *fakeNoteStore) UpdateBody(
 	_ context.Context, userID, id string,
-	body domain.Document, giden []string,
+	body domain.Document, removed []string,
 ) error {
 	return f.set(userID, id, func(n *domain.Note) {
 		n.Body = body
-		if len(giden) > 0 {
-			sil := make(map[string]bool, len(giden))
-			for _, g := range giden {
+		if len(removed) > 0 {
+			sil := make(map[string]bool, len(removed))
+			for _, g := range removed {
 				sil[g] = true
 			}
-			var kalan []domain.Annotation
+			var rest []domain.Annotation
 			for _, a := range n.Annotations {
 				if !sil[a.ID] {
-					kalan = append(kalan, a)
+					rest = append(rest, a)
 				}
 			}
-			n.Annotations = kalan
+			n.Annotations = rest
 		}
 	})
 }
@@ -124,8 +122,8 @@ func (f *fakeNoteStore) UpdateBody(
 func (f *fakeNoteStore) AddSource(
 	_ context.Context, userID, id string, s domain.Source,
 ) (domain.Source, error) {
-	f.sayac++
-	s.ID = fmt.Sprintf("kaynak-%d", f.sayac)
+	f.count++
+	s.ID = fmt.Sprintf("kaynak-%d", f.count)
 
 	err := f.set(userID, id, func(n *domain.Note) {
 		n.Sources = append(n.Sources, s)
@@ -142,15 +140,15 @@ func (f *fakeNoteStore) RemoveSource(
 	bulundu := false
 
 	err := f.set(userID, id, func(n *domain.Note) {
-		kalan := make([]domain.Source, 0, len(n.Sources))
+		rest := make([]domain.Source, 0, len(n.Sources))
 		for _, s := range n.Sources {
 			if s.ID == sourceID {
 				bulundu = true
 				continue
 			}
-			kalan = append(kalan, s)
+			rest = append(rest, s)
 		}
-		n.Sources = kalan
+		n.Sources = rest
 	})
 	if err != nil {
 		return err
@@ -199,7 +197,7 @@ func notUygulama(t *testing.T) (*fiber.App, *fakeTopics, *fakeNoteStore) {
 	t.Helper()
 
 	topics := newFakeTopics()
-	sayac := &fakeNotes{sayilar: map[string]int{}}
+	count := &fakeNotes{counts: map[string]int{}}
 	notes := newFakeNoteStore()
 	sections := newFakeSections(notes)
 
@@ -217,7 +215,7 @@ func notUygulama(t *testing.T) (*fiber.App, *fakeTopics, *fakeNoteStore) {
 				CreateTopic:   command.NewCreateTopicHandler(topics),
 				RenameTopic:   command.NewRenameTopicHandler(topics),
 				MoveTopic:     command.NewMoveTopicHandler(topics),
-				DeleteTopic:   command.NewDeleteTopicHandler(topics, sayac),
+				DeleteTopic:   command.NewDeleteTopicHandler(topics, count),
 				CreateNote:    command.NewCreateNoteHandler(notes, topics),
 				RenameNote:    command.NewRenameNoteHandler(notes),
 				UpdateBody:    command.NewUpdateBodyHandler(notes),
@@ -272,14 +270,15 @@ func notUygulama(t *testing.T) (*fiber.App, *fakeTopics, *fakeNoteStore) {
 				ListReadingStatuses: query.NewListReadingStatusesHandler(),
 				ListNotes:           query.NewListNotesHandler(notes, topics),
 				GetNote:             query.NewGetNoteHandler(notes),
-				ListTags:            query.NewListTagsHandler(sahteEtiketler{}),
-				GetTag:              query.NewGetTagHandler(sahteEtiketler{}),
+				ListTags:            query.NewListTagsHandler(fakeTags{}),
+				GetTag:              query.NewGetTagHandler(fakeTags{}),
 				CountNotes:          query.NewCountNotesHandler(notes),
 				ListSections:        query.NewListSectionsHandler(sections),
 				GetSection:          query.NewGetSectionHandler(sections),
 				ListSectionReferrers: query.NewListSectionReferrersHandler(
 					sections),
-				SearchNotes: query.NewSearchNotesHandler(sahteArama{}),
+				SearchNotes:    query.NewSearchNotesHandler(fakeSearch{}),
+				GetDeskSummary: query.NewGetDeskSummaryHandler(fakeSummary{}),
 			},
 		},
 		RequestTimeout: 2 * time.Second,
@@ -288,7 +287,7 @@ func notUygulama(t *testing.T) (*fiber.App, *fakeTopics, *fakeNoteStore) {
 	return app, topics, notes
 }
 
-func baslikAc(t *testing.T, topics *fakeTopics, name string) string {
+func openTopic(t *testing.T, topics *fakeTopics, name string) string {
 	t.Helper()
 
 	id, err := topics.Create(context.Background(), domain.Topic{
@@ -304,46 +303,46 @@ func baslikAc(t *testing.T, topics *fakeTopics, name string) string {
 
 func TestCreateNoteReturns201(t *testing.T) {
 	app, topics, _ := notUygulama(t)
-	baslik := baslikAc(t, topics, "Yazılım")
+	title := openTopic(t, topics, "Yazılım")
 
-	kod, govde := istek(t, app, http.MethodPost, "/api/v1/notes",
-		fmt.Sprintf(`{"topicId":%q,"title":"Aggregate nedir"}`, baslik))
+	code, body := req(t, app, http.MethodPost, "/api/v1/notes",
+		fmt.Sprintf(`{"topicId":%q,"title":"Aggregate nedir"}`, title))
 
-	if kod != http.StatusCreated {
-		t.Fatalf("durum kodu %d, beklenen 201 (gövde: %v)", kod, govde)
+	if code != http.StatusCreated {
+		t.Fatalf("durum kodu %d, beklenen 201 (gövde: %v)", code, body)
 	}
-	if govde["id"] == "" || govde["id"] == nil {
-		t.Errorf("yanıt kimlik taşımıyor: %v", govde)
+	if body["id"] == "" || body["id"] == nil {
+		t.Errorf("yanıt kimlik taşımıyor: %v", body)
 	}
 }
 
 func TestDeleteNoteReturns204(t *testing.T) {
 	app, topics, notes := notUygulama(t)
-	baslik := baslikAc(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, baslik, "Not", domain.StatusToRead)
+	title := openTopic(t, topics, "Yazılım")
+	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
 
-	kod, _ := istek(t, app, http.MethodDelete, "/api/v1/notes/"+id, "")
+	code, _ := req(t, app, http.MethodDelete, "/api/v1/notes/"+id, "")
 
-	if kod != http.StatusNoContent {
-		t.Fatalf("durum kodu %d, beklenen 204", kod)
+	if code != http.StatusNoContent {
+		t.Fatalf("durum kodu %d, beklenen 204", code)
 	}
 }
 
 func TestNoteReadEndpointsReturn200(t *testing.T) {
 	app, topics, notes := notUygulama(t)
-	baslik := baslikAc(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, baslik, "Not", domain.StatusToRead)
+	title := openTopic(t, topics, "Yazılım")
+	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
 
-	yollar := []string{
+	paths := []string{
 		"/api/v1/notes/" + id,
 		"/api/v1/notes/counts",
-		"/api/v1/topics/" + baslik + "/notes?status=to-read",
+		"/api/v1/topics/" + title + "/notes?status=to-read",
 	}
-	for _, yol := range yollar {
-		kod, govde := istek(t, app, http.MethodGet, yol, "")
-		if kod != http.StatusOK {
+	for _, path := range paths {
+		code, body := req(t, app, http.MethodGet, path, "")
+		if code != http.StatusOK {
 			t.Errorf("%s: durum kodu %d, beklenen 200 (gövde: %v)",
-				yol, kod, govde)
+				path, code, body)
 		}
 	}
 }
@@ -354,13 +353,13 @@ func TestCountsRouteIsNotSwallowedByTheIDRoute(t *testing.T) {
 	// 404 dönerdi.
 	app, _, _ := notUygulama(t)
 
-	kod, govde := istek(t, app, http.MethodGet, "/api/v1/notes/counts", "")
+	code, body := req(t, app, http.MethodGet, "/api/v1/notes/counts", "")
 
-	if kod != http.StatusOK {
-		t.Fatalf("durum kodu %d, beklenen 200 (gövde: %v)", kod, govde)
+	if code != http.StatusOK {
+		t.Fatalf("durum kodu %d, beklenen 200 (gövde: %v)", code, body)
 	}
-	if _, ok := govde["counts"]; !ok {
-		t.Fatalf("sayı ucu yerine başka bir şey döndü: %v", govde)
+	if _, ok := body["counts"]; !ok {
+		t.Fatalf("sayı ucu yerine başka bir şey döndü: %v", body)
 	}
 }
 
@@ -372,48 +371,48 @@ func TestCountsRouteIsNotSwallowedByTheIDRoute(t *testing.T) {
 // (07 design → karar 18).
 func TestSourceEndpointsAreWired(t *testing.T) {
 	app, topics, notes := notUygulama(t)
-	baslik := baslikAc(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, baslik, "Not", domain.StatusToRead)
+	title := openTopic(t, topics, "Yazılım")
+	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
 
-	kod, govde := istek(t, app, http.MethodPost,
+	code, body := req(t, app, http.MethodPost,
 		"/api/v1/notes/"+id+"/sources",
 		`{"url":"https://example.com/x","label":"Makale"}`)
-	if kod != http.StatusCreated {
-		t.Fatalf("ekleme durumu %d, beklenen 201 (gövde: %v)", kod, govde)
+	if code != http.StatusCreated {
+		t.Fatalf("ekleme durumu %d, beklenen 201 (gövde: %v)", code, body)
 	}
 
-	kaynaklar, _ := govde["sources"].([]any)
-	if len(kaynaklar) != 1 {
-		t.Fatalf("%d kaynak döndü, beklenen 1", len(kaynaklar))
+	sources, _ := body["sources"].([]any)
+	if len(sources) != 1 {
+		t.Fatalf("%d kaynak döndü, beklenen 1", len(sources))
 	}
 
-	ilk, _ := kaynaklar[0].(map[string]any)
-	sid, _ := ilk["id"].(string)
+	first, _ := sources[0].(map[string]any)
+	sid, _ := first["id"].(string)
 	if sid == "" {
 		t.Fatal("kaynak kimliği dönmedi")
 	}
 
-	kod, govde = istek(t, app, http.MethodDelete,
+	code, body = req(t, app, http.MethodDelete,
 		"/api/v1/notes/"+id+"/sources/"+sid, "")
-	if kod != http.StatusOK {
-		t.Fatalf("silme durumu %d, beklenen 200 (gövde: %v)", kod, govde)
+	if code != http.StatusOK {
+		t.Fatalf("silme durumu %d, beklenen 200 (gövde: %v)", code, body)
 	}
 
-	kalan, _ := govde["sources"].([]any)
-	if len(kalan) != 0 {
-		t.Errorf("%d kaynak kaldı, beklenen 0", len(kalan))
+	rest, _ := body["sources"].([]any)
+	if len(rest) != 0 {
+		t.Errorf("%d kaynak kaldı, beklenen 0", len(rest))
 	}
 }
 
 func TestNotePatchEndpointsReturn200(t *testing.T) {
 	app, topics, notes := notUygulama(t)
-	baslik := baslikAc(t, topics, "Yazılım")
-	hedef := baslikAc(t, topics, "Spor")
-	id := notes.ekle(kullanici, baslik, "Not", domain.StatusToRead)
+	title := openTopic(t, topics, "Yazılım")
+	hedef := openTopic(t, topics, "Spor")
+	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
 
 	durumlar := []struct {
-		yol   string
-		govde string
+		path string
+		body string
 	}{
 		{"/api/v1/notes/" + id + "/title", `{"title":"Yeni ad"}`},
 		// Gövde BELGE olarak gidiyor, dize olarak değil
@@ -425,10 +424,10 @@ func TestNotePatchEndpointsReturn200(t *testing.T) {
 		{"/api/v1/notes/" + id + "/topic", fmt.Sprintf(`{"topicId":%q}`, hedef)},
 	}
 	for _, d := range durumlar {
-		kod, govde := istek(t, app, http.MethodPatch, d.yol, d.govde)
-		if kod != http.StatusOK {
+		code, body := req(t, app, http.MethodPatch, d.path, d.body)
+		if code != http.StatusOK {
 			t.Errorf("%s: durum kodu %d, beklenen 200 (gövde: %v)",
-				d.yol, kod, govde)
+				d.path, code, body)
 		}
 	}
 }
@@ -437,30 +436,30 @@ func TestNoteResponseHidesInternalFields(t *testing.T) {
 	// userId yanıta GİRMEMELİ: kimin olduğu istemciye söylenmez, zaten
 	// yalnız sahibine dönüyor. updatedAt de bir saklama detayı.
 	app, topics, notes := notUygulama(t)
-	baslik := baslikAc(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, baslik, "Not", domain.StatusToRead)
+	title := openTopic(t, topics, "Yazılım")
+	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
 
-	_, govde := istek(t, app, http.MethodGet, "/api/v1/notes/"+id, "")
+	_, body := req(t, app, http.MethodGet, "/api/v1/notes/"+id, "")
 
 	for _, yasak := range []string{"userId", "updatedAt"} {
-		if _, ok := govde[yasak]; ok {
-			t.Errorf("%q alanı yanıta sızdı: %v", yasak, govde)
+		if _, ok := body[yasak]; ok {
+			t.Errorf("%q alanı yanıta sızdı: %v", yasak, body)
 		}
 	}
 }
 
 func TestNoteErrorCodesAreReadableInTheBody(t *testing.T) {
 	app, topics, notes := notUygulama(t)
-	baslik := baslikAc(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, baslik, "Not", domain.StatusToRead)
+	title := openTopic(t, topics, "Yazılım")
+	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
 
 	durumlar := []struct {
-		ad     string
-		metot  string
-		yol    string
-		govde  string
-		kod    int
-		bekKod string
+		name     string
+		metot    string
+		path     string
+		body     string
+		code     int
+		wantCode string
 	}{
 		{
 			"başlıksız not", http.MethodPost, "/api/v1/notes",
@@ -470,7 +469,7 @@ func TestNoteErrorCodesAreReadableInTheBody(t *testing.T) {
 		{
 			"zararlı kaynak linki", http.MethodPost, "/api/v1/notes",
 			fmt.Sprintf(`{"topicId":%q,"title":"X","sourceUrl":"javascript:alert(1)"}`,
-				baslik),
+				title),
 			http.StatusBadRequest, "note.source_url_invalid",
 		},
 		{
@@ -485,17 +484,17 @@ func TestNoteErrorCodesAreReadableInTheBody(t *testing.T) {
 	}
 
 	for _, d := range durumlar {
-		t.Run(d.ad, func(t *testing.T) {
-			kod, govde := istek(t, app, d.metot, d.yol, d.govde)
-			if kod != d.kod {
+		t.Run(d.name, func(t *testing.T) {
+			code, body := req(t, app, d.metot, d.path, d.body)
+			if code != d.code {
 				t.Errorf("durum kodu %d, beklenen %d (gövde: %v)",
-					kod, d.kod, govde)
+					code, d.code, body)
 			}
-			if govde["code"] != d.bekKod {
-				t.Errorf("hata kodu %v, beklenen %q", govde["code"], d.bekKod)
+			if body["code"] != d.wantCode {
+				t.Errorf("hata kodu %v, beklenen %q", body["code"], d.wantCode)
 			}
-			if govde["message"] == "" || govde["message"] == nil {
-				t.Errorf("mesaj boş: %v", govde)
+			if body["message"] == "" || body["message"] == nil {
+				t.Errorf("mesaj boş: %v", body)
 			}
 		})
 	}
@@ -505,16 +504,16 @@ func TestNotePathParameterBeatsTheBody(t *testing.T) {
 	// Gövdeden gelen bir `id` alanı yol parametresini EZEMEZ: adres en
 	// bağlayıcı olan. Ezebilseydi kullanıcı başka bir notu güncelleyebilirdi.
 	app, topics, notes := notUygulama(t)
-	baslik := baslikAc(t, topics, "Yazılım")
-	hedef := notes.ekle(kullanici, baslik, "Hedef", domain.StatusToRead)
-	baska := notes.ekle(kullanici, baslik, "Başka", domain.StatusToRead)
+	title := openTopic(t, topics, "Yazılım")
+	hedef := notes.ekle(kullanici, title, "Hedef", domain.StatusToRead)
+	baska := notes.ekle(kullanici, title, "Başka", domain.StatusToRead)
 
-	kod, _ := istek(t, app, http.MethodPatch,
+	code, _ := req(t, app, http.MethodPatch,
 		"/api/v1/notes/"+hedef+"/title",
 		fmt.Sprintf(`{"id":%q,"title":"Değişti"}`, baska))
 
-	if kod != http.StatusOK {
-		t.Fatalf("durum kodu %d", kod)
+	if code != http.StatusOK {
+		t.Fatalf("durum kodu %d", code)
 	}
 	if notes.rows[hedef].Title != "Değişti" {
 		t.Errorf("yoldaki not değişmedi: %q", notes.rows[hedef].Title)
@@ -533,8 +532,8 @@ func TestNotePathParameterBeatsTheBody(t *testing.T) {
 func (f *fakeNoteStore) AddAnnotation(
 	_ context.Context, userID, noteID, selectedText string,
 ) (string, error) {
-	f.sayac++
-	id := fmt.Sprintf("%024d", f.sayac)
+	f.count++
+	id := fmt.Sprintf("%024d", f.count)
 	err := f.set(userID, noteID, func(n *domain.Note) {
 		n.Annotations = append(n.Annotations, domain.Annotation{
 			ID: id, SelectedText: selectedText,
@@ -551,8 +550,8 @@ func (f *fakeNoteStore) SetFormTurn(
 	_ context.Context, userID, noteID, annotationID string,
 	form domain.Form,
 ) (string, error) {
-	f.sayac++
-	id := fmt.Sprintf("t%d", f.sayac)
+	f.count++
+	id := fmt.Sprintf("t%d", f.count)
 	bulundu := false
 
 	err := f.set(userID, noteID, func(n *domain.Note) {
@@ -563,19 +562,19 @@ func (f *fakeNoteStore) SetFormTurn(
 			bulundu = true
 			for j := range n.Annotations[i].Turns {
 				if n.Annotations[i].Turns[j].Kind == domain.TurnKindForm {
-					kopya := form
-					n.Annotations[i].Turns[j].Form = &kopya
+					copyOf := form
+					n.Annotations[i].Turns[j].Form = &copyOf
 					id = n.Annotations[i].Turns[j].ID
 					return
 				}
 			}
-			kopya := form
+			copyOf := form
 			n.Annotations[i].Turns = append(n.Annotations[i].Turns,
 				domain.Turn{
 					ID:   id,
 					Seq:  domain.NextTurnSeq(n.Annotations[i]),
 					Kind: domain.TurnKindForm,
-					Form: &kopya,
+					Form: &copyOf,
 				})
 		}
 	})
@@ -614,8 +613,8 @@ func (f *fakeNoteStore) AddTurn(
 	_ context.Context, userID, noteID, annotationID string,
 	payload domain.Document,
 ) (string, error) {
-	f.sayac++
-	id := fmt.Sprintf("t%d", f.sayac)
+	f.count++
+	id := fmt.Sprintf("t%d", f.count)
 	bulundu := false
 	err := f.set(userID, noteID, func(n *domain.Note) {
 		for i := range n.Annotations {
@@ -676,15 +675,15 @@ func (f *fakeNoteStore) DeleteTurn(
 			if n.Annotations[i].ID != annotationID {
 				continue
 			}
-			var kalan []domain.Turn
+			var rest []domain.Turn
 			for _, t := range n.Annotations[i].Turns {
 				if t.ID == turnID {
 					bulundu = true
 					continue
 				}
-				kalan = append(kalan, t)
+				rest = append(rest, t)
 			}
-			n.Annotations[i].Turns = kalan
+			n.Annotations[i].Turns = rest
 		}
 	})
 	if err != nil {
@@ -703,98 +702,98 @@ func (f *fakeNoteStore) DeleteTurn(
 
 func TestAddAnnotationReturns201(t *testing.T) {
 	app, topics, notes := notUygulama(t)
-	baslik := baslikAc(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, baslik, "Not", domain.StatusToRead)
+	title := openTopic(t, topics, "Yazılım")
+	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
 
-	kod, govde := istek(t, app, http.MethodPost,
+	code, body := req(t, app, http.MethodPost,
 		"/api/v1/notes/"+id+"/annotations",
 		`{"selectedText":"Aggregate"}`)
 
-	if kod != http.StatusCreated {
-		t.Fatalf("durum kodu %d, beklenen 201 (gövde: %v)", kod, govde)
+	if code != http.StatusCreated {
+		t.Fatalf("durum kodu %d, beklenen 201 (gövde: %v)", code, body)
 	}
 
 	// Yanıt NOTUN TAMAMI: istemci gövdeye işareti koyabilmek için
 	// açıklamanın kimliğine ihtiyaç duyuyor.
-	anots, ok := govde["annotations"].([]any)
+	anots, ok := body["annotations"].([]any)
 	if !ok || len(anots) != 1 {
-		t.Fatalf("yanıt açıklamayı taşımıyor: %v", govde)
+		t.Fatalf("yanıt açıklamayı taşımıyor: %v", body)
 	}
-	ilk, _ := anots[0].(map[string]any)
-	if ilk["id"] == "" || ilk["id"] == nil {
-		t.Errorf("açıklama kimliği yok: %v", ilk)
+	first, _ := anots[0].(map[string]any)
+	if first["id"] == "" || first["id"] == nil {
+		t.Errorf("açıklama kimliği yok: %v", first)
 	}
 }
 
 func TestEmptySelectedTextIsRejected(t *testing.T) {
 	app, topics, notes := notUygulama(t)
-	baslik := baslikAc(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, baslik, "Not", domain.StatusToRead)
+	title := openTopic(t, topics, "Yazılım")
+	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
 
-	kod, govde := istek(t, app, http.MethodPost,
+	code, body := req(t, app, http.MethodPost,
 		"/api/v1/notes/"+id+"/annotations", `{"selectedText":"   "}`)
 
-	if kod != http.StatusBadRequest {
-		t.Fatalf("durum kodu %d, beklenen 400 (gövde: %v)", kod, govde)
+	if code != http.StatusBadRequest {
+		t.Fatalf("durum kodu %d, beklenen 400 (gövde: %v)", code, body)
 	}
-	if govde["code"] != "annotation.selected_text_invalid" {
-		t.Errorf("hata kodu %v", govde["code"])
+	if body["code"] != "annotation.selected_text_invalid" {
+		t.Errorf("hata kodu %v", body["code"])
 	}
 }
 
 func TestTurnRoutesAreRegistered(t *testing.T) {
 	app, topics, notes := notUygulama(t)
-	baslik := baslikAc(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, baslik, "Not", domain.StatusToRead)
+	title := openTopic(t, topics, "Yazılım")
+	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
 
 	// Açıklama uçtan açılıyor: kimliği de oradan öğreniyoruz.
-	_, govde := istek(t, app, http.MethodPost,
+	_, body := req(t, app, http.MethodPost,
 		"/api/v1/notes/"+id+"/annotations", `{"selectedText":"Aggregate"}`)
-	anots, _ := govde["annotations"].([]any)
+	anots, _ := body["annotations"].([]any)
 	if len(anots) == 0 {
 		t.Fatal("test kurgusu: açıklama açılamadı")
 	}
-	ilk, _ := anots[0].(map[string]any)
-	anotID, _ := ilk["id"].(string)
+	first, _ := anots[0].(map[string]any)
+	anotID, _ := first["id"].(string)
 
-	temel := "/api/v1/notes/" + id + "/annotations/" + anotID + "/turns"
+	base := "/api/v1/notes/" + id + "/annotations/" + anotID + "/turns"
 	payload := `{"payload":{"type":"doc","content":[{"type":"paragraph",` +
 		`"content":[{"type":"text","text":"tek transaction"}]}]}}`
 
 	// 201: yeni bir halka doğuyor.
-	kod, govde := istek(t, app, http.MethodPost, temel, payload)
-	if kod != http.StatusCreated {
-		t.Fatalf("halka ekleme durumu %d, beklenen 201 (gövde: %v)", kod, govde)
+	code, body := req(t, app, http.MethodPost, base, payload)
+	if code != http.StatusCreated {
+		t.Fatalf("halka ekleme durumu %d, beklenen 201 (gövde: %v)", code, body)
 	}
 
-	turnID := ilkHalkaKimligi(t, govde)
+	turnID := firstTurnID(t, body)
 
 	// 200: güncelleme ipliğin yeni hâlini döndürüyor.
-	kod, govde = istek(t, app, http.MethodPatch, temel+"/"+turnID, payload)
-	if kod != http.StatusOK {
-		t.Fatalf("halka güncelleme durumu %d, beklenen 200 (gövde: %v)", kod, govde)
+	code, body = req(t, app, http.MethodPatch, base+"/"+turnID, payload)
+	if code != http.StatusOK {
+		t.Fatalf("halka güncelleme durumu %d, beklenen 200 (gövde: %v)", code, body)
 	}
 
 	// 200, 204 DEĞİL: halka silindikten sonra ipliğin kalan hâli
 	// dönüyor ve istemci onu çiziyor.
-	kod, govde = istek(t, app, http.MethodDelete, temel+"/"+turnID, "")
-	if kod != http.StatusOK {
-		t.Fatalf("halka silme durumu %d, beklenen 200 (gövde: %v)", kod, govde)
+	code, body = req(t, app, http.MethodDelete, base+"/"+turnID, "")
+	if code != http.StatusOK {
+		t.Fatalf("halka silme durumu %d, beklenen 200 (gövde: %v)", code, body)
 	}
 }
 
 // ilkHalkaKimligi, yanıttaki ilk açıklamanın ilk halkasının kimliği.
-func ilkHalkaKimligi(t *testing.T, govde map[string]any) string {
+func firstTurnID(t *testing.T, body map[string]any) string {
 	t.Helper()
 
-	anots, _ := govde["annotations"].([]any)
+	anots, _ := body["annotations"].([]any)
 	if len(anots) == 0 {
-		t.Fatalf("yanıt açıklama taşımıyor: %v", govde)
+		t.Fatalf("yanıt açıklama taşımıyor: %v", body)
 	}
-	ilk, _ := anots[0].(map[string]any)
-	turns, _ := ilk["turns"].([]any)
+	first, _ := anots[0].(map[string]any)
+	turns, _ := first["turns"].([]any)
 	if len(turns) == 0 {
-		t.Fatalf("yanıt halka taşımıyor: %v", ilk)
+		t.Fatalf("yanıt halka taşımıyor: %v", first)
 	}
 	h, _ := turns[0].(map[string]any)
 	id, _ := h["id"].(string)
@@ -806,44 +805,44 @@ func ilkHalkaKimligi(t *testing.T, govde map[string]any) string {
 
 func TestTurnOnUnknownAnnotationReturns404(t *testing.T) {
 	app, topics, notes := notUygulama(t)
-	baslik := baslikAc(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, baslik, "Not", domain.StatusToRead)
+	title := openTopic(t, topics, "Yazılım")
+	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
 
 	// İçerik GEÇERLİ olmak zorunda: handler önce halkanın kurallarını
 	// doğruluyor, sonra açıklamayı arıyor. Boş içerik gönderilse 400
 	// dönerdi ve bu test 404'ü hiç sınamazdı.
-	kod, govde := istek(t, app, http.MethodPost,
+	code, body := req(t, app, http.MethodPost,
 		"/api/v1/notes/"+id+"/annotations/yok/turns",
 		`{"payload":{"type":"doc","content":[{"type":"paragraph",`+
 			`"content":[{"type":"text","text":"içerik"}]}]}}`)
 
 	// 404, 403 DEĞİL: kaydın var olup olmadığı sızdırılmıyor
 	// (ADR-0012).
-	if kod != http.StatusNotFound {
-		t.Fatalf("durum kodu %d, beklenen 404 (gövde: %v)", kod, govde)
+	if code != http.StatusNotFound {
+		t.Fatalf("durum kodu %d, beklenen 404 (gövde: %v)", code, body)
 	}
 }
 
 func TestEmptyTurnIsRejected(t *testing.T) {
 	app, topics, notes := notUygulama(t)
-	baslik := baslikAc(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, baslik, "Not", domain.StatusToRead)
+	title := openTopic(t, topics, "Yazılım")
+	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
 
-	_, govde := istek(t, app, http.MethodPost,
+	_, body := req(t, app, http.MethodPost,
 		"/api/v1/notes/"+id+"/annotations", `{"selectedText":"Aggregate"}`)
-	anots, _ := govde["annotations"].([]any)
-	ilk, _ := anots[0].(map[string]any)
-	anotID, _ := ilk["id"].(string)
+	anots, _ := body["annotations"].([]any)
+	first, _ := anots[0].(map[string]any)
+	anotID, _ := first["id"].(string)
 
-	kod, govde := istek(t, app, http.MethodPost,
+	code, body := req(t, app, http.MethodPost,
 		"/api/v1/notes/"+id+"/annotations/"+anotID+"/turns",
 		`{"payload":{"type":"doc","content":[]}}`)
 
-	if kod != http.StatusBadRequest {
-		t.Fatalf("durum kodu %d, beklenen 400 (gövde: %v)", kod, govde)
+	if code != http.StatusBadRequest {
+		t.Fatalf("durum kodu %d, beklenen 400 (gövde: %v)", code, body)
 	}
-	if govde["code"] != "annotation.turn_invalid" {
-		t.Errorf("hata kodu %v", govde["code"])
+	if body["code"] != "annotation.turn_invalid" {
+		t.Errorf("hata kodu %v", body["code"])
 	}
 }
 
@@ -873,13 +872,13 @@ func (f *fakeNoteStore) RemoveTag(
 			if n.Annotations[i].ID != annotationID {
 				continue
 			}
-			kalan := make([]string, 0, len(n.Annotations[i].Tags))
+			rest := make([]string, 0, len(n.Annotations[i].Tags))
 			for _, m := range n.Annotations[i].Tags {
 				if m != tag {
-					kalan = append(kalan, m)
+					rest = append(rest, m)
 				}
 			}
-			n.Annotations[i].Tags = kalan
+			n.Annotations[i].Tags = rest
 		}
 	})
 }
@@ -887,15 +886,15 @@ func (f *fakeNoteStore) RemoveTag(
 // sahteEtiketler, etiket uçlarının bağlı olduğunu sınamaya yeten
 // en küçük taklit. Toplamanın kendisi depo testlerinde, gerçek
 // MongoDB'ye karşı sınanıyor.
-type sahteEtiketler struct{}
+type fakeTags struct{}
 
-func (sahteEtiketler) ListTags(
+func (fakeTags) ListTags(
 	_ context.Context, _ string,
 ) ([]application.TagCount, error) {
 	return []application.TagCount{{Tag: "aggregate", Count: 2}}, nil
 }
 
-func (sahteEtiketler) FindByTag(
+func (fakeTags) FindByTag(
 	_ context.Context, _, tag string,
 ) ([]application.TagMatch, error) {
 	return []application.TagMatch{{
@@ -908,9 +907,9 @@ func (sahteEtiketler) FindByTag(
 // sahteArama, arama ucunun bağlı olduğunu sınamaya yeten en küçük
 // uyarlama. Aramanın KENDİSİ depo testlerinde sınanıyor; burada sorulan
 // soru "istek doğru handler'a ulaşıyor mu".
-type sahteArama struct{}
+type fakeSearch struct{}
 
-func (sahteArama) Search(
+func (fakeSearch) Search(
 	_ context.Context, _ string, kind domain.SearchKind, q string, _ int,
 ) ([]application.SearchHit, int, error) {
 	return []application.SearchHit{{
@@ -948,21 +947,21 @@ func TestSearchRouteIsNotSwallowedByTheIDRoute(t *testing.T) {
 			"rota /:id tarafından yutulmuş olabilir", res.StatusCode)
 	}
 
-	var cevap application.SearchResponse
-	if err := json.NewDecoder(res.Body).Decode(&cevap); err != nil {
+	var answer application.SearchResponse
+	if err := json.NewDecoder(res.Body).Decode(&answer); err != nil {
 		t.Fatalf("yanıt çözülemedi: %v", err)
 	}
 	_ = res.Body.Close()
 
-	if len(cevap.Hits) != 1 {
-		t.Fatalf("yanıt arama yanıtı değil: %+v", cevap)
+	if len(answer.Hits) != 1 {
+		t.Fatalf("yanıt arama yanıtı değil: %+v", answer)
 	}
-	if cevap.Hits[0].NoteTitle != "arama handler'ina ulasildi" {
-		t.Errorf("istek başka bir handler'a gitmiş: %+v", cevap.Hits[0])
+	if answer.Hits[0].NoteTitle != "arama handler'ina ulasildi" {
+		t.Errorf("istek başka bir handler'a gitmiş: %+v", answer.Hits[0])
 	}
 	// Kapsam ve söz handler'a GEÇİYOR: sorgu dizisi bağlanıyor.
-	if cevap.Hits[0].TopicName != "body" || cevap.Hits[0].Snippet != "aggregate" {
-		t.Errorf("sorgu dizisi handler'a geçmedi: %+v", cevap.Hits[0])
+	if answer.Hits[0].TopicName != "body" || answer.Hits[0].Snippet != "aggregate" {
+		t.Errorf("sorgu dizisi handler'a geçmedi: %+v", answer.Hits[0])
 	}
 }
 
@@ -978,7 +977,7 @@ func TestSearchRouteIsNotSwallowedByTheIDRoute(t *testing.T) {
 // gövdeyi projeksiyonla dışarıda bırakıyor.
 type fakeSections struct {
 	rows  map[string]domain.Section
-	sayac int
+	count int
 
 	// notlar, NOT DEPOSUNUN KENDİSİ. Sahiplik yoklaması gerçek
 	// adaptörün yaptığının aynısı: bölüm yazmadan önce "bu not var mı
@@ -988,17 +987,17 @@ type fakeSections struct {
 	// Ayrı bir `map[string]string` tutulsaydı testlerin notu İKİ yere
 	// yazması gerekirdi ve biri unutulduğunda sahiplik yoklaması
 	// sessizce yanlış cevap verirdi.
-	notlar *fakeNoteStore
+	notes *fakeNoteStore
 }
 
-func newFakeSections(notlar *fakeNoteStore) *fakeSections {
+func newFakeSections(notes *fakeNoteStore) *fakeSections {
 	return &fakeSections{
-		rows:   map[string]domain.Section{},
-		notlar: notlar,
+		rows:  map[string]domain.Section{},
+		notes: notes,
 	}
 }
 
-func (f *fakeSections) bul(userID, noteID, id string) (domain.Section, bool) {
+func (f *fakeSections) find(userID, noteID, id string) (domain.Section, bool) {
 	s, ok := f.rows[id]
 	if !ok || s.UserID != userID || s.NoteID != noteID {
 		return domain.Section{}, false
@@ -1020,13 +1019,13 @@ func (f *fakeSections) notunkiler(userID, noteID string) []domain.Section {
 func (f *fakeSections) Create(
 	ctx context.Context, userID, noteID string, s domain.Section,
 ) (string, error) {
-	n, ok := f.notlar.rows[noteID]
+	n, ok := f.notes.rows[noteID]
 	if !ok || n.UserID != userID {
 		return "", application.ErrNoteNotFound()
 	}
 
-	f.sayac++
-	id := apiSahteKimlik(f.sayac)
+	f.count++
+	id := apiFakeIdentity(f.count)
 
 	s.ID = id
 	s.UserID = userID
@@ -1057,7 +1056,7 @@ func (f *fakeSections) CountByNote(
 func (f *fakeSections) FindByID(
 	ctx context.Context, userID, noteID, id string,
 ) (domain.Section, error) {
-	s, ok := f.bul(userID, noteID, id)
+	s, ok := f.find(userID, noteID, id)
 	if !ok {
 		return domain.Section{}, application.ErrSectionNotFound()
 	}
@@ -1067,7 +1066,7 @@ func (f *fakeSections) FindByID(
 func (f *fakeSections) UpdateTitle(
 	ctx context.Context, userID, noteID, id, title string,
 ) error {
-	s, ok := f.bul(userID, noteID, id)
+	s, ok := f.find(userID, noteID, id)
 	if !ok {
 		return application.ErrSectionNotFound()
 	}
@@ -1080,7 +1079,7 @@ func (f *fakeSections) UpdateBody(
 	ctx context.Context, userID, noteID, id string,
 	body domain.Document, removed []string,
 ) error {
-	s, ok := f.bul(userID, noteID, id)
+	s, ok := f.find(userID, noteID, id)
 	if !ok {
 		return application.ErrSectionNotFound()
 	}
@@ -1092,7 +1091,7 @@ func (f *fakeSections) UpdateBody(
 func (f *fakeSections) Reorder(
 	ctx context.Context, userID, noteID, id string, newOrder int,
 ) error {
-	s, ok := f.bul(userID, noteID, id)
+	s, ok := f.find(userID, noteID, id)
 	if !ok {
 		return application.ErrSectionNotFound()
 	}
@@ -1107,7 +1106,7 @@ func (f *fakeSections) Reorder(
 func (f *fakeSections) Delete(
 	ctx context.Context, userID, noteID, id string,
 ) error {
-	if _, ok := f.bul(userID, noteID, id); !ok {
+	if _, ok := f.find(userID, noteID, id); !ok {
 		return application.ErrSectionNotFound()
 	}
 	delete(f.rows, id)
@@ -1130,10 +1129,10 @@ var _ application.SectionRepository = (*fakeSections)(nil)
 // Açıklama metotları: rota testleri uçların kayıtlı olduğunu sınıyor,
 // yani her ucun karşılığı bir metot olmak zorunda. Davranış notun
 // açıklamalarıyla aynı (`note-sections` spec'i).
-func (f *fakeSections) aciklamaBul(
+func (f *fakeSections) findAnnotation(
 	userID, noteID, sectionID, annotationID string,
 ) (domain.Section, int, error) {
-	s, ok := f.bul(userID, noteID, sectionID)
+	s, ok := f.find(userID, noteID, sectionID)
 	if !ok {
 		return domain.Section{}, 0, application.ErrSectionNotFound()
 	}
@@ -1148,13 +1147,13 @@ func (f *fakeSections) aciklamaBul(
 func (f *fakeSections) AddAnnotation(
 	ctx context.Context, userID, noteID, sectionID, selectedText string,
 ) (string, error) {
-	s, ok := f.bul(userID, noteID, sectionID)
+	s, ok := f.find(userID, noteID, sectionID)
 	if !ok {
 		return "", application.ErrSectionNotFound()
 	}
 
-	f.sayac++
-	id := apiSahteKimlik(f.sayac)
+	f.count++
+	id := apiFakeIdentity(f.count)
 	s.Annotations = append(s.Annotations, domain.Annotation{
 		ID: id, SelectedText: selectedText,
 	})
@@ -1167,28 +1166,28 @@ func (f *fakeSections) SetFormTurn(
 	_ context.Context, userID, noteID, sectionID, annotationID string,
 	form domain.Form,
 ) (string, error) {
-	s, i, err := f.aciklamaBul(userID, noteID, sectionID, annotationID)
+	s, i, err := f.findAnnotation(userID, noteID, sectionID, annotationID)
 	if err != nil {
 		return "", err
 	}
 
 	for j := range s.Annotations[i].Turns {
 		if s.Annotations[i].Turns[j].Kind == domain.TurnKindForm {
-			kopya := form
-			s.Annotations[i].Turns[j].Form = &kopya
+			copyOf := form
+			s.Annotations[i].Turns[j].Form = &copyOf
 			f.rows[sectionID] = s
 			return s.Annotations[i].Turns[j].ID, nil
 		}
 	}
 
-	f.sayac++
-	id := apiSahteKimlik(f.sayac)
-	kopya := form
+	f.count++
+	id := apiFakeIdentity(f.count)
+	copyOf := form
 	s.Annotations[i].Turns = append(s.Annotations[i].Turns, domain.Turn{
 		ID:   id,
 		Seq:  domain.NextTurnSeq(s.Annotations[i]),
 		Kind: domain.TurnKindForm,
-		Form: &kopya,
+		Form: &copyOf,
 	})
 	f.rows[sectionID] = s
 	return id, nil
@@ -1198,7 +1197,7 @@ func (f *fakeSections) SetPartOrder(
 	_ context.Context, userID, noteID, sectionID, annotationID string,
 	order []string,
 ) error {
-	s, i, err := f.aciklamaBul(userID, noteID, sectionID, annotationID)
+	s, i, err := f.findAnnotation(userID, noteID, sectionID, annotationID)
 	if err != nil {
 		return err
 	}
@@ -1211,13 +1210,13 @@ func (f *fakeSections) AddTurn(
 	ctx context.Context, userID, noteID, sectionID, annotationID string,
 	payload domain.Document,
 ) (string, error) {
-	s, i, err := f.aciklamaBul(userID, noteID, sectionID, annotationID)
+	s, i, err := f.findAnnotation(userID, noteID, sectionID, annotationID)
 	if err != nil {
 		return "", err
 	}
 
-	f.sayac++
-	id := apiSahteKimlik(f.sayac)
+	f.count++
+	id := apiFakeIdentity(f.count)
 	s.Annotations[i].Turns = append(s.Annotations[i].Turns, domain.Turn{
 		ID:      id,
 		Seq:     domain.NextTurnSeq(s.Annotations[i]),
@@ -1232,7 +1231,7 @@ func (f *fakeSections) UpdateTurn(
 	ctx context.Context, userID, noteID, sectionID, annotationID,
 	turnID string, payload domain.Document,
 ) error {
-	s, i, err := f.aciklamaBul(userID, noteID, sectionID, annotationID)
+	s, i, err := f.findAnnotation(userID, noteID, sectionID, annotationID)
 	if err != nil {
 		return err
 	}
@@ -1250,24 +1249,24 @@ func (f *fakeSections) DeleteTurn(
 	ctx context.Context, userID, noteID, sectionID, annotationID,
 	turnID string,
 ) error {
-	s, i, err := f.aciklamaBul(userID, noteID, sectionID, annotationID)
+	s, i, err := f.findAnnotation(userID, noteID, sectionID, annotationID)
 	if err != nil {
 		return err
 	}
 
-	kalan := []domain.Turn{}
+	rest := []domain.Turn{}
 	bulundu := false
 	for _, tr := range s.Annotations[i].Turns {
 		if tr.ID == turnID {
 			bulundu = true
 			continue
 		}
-		kalan = append(kalan, tr)
+		rest = append(rest, tr)
 	}
 	if !bulundu {
 		return application.ErrTurnNotFound()
 	}
-	s.Annotations[i].Turns = kalan
+	s.Annotations[i].Turns = rest
 	f.rows[sectionID] = s
 	return nil
 }
@@ -1276,12 +1275,12 @@ func (f *fakeSections) AddTag(
 	ctx context.Context, userID, noteID, sectionID, annotationID,
 	tag string,
 ) error {
-	s, i, err := f.aciklamaBul(userID, noteID, sectionID, annotationID)
+	s, i, err := f.findAnnotation(userID, noteID, sectionID, annotationID)
 	if err != nil {
 		return err
 	}
-	for _, mevcut := range s.Annotations[i].Tags {
-		if mevcut == tag {
+	for _, current := range s.Annotations[i].Tags {
+		if current == tag {
 			return nil
 		}
 	}
@@ -1294,18 +1293,18 @@ func (f *fakeSections) RemoveTag(
 	ctx context.Context, userID, noteID, sectionID, annotationID,
 	tag string,
 ) error {
-	s, i, err := f.aciklamaBul(userID, noteID, sectionID, annotationID)
+	s, i, err := f.findAnnotation(userID, noteID, sectionID, annotationID)
 	if err != nil {
 		return err
 	}
 
-	kalan := []string{}
-	for _, mevcut := range s.Annotations[i].Tags {
-		if mevcut != tag {
-			kalan = append(kalan, mevcut)
+	rest := []string{}
+	for _, current := range s.Annotations[i].Tags {
+		if current != tag {
+			rest = append(rest, current)
 		}
 	}
-	s.Annotations[i].Tags = kalan
+	s.Annotations[i].Tags = rest
 	f.rows[sectionID] = s
 	return nil
 }
@@ -1323,59 +1322,59 @@ var _ application.SectionAnnotations = (*fakeSections)(nil)
 // oturum var, dolayısıyla 404 ile gerçek cevap ayırt ediliyor.
 func TestSectionRoutesAreRegistered(t *testing.T) {
 	app, topics, notes := notUygulama(t)
-	baslik := baslikAc(t, topics, "Yazılım")
-	not := notes.ekle(kullanici, baslik, "Deneme 1", domain.StatusToRead)
+	title := openTopic(t, topics, "Yazılım")
+	not := notes.ekle(kullanici, title, "Deneme 1", domain.StatusToRead)
 
-	kod, govde := istek(t, app, http.MethodPost,
+	code, body := req(t, app, http.MethodPost,
 		"/api/v1/notes/"+not+"/sections", `{"title":"Giriş"}`)
-	if kod != http.StatusCreated {
-		t.Fatalf("ekleme durumu %d, beklenen 201: %v", kod, govde)
+	if code != http.StatusCreated {
+		t.Fatalf("ekleme durumu %d, beklenen 201: %v", code, body)
 	}
 
 	// SIRAYI SUNUCU VERİYOR ve yanıtta dönüyor: istemci göndermiyor
 	// (ADR-0036 madde 6).
-	if govde["order"] != float64(0) {
-		t.Errorf("yanıt sırayı taşımıyor: %v", govde)
+	if body["order"] != float64(0) {
+		t.Errorf("yanıt sırayı taşımıyor: %v", body)
 	}
-	if govde["title"] != "Giriş" {
-		t.Errorf("ad %v", govde["title"])
-	}
-
-	bolum, _ := govde["id"].(string)
-	if bolum == "" {
-		t.Fatalf("yanıt kimlik taşımıyor: %v", govde)
+	if body["title"] != "Giriş" {
+		t.Errorf("ad %v", body["title"])
 	}
 
-	yol := "/api/v1/notes/" + not + "/sections/" + bolum
+	section, _ := body["id"].(string)
+	if section == "" {
+		t.Fatalf("yanıt kimlik taşımıyor: %v", body)
+	}
+
+	path := "/api/v1/notes/" + not + "/sections/" + section
 
 	uclar := []struct {
 		yontem string
-		yol    string
-		govde  string
+		path   string
+		body   string
 		beklen int
 	}{
 		{http.MethodGet, "/api/v1/notes/" + not + "/sections", "", 200},
-		{http.MethodGet, yol, "", 200},
-		{http.MethodGet, yol + "/referrers", "", 200},
-		{http.MethodPatch, yol + "/title", `{"title":"Yeni"}`, 200},
-		{http.MethodPatch, yol + "/body",
+		{http.MethodGet, path, "", 200},
+		{http.MethodGet, path + "/referrers", "", 200},
+		{http.MethodPatch, path + "/title", `{"title":"Yeni"}`, 200},
+		{http.MethodPatch, path + "/body",
 			`{"body":{"type":"doc","content":[]}}`, 200},
-		{http.MethodPatch, yol + "/order", `{"order":0}`, 200},
-		{http.MethodPost, yol + "/annotations",
+		{http.MethodPatch, path + "/order", `{"order":0}`, 200},
+		{http.MethodPost, path + "/annotations",
 			`{"selectedText":"cümle"}`, 201},
 	}
 
 	for _, u := range uclar {
-		kod, govde := istek(t, app, u.yontem, u.yol, u.govde)
-		if kod != u.beklen {
+		code, body := req(t, app, u.yontem, u.path, u.body)
+		if code != u.beklen {
 			t.Errorf("%s %s: durum %d, beklenen %d — %v",
-				u.yontem, u.yol, kod, u.beklen, govde)
+				u.yontem, u.path, code, u.beklen, body)
 		}
 	}
 
 	// Silme EN SONDA: yukarıdaki uçlar bölümü kullanıyor.
-	if kod, govde := istek(t, app, http.MethodDelete, yol, ""); kod != 204 {
-		t.Errorf("silme durumu %d, beklenen 204 — %v", kod, govde)
+	if code, body := req(t, app, http.MethodDelete, path, ""); code != 204 {
+		t.Errorf("silme durumu %d, beklenen 204 — %v", code, body)
 	}
 }
 
@@ -1383,37 +1382,37 @@ func TestSectionRoutesAreRegistered(t *testing.T) {
 // doğrular (10 design → karar 4).
 func TestSectionListIsBodyless(t *testing.T) {
 	app, topics, notes := notUygulama(t)
-	baslik := baslikAc(t, topics, "Yazılım")
-	not := notes.ekle(kullanici, baslik, "Deneme 1", domain.StatusToRead)
+	title := openTopic(t, topics, "Yazılım")
+	not := notes.ekle(kullanici, title, "Deneme 1", domain.StatusToRead)
 
-	_, eklenen := istek(t, app, http.MethodPost,
+	_, added := req(t, app, http.MethodPost,
 		"/api/v1/notes/"+not+"/sections", `{"title":"Giriş"}`)
-	bolum, _ := eklenen["id"].(string)
+	section, _ := added["id"].(string)
 
 	govdeli := `{"body":{"type":"doc","content":[{"type":"paragraph",` +
 		`"content":[{"type":"text","text":"gelmemeli"}]}]}}`
-	if kod, _ := istek(t, app, http.MethodPatch,
-		"/api/v1/notes/"+not+"/sections/"+bolum+"/body",
-		govdeli); kod != 200 {
-		t.Fatalf("gövde yazılamadı: %d", kod)
+	if code, _ := req(t, app, http.MethodPatch,
+		"/api/v1/notes/"+not+"/sections/"+section+"/body",
+		govdeli); code != 200 {
+		t.Fatalf("gövde yazılamadı: %d", code)
 	}
 
-	_, liste := istek(t, app, http.MethodGet,
+	_, rows := req(t, app, http.MethodGet,
 		"/api/v1/notes/"+not+"/sections", "")
 
-	satirlar, _ := liste["sections"].([]any)
-	if len(satirlar) != 1 {
-		t.Fatalf("%d bölüm döndü: %v", len(satirlar), liste)
+	lines, _ := rows["sections"].([]any)
+	if len(lines) != 1 {
+		t.Fatalf("%d bölüm döndü: %v", len(lines), rows)
 	}
 
-	satir, _ := satirlar[0].(map[string]any)
+	line, _ := lines[0].(map[string]any)
 	// `body` ALANI HİÇ YOK: liste yanıtı ayrı bir tip
 	// (`SectionSummaryResponse`) ve içinde gövde alanı tanımlı değil.
-	if _, varMi := satir["body"]; varMi {
-		t.Errorf("liste gövde taşıyor: %v", satir)
+	if _, found := line["body"]; found {
+		t.Errorf("liste gövde taşıyor: %v", line)
 	}
-	if satir["title"] != "Giriş" {
-		t.Errorf("ad gelmedi: %v", satir)
+	if line["title"] != "Giriş" {
+		t.Errorf("ad gelmedi: %v", line)
 	}
 }
 
@@ -1425,16 +1424,16 @@ func TestSectionListIsBodyless(t *testing.T) {
 // (TestCountsRouteIsNotSwallowedByTheIDRoute).
 func TestSectionRouteDoesNotSwallowTheNoteRoute(t *testing.T) {
 	app, topics, notes := notUygulama(t)
-	baslik := baslikAc(t, topics, "Yazılım")
-	not := notes.ekle(kullanici, baslik, "Deneme 1", domain.StatusToRead)
+	title := openTopic(t, topics, "Yazılım")
+	not := notes.ekle(kullanici, title, "Deneme 1", domain.StatusToRead)
 
-	if kod, govde := istek(t, app, http.MethodGet,
-		"/api/v1/notes/"+not, ""); kod != 200 {
-		t.Fatalf("not ucu bozuldu: %d — %v", kod, govde)
+	if code, body := req(t, app, http.MethodGet,
+		"/api/v1/notes/"+not, ""); code != 200 {
+		t.Fatalf("not ucu bozuldu: %d — %v", code, body)
 	}
-	if kod, govde := istek(t, app, http.MethodGet,
-		"/api/v1/notes/"+not+"/sections", ""); kod != 200 {
-		t.Fatalf("bölüm ucu bozuldu: %d — %v", kod, govde)
+	if code, body := req(t, app, http.MethodGet,
+		"/api/v1/notes/"+not+"/sections", ""); code != 200 {
+		t.Fatalf("bölüm ucu bozuldu: %d — %v", code, body)
 	}
 }
 
@@ -1442,65 +1441,65 @@ func TestSectionRouteDoesNotSwallowTheNoteRoute(t *testing.T) {
 // kayıtlı olduğunu doğrular.
 func TestSectionAnnotationRoutesAreRegistered(t *testing.T) {
 	app, topics, notes := notUygulama(t)
-	baslik := baslikAc(t, topics, "Yazılım")
-	not := notes.ekle(kullanici, baslik, "Deneme 1", domain.StatusToRead)
+	title := openTopic(t, topics, "Yazılım")
+	not := notes.ekle(kullanici, title, "Deneme 1", domain.StatusToRead)
 
-	_, eklenen := istek(t, app, http.MethodPost,
+	_, added := req(t, app, http.MethodPost,
 		"/api/v1/notes/"+not+"/sections", `{"title":"Giriş"}`)
-	bolum, _ := eklenen["id"].(string)
-	yol := "/api/v1/notes/" + not + "/sections/" + bolum
+	section, _ := added["id"].(string)
+	path := "/api/v1/notes/" + not + "/sections/" + section
 
-	_, yanit := istek(t, app, http.MethodPost, yol+"/annotations",
+	_, resp := req(t, app, http.MethodPost, path+"/annotations",
 		`{"selectedText":"işaretli cümle"}`)
-	aid := ilkAciklamaKimligi(t, yanit)
+	aid := firstAnnotationID(t, resp)
 
-	_, halkali := istek(t, app, http.MethodPost,
-		yol+"/annotations/"+aid+"/turns",
+	_, halkali := req(t, app, http.MethodPost,
+		path+"/annotations/"+aid+"/turns",
 		`{"payload":{"type":"doc","content":[{"type":"paragraph",`+
 			`"content":[{"type":"text","text":"yazı"}]}]}}`)
-	tid := ilkHalkaKimligi(t, halkali)
+	tid := firstTurnID(t, halkali)
 
 	uclar := []struct {
 		yontem string
-		yol    string
-		govde  string
+		path   string
+		body   string
 		beklen int
 	}{
 		// BOŞ HALKA GÖNDERİLMİYOR: halka boş olamaz ve sunucu 400
 		// döndürüyor. İlk yazımda boş gönderiliyordu ve test 500
 		// yakaladı — gerçek hata eşleyicide ortaya çıktı.
-		{http.MethodPatch, yol + "/annotations/" + aid + "/turns/" + tid,
+		{http.MethodPatch, path + "/annotations/" + aid + "/turns/" + tid,
 			`{"payload":{"type":"doc","content":[{"type":"paragraph",` +
 				`"content":[{"type":"text","text":"yeni yazı"}]}]}}`, 200},
-		{http.MethodPost, yol + "/annotations/" + aid + "/tags",
+		{http.MethodPost, path + "/annotations/" + aid + "/tags",
 			`{"tag":"Aggregate"}`, 201},
 		{http.MethodDelete,
-			yol + "/annotations/" + aid + "/tags/Aggregate", "", 200},
+			path + "/annotations/" + aid + "/tags/Aggregate", "", 200},
 		{http.MethodDelete,
-			yol + "/annotations/" + aid + "/turns/" + tid, "", 200},
+			path + "/annotations/" + aid + "/turns/" + tid, "", 200},
 	}
 
 	for _, u := range uclar {
-		kod, govde := istek(t, app, u.yontem, u.yol, u.govde)
-		if kod != u.beklen {
+		code, body := req(t, app, u.yontem, u.path, u.body)
+		if code != u.beklen {
 			t.Errorf("%s %s: durum %d, beklenen %d — %v",
-				u.yontem, u.yol, kod, u.beklen, govde)
+				u.yontem, u.path, code, u.beklen, body)
 		}
 	}
 }
 
 // ilkAciklamaKimligi, yanıttaki ilk açıklamanın kimliğini döner.
-func ilkAciklamaKimligi(t *testing.T, govde map[string]any) string {
+func firstAnnotationID(t *testing.T, body map[string]any) string {
 	t.Helper()
 
-	liste, _ := govde["annotations"].([]any)
-	if len(liste) == 0 {
-		t.Fatalf("yanıtta açıklama yok: %v", govde)
+	rows, _ := body["annotations"].([]any)
+	if len(rows) == 0 {
+		t.Fatalf("yanıtta açıklama yok: %v", body)
 	}
-	ilk, _ := liste[0].(map[string]any)
-	id, _ := ilk["id"].(string)
+	first, _ := rows[0].(map[string]any)
+	id, _ := first["id"].(string)
 	if id == "" {
-		t.Fatalf("açıklama kimliği yok: %v", ilk)
+		t.Fatalf("açıklama kimliği yok: %v", first)
 	}
 	return id
 }
@@ -1518,72 +1517,72 @@ func ilkAciklamaKimligi(t *testing.T, govde map[string]any) string {
 // hepsi 500'e düşer.
 func TestSectionErrorsAreMappedNotLeakedAs500(t *testing.T) {
 	app, topics, notes := notUygulama(t)
-	baslik := baslikAc(t, topics, "Yazılım")
-	not := notes.ekle(kullanici, baslik, "Deneme 1", domain.StatusToRead)
+	title := openTopic(t, topics, "Yazılım")
+	not := notes.ekle(kullanici, title, "Deneme 1", domain.StatusToRead)
 
-	_, eklenen := istek(t, app, http.MethodPost,
+	_, added := req(t, app, http.MethodPost,
 		"/api/v1/notes/"+not+"/sections", `{"title":"Giriş"}`)
-	bolum, _ := eklenen["id"].(string)
-	yol := "/api/v1/notes/" + not + "/sections/" + bolum
+	section, _ := added["id"].(string)
+	path := "/api/v1/notes/" + not + "/sections/" + section
 
-	_, yanit := istek(t, app, http.MethodPost, yol+"/annotations",
+	_, resp := req(t, app, http.MethodPost, path+"/annotations",
 		`{"selectedText":"işaretli cümle"}`)
-	aid := ilkAciklamaKimligi(t, yanit)
+	aid := firstAnnotationID(t, resp)
 
 	durumlar := []struct {
-		ad     string
+		name   string
 		yontem string
-		yol    string
-		govde  string
-		kod    string
+		path   string
+		body   string
+		code   string
 	}{
 		{
-			ad:     "boş halka",
+			name:   "boş halka",
 			yontem: http.MethodPost,
-			yol:    yol + "/annotations/" + aid + "/turns",
-			govde:  `{"payload":{"type":"doc","content":[]}}`,
-			kod:    "annotation.turn_invalid",
+			path:   path + "/annotations/" + aid + "/turns",
+			body:   `{"payload":{"type":"doc","content":[]}}`,
+			code:   "annotation.turn_invalid",
 		},
 		{
-			ad:     "boş işaretli metin",
+			name:   "boş işaretli metin",
 			yontem: http.MethodPost,
-			yol:    yol + "/annotations",
-			govde:  `{"selectedText":"   "}`,
-			kod:    "annotation.selected_text_invalid",
+			path:   path + "/annotations",
+			body:   `{"selectedText":"   "}`,
+			code:   "annotation.selected_text_invalid",
 		},
 		{
-			ad:     "boş etiket adı",
+			name:   "boş etiket adı",
 			yontem: http.MethodPost,
-			yol:    yol + "/annotations/" + aid + "/tags",
-			govde:  `{"tag":"  "}`,
-			kod:    "annotation.tag_invalid",
+			path:   path + "/annotations/" + aid + "/tags",
+			body:   `{"tag":"  "}`,
+			code:   "annotation.tag_invalid",
 		},
 		{
-			ad:     "boş bölüm adı",
+			name:   "boş bölüm adı",
 			yontem: http.MethodPatch,
-			yol:    yol + "/title",
-			govde:  `{"title":"  "}`,
-			kod:    "section.title_invalid",
+			path:   path + "/title",
+			body:   `{"title":"  "}`,
+			code:   "section.title_invalid",
 		},
 		{
-			ad:     "aralık dışı sıra",
+			name:   "aralık dışı sıra",
 			yontem: http.MethodPatch,
-			yol:    yol + "/order",
-			govde:  `{"order":99}`,
-			kod:    "section.order_invalid",
+			path:   path + "/order",
+			body:   `{"order":99}`,
+			code:   "section.order_invalid",
 		},
 	}
 
 	for _, d := range durumlar {
-		kod, govde := istek(t, app, d.yontem, d.yol, d.govde)
+		code, body := req(t, app, d.yontem, d.path, d.body)
 
-		if kod >= 500 {
+		if code >= 500 {
 			t.Errorf("%s: durum %d — domain hatası eşlenmeden sızdı: %v",
-				d.ad, kod, govde)
+				d.name, code, body)
 			continue
 		}
-		if govde["code"] != d.kod {
-			t.Errorf("%s: kod %v, beklenen %q", d.ad, govde["code"], d.kod)
+		if body["code"] != d.code {
+			t.Errorf("%s: kod %v, beklenen %q", d.name, body["code"], d.code)
 		}
 	}
 }
@@ -1609,11 +1608,11 @@ func (f *fakeSections) StripRefs(
 	ctx context.Context, userID, noteID, sectionID string,
 ) error {
 	for _, s := range f.notunkiler(userID, noteID) {
-		temiz, degisti := domain.StripSectionRefs(s.Body, sectionID)
-		if !degisti {
+		clean, changed := domain.StripSectionRefs(s.Body, sectionID)
+		if !changed {
 			continue
 		}
-		s.Body = temiz
+		s.Body = clean
 		f.rows[s.ID] = s
 	}
 	return nil
@@ -1625,6 +1624,51 @@ func (f *fakeSections) StripRefs(
 // Gövdedeki bölüm referansı işareti hedefinin biçimini doğruluyor
 // (domain → ValidSectionID) ve biçimi bozuk olan işaret ATILIYOR.
 // "bolum-1" gibi kimlikler referans kurgularını sessizce düşürüyordu.
-func apiSahteKimlik(n int) string {
+func apiFakeIdentity(n int) string {
 	return fmt.Sprintf("%024x", n)
+}
+
+// sahteOzet, defter özeti okuyucusunun rota testi için en küçük
+// karşılığı. Dönen sayılar, isteğin gerçekten bu handler'a geldiğini
+// başka hiçbir uçla karışmayacak biçimde işaretliyor.
+type fakeSummary struct{}
+
+func (fakeSummary) Summary(
+	_ context.Context, _ string,
+) (application.DeskSummary, error) {
+	return application.DeskSummary{
+		Notes: 7, Topics: 3, Annotations: 11, Tags: 5,
+	}, nil
+}
+
+// TestSummaryRouteIsNotSwallowedByTheIDRoute, /notes/summary adresinin
+// ÖZET handler'ına gittiğini doğrular.
+//
+// Aynı tuzak /notes/search'te bir kez kuruldu: rota /:id'den sonra
+// kaydedilince "summary" bir not kimliği sanılır ve uç "Not bulunamadı"
+// döndürür. Birim testleri bunu yakalamaz — handler kendi testinde doğru
+// çalışıyordur, ona hiç gelinmez.
+func TestSummaryRouteIsNotSwallowedByTheIDRoute(t *testing.T) {
+	app, _, _ := notUygulama(t)
+
+	res, err := app.Test(httptest.NewRequest(http.MethodGet,
+		"/api/v1/notes/summary", nil))
+	if err != nil {
+		t.Fatalf("istek başarısız: %v", err)
+	}
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("özet ucu %d döndü, beklenen 200 — "+
+			"rota /:id tarafından yutulmuş olabilir", res.StatusCode)
+	}
+
+	var answer application.DeskSummaryResponse
+	if err := json.NewDecoder(res.Body).Decode(&answer); err != nil {
+		t.Fatalf("yanıt çözülemedi: %v", err)
+	}
+	_ = res.Body.Close()
+
+	if answer.Notes != 7 || answer.Topics != 3 ||
+		answer.Annotations != 11 || answer.Tags != 5 {
+		t.Errorf("istek başka bir handler'a gitmiş: %+v", answer)
+	}
 }

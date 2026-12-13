@@ -34,4 +34,22 @@ type UserRepository interface {
 	// kullanıcının KENDİSİ, yani kimliğin sahibi zaten o. ADR-0012'nin konusu
 	// kullanıcıya ait İÇERİK; bu sorgu içerik getirmiyor.
 	FindByID(ctx context.Context, id string) (domain.User, error)
+
+	// UpdateDisplayName, hesabın görünen adını değiştirir.
+	//
+	// Ad NORMALIZE edilmiş geliyor: kenar boşluklarını atmak domain'in işi,
+	// deponun değil (domain.NormalizeDisplayName).
+	//
+	// Kayıt yoksa apperr.NotFound döner — UpdatePassword ile aynı gerekçe.
+	UpdateDisplayName(ctx context.Context, userID, displayName string) error
+
+	// UpdatePassword, hesabın şifre özütünü değiştirir.
+	//
+	// ŞİFRENİN KENDİSİ GELMİYOR, özütü geliyor: özütleme application
+	// katmanında yapılıyor ve depo şifreyi hiç görmüyor
+	// (ADR-0027 kural 36).
+	//
+	// Kayıt yoksa apperr.NotFound döner. "Değiştirdim" demek, var olmayan
+	// bir hesap için sessizce başarılı dönmek olurdu.
+	UpdatePassword(ctx context.Context, userID, passwordHash string) error
 }

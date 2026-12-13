@@ -1,8 +1,6 @@
-// ROL:     DRIVEN ADAPTER
-//          Depo testlerinin paylaştığı MongoDB kurulumu. GERÇEK bir
-//          veritabanına karşı koşuyor: collation'lı tekil index ve
-//          pipeline'lı güncelleme sahte bir depoda sınanamaz (ADR-0019).
-// KALIP:   -
+// Depo testlerinin paylaştığı MongoDB kurulumu. GERÇEK bir
+// veritabanına karşı koşuyor: collation'lı tekil index ve
+// pipeline'lı güncelleme sahte bir depoda sınanamaz (ADR-0019).
 
 package infrastructure_test
 
@@ -115,8 +113,8 @@ func mongoKaldir() (testcontainers.Container, string) {
 
 // uyar, depo testlerinin neden atlandığını stderr'e yazar. Sessiz atlama
 // kötü: testler koşmadığı hâlde "ok" görünür.
-func uyar(mesaj string, err error) {
-	fmt.Fprintf(os.Stderr, "depo testleri: %s: %v\n", mesaj, err)
+func uyar(message string, err error) {
+	fmt.Fprintf(os.Stderr, "depo testleri: %s: %v\n", message, err)
 }
 
 // --- test ortamı -------------------------------------------------------
@@ -126,14 +124,14 @@ func uyar(mesaj string, err error) {
 // Her test koleksiyonları DÜŞÜRÜYOR: index'ler de gidiyor ve yeniden
 // kuruluyor, yani "index gerçekten kuruluyor mu" sorusu her testte
 // yeniden sorulmuş oluyor.
-func depo(t *testing.T) (*infrastructure.TopicRepository, *infrastructure.NoteCounter) {
+func store(t *testing.T) (*infrastructure.TopicRepository, *infrastructure.NoteCounter) {
 	t.Helper()
 	if paylasilanDB == nil {
 		t.Skip("Docker yok — depo testleri atlandı")
 	}
 
 	ctx := context.Background()
-	for _, ad := range []string{
+	for _, name := range []string{
 		infrastructure.TopicsCollection,
 		infrastructure.NotesCollection,
 
@@ -142,8 +140,8 @@ func depo(t *testing.T) (*infrastructure.TopicRepository, *infrastructure.NoteCo
 		// testin bölümleri sonrakine sızar.
 		infrastructure.SectionsCollection,
 	} {
-		if err := paylasilanDB.Collection(ad).Drop(ctx); err != nil {
-			t.Fatalf("%q düşürülemedi: %v", ad, err)
+		if err := paylasilanDB.Collection(name).Drop(ctx); err != nil {
+			t.Fatalf("%q düşürülemedi: %v", name, err)
 		}
 	}
 
@@ -200,29 +198,29 @@ func wantCode(t *testing.T, err error, code string) {
 func wantPath(
 	t *testing.T,
 	r *infrastructure.TopicRepository,
-	userID, id, ad string,
+	userID, id, name string,
 	want ...string,
 ) {
 	t.Helper()
 
 	got, err := r.FindByID(context.Background(), userID, id)
 	if err != nil {
-		t.Fatalf("%s okunamadı: %v", ad, err)
+		t.Fatalf("%s okunamadı: %v", name, err)
 	}
 	if len(got.Path) != len(want) {
-		t.Errorf("%s: ata zinciri %v, beklenen %v", ad, got.Path, want)
+		t.Errorf("%s: ata zinciri %v, beklenen %v", name, got.Path, want)
 		return
 	}
 	for i := range want {
 		if got.Path[i] != want[i] {
-			t.Errorf("%s: ata zinciri %v, beklenen %v", ad, got.Path, want)
+			t.Errorf("%s: ata zinciri %v, beklenen %v", name, got.Path, want)
 			return
 		}
 	}
 }
 
 // adlar, konu başlığı diliminden ad listesi çıkarır.
-func adlar(hs []domain.Topic) []string {
+func names(hs []domain.Topic) []string {
 	out := make([]string, 0, len(hs))
 	for _, h := range hs {
 		out = append(out, h.Name)

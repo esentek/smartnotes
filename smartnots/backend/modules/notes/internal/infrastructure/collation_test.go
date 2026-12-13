@@ -1,7 +1,5 @@
-// ROL:     DRIVEN ADAPTER
-//          Ad tekilliğinin Türkçe kurallarıyla çalıştığını doğrular.
-//          Bu testler collation'lı tekil index'in bekçisi.
-// KALIP:   -
+// Ad tekilliğinin Türkçe kurallarıyla çalıştığını doğrular.
+// Bu testler collation'lı tekil index'in bekçisi.
 
 package infrastructure_test
 
@@ -18,7 +16,7 @@ import (
 // Engel KODDA DEĞİL, veritabanının tekil index'inde: kodda yapılan bir
 // kontrol iki eşzamanlı isteği engellemez (design → karar 5).
 func TestSameNameUnderSameParentIsRejected(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 	ctx := context.Background()
 
 	yazilim := ekle(t, r, kullanici, "", "Yazılım")
@@ -46,7 +44,7 @@ func TestSameNameUnderSameParentIsRejected(t *testing.T) {
 //
 // Index'in collation'ı yanlış kurulursa bu test kırmızıya düşer.
 func TestTurkishUppercaseIsTheSameName(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 	ctx := context.Background()
 
 	ekle(t, r, kullanici, "", "Mimari")
@@ -64,7 +62,7 @@ func TestTurkishUppercaseIsTheSameName(t *testing.T) {
 // Unicode varsayılanında `i`. Yanlış yapılırsa "Islak" ve "ISLAK" ayrı
 // adlar sayılır.
 func TestDotlessIAndCapitalIAreTheSameName(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 	ctx := context.Background()
 
 	ekle(t, r, kullanici, "", "Islak")
@@ -85,7 +83,7 @@ func TestDotlessIAndCapitalIAreTheSameName(t *testing.T) {
 //
 // strength 1 kullanılsaydı bu test kırmızıya düşerdi.
 func TestCircumflexMakesADifferentName(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 	ctx := context.Background()
 
 	ekle(t, r, kullanici, "", "Mimari")
@@ -103,7 +101,7 @@ func TestCircumflexMakesADifferentName(t *testing.T) {
 // Tekillik ÜST BAŞLIK BAŞINA: kullanıcı "Yazılım/Mimari" ve "Spor/Mimari"
 // açabilmeli.
 func TestSameNameUnderDifferentParentsIsAllowed(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 	ctx := context.Background()
 
 	yazilim := ekle(t, r, kullanici, "", "Yazılım")
@@ -124,7 +122,7 @@ func TestSameNameUnderDifferentParentsIsAllowed(t *testing.T) {
 // Index `userId` ile başlıyor; başlamasaydı bir kullanıcının "Yazılım"
 // konu başlığını diğerinin aynı adı açmasını engellerdi.
 func TestDifferentAccountsMayUseTheSameName(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 	ctx := context.Background()
 
 	ekle(t, r, kullanici, "", "Yazılım")
@@ -142,7 +140,7 @@ func TestDifferentAccountsMayUseTheSameName(t *testing.T) {
 // Tekillik index'te olduğu için adlandırma da aynı engele çarpıyor —
 // kodda ikinci bir kontrol yazmak gerekmiyor.
 func TestRenameIntoAnExistingSiblingNameIsRejected(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 	ctx := context.Background()
 
 	yazilim := ekle(t, r, kullanici, "", "Yazılım")
@@ -164,7 +162,7 @@ func TestRenameIntoAnExistingSiblingNameIsRejected(t *testing.T) {
 // TestRenameWithTurkishCaseIsAlsoRejected, adlandırmanın Türkçe harf
 // çiftlerinde de engellendiğini doğrular.
 func TestRenameWithTurkishCaseIsAlsoRejected(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 	ctx := context.Background()
 
 	ekle(t, r, kullanici, "", "Mimari")
@@ -180,7 +178,7 @@ func TestRenameWithTurkishCaseIsAlsoRejected(t *testing.T) {
 // Tekil index konu başlığının kendi kaydını çakışma saymıyor; saysaydı kullanıcı
 // adın başındaki boşluğu silmek için bile kaydı güncelleyemezdi.
 func TestRenameToItsOwnNameIsAllowed(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 	ctx := context.Background()
 
 	id := ekle(t, r, kullanici, "", "Yazılım")

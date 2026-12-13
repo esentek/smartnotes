@@ -74,10 +74,11 @@ type Queries struct {
 	GetSubtree          *query.GetSubtreeHandler
 	ListReadingStatuses *query.ListReadingStatusesHandler
 
-	ListNotes  *query.ListNotesHandler
-	GetNote    *query.GetNoteHandler
-	CountNotes *query.CountNotesHandler
-	GetFile    *query.GetFileHandler
+	ListNotes      *query.ListNotesHandler
+	GetNote        *query.GetNoteHandler
+	CountNotes     *query.CountNotesHandler
+	GetDeskSummary *query.GetDeskSummaryHandler
+	GetFile        *query.GetFileHandler
 
 	ListTags *query.ListTagsHandler
 	GetTag   *query.GetTagHandler
@@ -161,6 +162,15 @@ func Register(r fiber.Router, opts Options) {
 	// bir not kimliği sanılır ve sayı ucu hiç çalışmazdı.
 	notes.Get("/counts",
 		httpserver.Serve(q.CountNotes, fiber.StatusOK, t))
+
+	// ÖZET DE /:id'DEN ÖNCE, /counts ve /search ile aynı sebeple:
+	// sonra kaydedilseydi "summary" bir not kimliği sanılır ve uç 404
+	// dönerdi. Nöbetçisi server_test.go içindeki sıra testi.
+	//
+	// /notes ALTINDA çünkü saydığı şey defterin içeriği. Hesap sayfası
+	// bunu çağırıyor ama sayılar hesaba değil DEFTERE ait.
+	notes.Get("/summary",
+		httpserver.Serve(q.GetDeskSummary, fiber.StatusOK, t))
 
 	// ARAMA DA /:id'DEN ÖNCE ve aynı sebeple. İlk yazımda en sona
 	// konmuştu: `/notes/search` adresi `/notes/:id` rotasına takıldı,

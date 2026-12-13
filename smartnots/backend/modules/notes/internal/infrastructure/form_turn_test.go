@@ -1,8 +1,6 @@
-// ROL:     DRIVEN ADAPTER
-//          SetFormTurn ve SetPartOrder'ın MongoDB karşılığının testleri.
-//          En riskli yer tazeleme: dizi filtresi yanlışsa ya hiçbir şey
-//          yazılmıyor ya da yanlış halka yazılıyor.
-// KALIP:   -
+// SetFormTurn ve SetPartOrder'ın MongoDB karşılığının testleri.
+// En riskli yer tazeleme: dizi filtresi yanlışsa ya hiçbir şey
+// yazılmıyor ya da yanlış halka yazılıyor.
 
 package infrastructure_test
 
@@ -15,14 +13,14 @@ import (
 )
 
 // ornekForm, cümle şemasında geçerli bir dil notu.
-func ornekForm(aciklama string, sorular ...string) domain.Form {
+func ornekForm(annotation string, questions ...string) domain.Form {
 	f := domain.Form{
 		SchemaID:    domain.SchemaSentence,
 		Text:        "aggregate is a cluster of domain objects",
 		Translation: "alan nesnelerinin bir kümesidir",
-		Meaning:     aciklama,
+		Meaning:     annotation,
 	}
-	for _, s := range sorular {
+	for _, s := range questions {
 		f.Entries = append(f.Entries, domain.Entry{
 			Question: s, Answer: "cevap: " + s,
 		})
@@ -31,7 +29,7 @@ func ornekForm(aciklama string, sorular ...string) domain.Form {
 }
 
 func TestFormTurnRoundTrip(t *testing.T) {
-	notes, topics := notDepo(t)
+	notes, topics := noteStore(t)
 	ctx := context.Background()
 	id, anotID := aciklamaliNot(t, notes, topics, "u-form-1")
 
@@ -74,12 +72,12 @@ func TestFormTurnRoundTrip(t *testing.T) {
 func TestSecondSetFormTurnRefreshesTheSameTurn(t *testing.T) {
 	// Dizi filtresinin asıl sınavı: ikinci yazma var olan halkanın
 	// ÜSTÜNE yazmalı, yenisini eklememeli.
-	notes, topics := notDepo(t)
+	notes, topics := noteStore(t)
 	ctx := context.Background()
 	id, anotID := aciklamaliNot(t, notes, topics, "u-form-2")
 
-	ilk, _ := domain.ValidateForm(ornekForm("ilk", "birinci soru"))
-	turnID, err := notes.SetFormTurn(ctx, "u-form-2", id, anotID, ilk)
+	first, _ := domain.ValidateForm(ornekForm("ilk", "birinci soru"))
+	turnID, err := notes.SetFormTurn(ctx, "u-form-2", id, anotID, first)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,14 +95,14 @@ func TestSecondSetFormTurnRefreshesTheSameTurn(t *testing.T) {
 	got, _ := notes.FindByID(ctx, "u-form-2", id)
 	turns := got.Annotations[0].Turns
 
-	var formSayisi int
+	var formCount int
 	for _, tr := range turns {
 		if tr.Kind == domain.TurnKindForm {
-			formSayisi++
+			formCount++
 		}
 	}
-	if formSayisi != 1 {
-		t.Fatalf("iplikte %d dil notu var, beklenen 1: %+v", formSayisi, turns)
+	if formCount != 1 {
+		t.Fatalf("iplikte %d dil notu var, beklenen 1: %+v", formCount, turns)
 	}
 
 	tur := domain.FormTurn(got.Annotations[0])
@@ -120,11 +118,11 @@ func TestSecondSetFormTurnRefreshesTheSameTurn(t *testing.T) {
 }
 
 func TestRefreshDoesNotTouchFreeTurns(t *testing.T) {
-	notes, topics := notDepo(t)
+	notes, topics := noteStore(t)
 	ctx := context.Background()
 	id, anotID := aciklamaliNot(t, notes, topics, "u-form-3")
 
-	serbest := halkaEkle(t, notes, "u-form-3", id, anotID, "kendi notum")
+	serbest := addTurn(t, notes, "u-form-3", id, anotID, "kendi notum")
 
 	form, _ := domain.ValidateForm(ornekForm("ilk"))
 	if _, err := notes.SetFormTurn(ctx, "u-form-3", id, anotID, form); err != nil {
@@ -164,7 +162,7 @@ func TestFormTurnTextBecomesSearchable(t *testing.T) {
 	// `aramaliNotDepo` KULLANILIYOR, `notDepo` değil: `$text` sorgusu
 	// metin dizini olmadan hiç çalışmıyor ve dizinsiz bir testte bütün
 	// aramalar hata verir.
-	notes, topics := aramaliNotDepo(t)
+	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 	id, anotID := aciklamaliNot(t, notes, topics, "u-form-4")
 	_ = anotID
@@ -183,7 +181,7 @@ func TestFormTurnTextBecomesSearchable(t *testing.T) {
 }
 
 func TestFormTurnOnAnotherAccountsNoteIsNotFound(t *testing.T) {
-	notes, topics := notDepo(t)
+	notes, topics := noteStore(t)
 	ctx := context.Background()
 	id, anotID := aciklamaliNot(t, notes, topics, "u-form-5")
 
@@ -194,12 +192,12 @@ func TestFormTurnOnAnotherAccountsNoteIsNotFound(t *testing.T) {
 }
 
 func TestPartOrderRoundTrip(t *testing.T) {
-	notes, topics := notDepo(t)
+	notes, topics := noteStore(t)
 	ctx := context.Background()
 	id, anotID := aciklamaliNot(t, notes, topics, "u-form-6")
 
-	sira := domain.NormalizePartOrder([]string{domain.PartForm, domain.PartTags})
-	if err := notes.SetPartOrder(ctx, "u-form-6", id, anotID, sira); err != nil {
+	order := domain.NormalizePartOrder([]string{domain.PartForm, domain.PartTags})
+	if err := notes.SetPartOrder(ctx, "u-form-6", id, anotID, order); err != nil {
 		t.Fatalf("parça sırası yazılamadı: %v", err)
 	}
 
@@ -214,7 +212,7 @@ func TestPartOrderRoundTrip(t *testing.T) {
 }
 
 func TestPartOrderOnUnknownAnnotationIsNotFound(t *testing.T) {
-	notes, topics := notDepo(t)
+	notes, topics := noteStore(t)
 	ctx := context.Background()
 	id, _ := aciklamaliNot(t, notes, topics, "u-form-7")
 

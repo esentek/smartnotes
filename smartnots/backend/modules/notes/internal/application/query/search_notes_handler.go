@@ -72,18 +72,18 @@ func (h *SearchNotesHandler) Handle(
 			"arama kapsamı title, body ya da annotation olmalı")
 	}
 
-	sorgu := strings.TrimSpace(req.Query)
-	if sorgu == "" {
-		bos := application.ToSearchResponse(string(kind), sorgu, nil, 0)
-		return &bos, nil
+	query := strings.TrimSpace(req.Query)
+	if query == "" {
+		empty := application.ToSearchResponse(string(kind), query, nil, 0)
+		return &empty, nil
 	}
 
-	hits, toplam, err := h.search.Search(ctx, userID, kind, sorgu, limitVer(req.Limit))
+	hits, total, err := h.search.Search(ctx, userID, kind, query, resolveLimit(req.Limit))
 	if err != nil {
 		return nil, err
 	}
 
-	out := application.ToSearchResponse(string(kind), sorgu, hits, toplam)
+	out := application.ToSearchResponse(string(kind), query, hits, total)
 	return &out, nil
 }
 
@@ -92,7 +92,7 @@ func (h *SearchNotesHandler) Handle(
 // Sıfır ve negatif değer "verilmedi" sayılıyor: istemci alanı hiç
 // göndermediğinde Go'da sıfır geliyor ve bunu hata saymak her çağrıda
 // limit yazmayı zorunlu kılardı.
-func limitVer(istenen int) int {
+func resolveLimit(istenen int) int {
 	if istenen <= 0 {
 		return DefaultSearchLimit
 	}

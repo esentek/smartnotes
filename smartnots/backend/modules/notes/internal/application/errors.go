@@ -210,8 +210,8 @@ func ErrTurnNotFound() error {
 }
 
 // ErrSelectedTextInvalid, işaretlenecek metin boş ya da çok uzun.
-func ErrSelectedTextInvalid(mesaj string) error {
-	return apperr.Invalid("annotation.selected_text_invalid", mesaj)
+func ErrSelectedTextInvalid(message string) error {
+	return apperr.Invalid("annotation.selected_text_invalid", message)
 }
 
 // ErrTooManyAnnotations, not açıklama sınırını aşıyor.
@@ -236,18 +236,18 @@ func ErrTurnKindInvalid() error {
 }
 
 // ErrTurnInvalid, halkanın içeriği boş ya da çok uzun.
-func ErrTurnInvalid(mesaj string) error {
-	return apperr.Invalid("annotation.turn_invalid", mesaj)
+func ErrTurnInvalid(message string) error {
+	return apperr.Invalid("annotation.turn_invalid", message)
 }
 
 // ErrTagInvalid, etiket adı boş ya da çok uzun.
-func ErrTagInvalid(mesaj string) error {
-	return apperr.Invalid("annotation.tag_invalid", mesaj)
+func ErrTagInvalid(message string) error {
+	return apperr.Invalid("annotation.tag_invalid", message)
 }
 
 // ErrFormInvalid, dil notunun içeriği kurallara uymuyor.
-func ErrFormInvalid(mesaj string) error {
-	return apperr.Invalid("annotation.form_invalid", mesaj)
+func ErrFormInvalid(message string) error {
+	return apperr.Invalid("annotation.form_invalid", message)
 }
 
 // ErrPasteUnrecognized, yapıştırılan metinde dil notu bulunamadı.

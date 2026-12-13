@@ -1,7 +1,5 @@
-// ROL:     INBOUND PORT
-//          Arama use case'inin kuralları: boş sorgu, tanınmayan kapsam,
-//          limit sınırları, oturum zorunluluğu.
-// KALIP:   Test Double (Fake)
+// Arama use case'inin kuralları: boş sorgu, tanınmayan kapsam,
+// limit sınırları, oturum zorunluluğu.
 
 package query_test
 
@@ -21,10 +19,10 @@ import (
 type fakeSearch struct {
 	cagrildi bool
 
-	sonUserID string
-	sonKind   domain.SearchKind
-	sonQuery  string
-	sonLimit  int
+	lastUserID string
+	lastKind   domain.SearchKind
+	lastQuery  string
+	lastLimit  int
 
 	hits  []application.SearchHit
 	total int
@@ -38,15 +36,15 @@ func (f *fakeSearch) Search(
 	limit int,
 ) ([]application.SearchHit, int, error) {
 	f.cagrildi = true
-	f.sonUserID = userID
-	f.sonKind = kind
-	f.sonQuery = q
-	f.sonLimit = limit
+	f.lastUserID = userID
+	f.lastKind = kind
+	f.lastQuery = q
+	f.lastLimit = limit
 
 	return f.hits, f.total, nil
 }
 
-func aramaOrtami() (*fakeSearch, *query.SearchNotesHandler) {
+func searchEnv() (*fakeSearch, *query.SearchNotesHandler) {
 	f := &fakeSearch{}
 	return f, query.NewSearchNotesHandler(f)
 }
@@ -58,22 +56,22 @@ func aramaOrtami() (*fakeSearch, *query.SearchNotesHandler) {
 // istemci bunu bir arıza gibi göstermemeli (spec → "Arama açık bir
 // hareketle başlar").
 func TestEmptyQueryIsNotSearched(t *testing.T) {
-	for _, sorgu := range []string{"", "   ", "\t\n"} {
-		f, h := aramaOrtami()
+	for _, q := range []string{"", "   ", "\t\n"} {
+		f, h := searchEnv()
 
 		out, err := h.Handle(oturum(kullanici), &query.SearchNotesRequest{
-			Query: sorgu,
+			Query: q,
 			Mode:  string(domain.SearchKindBody),
 		})
 		if err != nil {
-			t.Fatalf("%q: beklenmeyen hata: %v", sorgu, err)
+			t.Fatalf("%q: beklenmeyen hata: %v", q, err)
 		}
 		if f.cagrildi {
-			t.Errorf("%q: boş sorgu için veritabanına gidildi", sorgu)
+			t.Errorf("%q: boş sorgu için veritabanına gidildi", q)
 		}
 		if len(out.Hits) != 0 || out.Total != 0 {
 			t.Errorf("%q: sonuç %d/%d, beklenen 0/0",
-				sorgu, len(out.Hits), out.Total)
+				q, len(out.Hits), out.Total)
 		}
 	}
 }
@@ -85,7 +83,7 @@ func TestEmptyQueryIsNotSearched(t *testing.T) {
 // hiç anlamazdı.
 func TestUnknownModeIsRefused(t *testing.T) {
 	for _, mod := range []string{"", "etiket", "tag", "govde", "Body", "BODY"} {
-		f, h := aramaOrtami()
+		f, h := searchEnv()
 
 		_, err := h.Handle(oturum(kullanici), &query.SearchNotesRequest{
 			Query: "aggregate",
@@ -103,7 +101,7 @@ func TestUnknownModeIsRefused(t *testing.T) {
 // geçtiğini doğrular.
 func TestThreeModesArePassedThrough(t *testing.T) {
 	for _, kind := range domain.SearchKinds() {
-		f, h := aramaOrtami()
+		f, h := searchEnv()
 
 		if _, err := h.Handle(oturum(kullanici), &query.SearchNotesRequest{
 			Query: "aggregate",
@@ -112,8 +110,8 @@ func TestThreeModesArePassedThrough(t *testing.T) {
 			t.Fatalf("%s: beklenmeyen hata: %v", kind, err)
 		}
 
-		if f.sonKind != kind {
-			t.Errorf("kapsam %q olarak geçti, beklenen %q", f.sonKind, kind)
+		if f.lastKind != kind {
+			t.Errorf("kapsam %q olarak geçti, beklenen %q", f.lastKind, kind)
 		}
 	}
 }
@@ -123,7 +121,7 @@ func TestThreeModesArePassedThrough(t *testing.T) {
 // Hesap kimliği olmadan arama yapılamaz; kimlik context'ten geliyor ve
 // orada yoksa istek hiç kurulmamış demektir.
 func TestSearchNeedsASession(t *testing.T) {
-	f, h := aramaOrtami()
+	f, h := searchEnv()
 
 	_, err := h.Handle(context.Background(), &query.SearchNotesRequest{
 		Query: "aggregate",
@@ -142,7 +140,7 @@ func TestSearchNeedsASession(t *testing.T) {
 // arandığını doğrular. Kırpılmazsa baştaki boşluk metin aramasında
 // gereksiz bir terim üretirdi.
 func TestQueryIsTrimmedBeforeSearching(t *testing.T) {
-	f, h := aramaOrtami()
+	f, h := searchEnv()
 
 	if _, err := h.Handle(oturum(kullanici), &query.SearchNotesRequest{
 		Query: "   aggregate   ",
@@ -151,8 +149,8 @@ func TestQueryIsTrimmedBeforeSearching(t *testing.T) {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
 
-	if f.sonQuery != "aggregate" {
-		t.Errorf("aranan söz %q, beklenen \"aggregate\"", f.sonQuery)
+	if f.lastQuery != "aggregate" {
+		t.Errorf("aranan söz %q, beklenen \"aggregate\"", f.lastQuery)
 	}
 }
 
@@ -174,7 +172,7 @@ func TestLimitDefaultsAndIsCapped(t *testing.T) {
 	}
 
 	for istenen, beklenen := range cases {
-		f, h := aramaOrtami()
+		f, h := searchEnv()
 
 		if _, err := h.Handle(oturum(kullanici), &query.SearchNotesRequest{
 			Query: "aggregate",
@@ -184,9 +182,9 @@ func TestLimitDefaultsAndIsCapped(t *testing.T) {
 			t.Fatalf("%d: beklenmeyen hata: %v", istenen, err)
 		}
 
-		if f.sonLimit != beklenen {
+		if f.lastLimit != beklenen {
 			t.Errorf("limit %d istendi, %d geçti, beklenen %d",
-				istenen, f.sonLimit, beklenen)
+				istenen, f.lastLimit, beklenen)
 		}
 	}
 }
@@ -197,7 +195,7 @@ func TestLimitDefaultsAndIsCapped(t *testing.T) {
 // İstemciden gelen bir hesap kimliği KULLANILMIYOR; kimlik yalnız
 // jetondan okunuyor (ADR-0027).
 func TestSearchUsesTheSessionAccount(t *testing.T) {
-	f, h := aramaOrtami()
+	f, h := searchEnv()
 
 	if _, err := h.Handle(oturum(digeri), &query.SearchNotesRequest{
 		Query: "aggregate",
@@ -206,8 +204,8 @@ func TestSearchUsesTheSessionAccount(t *testing.T) {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
 
-	if f.sonUserID != digeri {
-		t.Errorf("hesap %q ile arandı, beklenen %q", f.sonUserID, digeri)
+	if f.lastUserID != digeri {
+		t.Errorf("hesap %q ile arandı, beklenen %q", f.lastUserID, digeri)
 	}
 }
 
@@ -218,7 +216,7 @@ func TestSearchUsesTheSessionAccount(t *testing.T) {
 // sonucu yanlış sorguya yakıştırmaması için yanıtın kendisi ne
 // aradığını söylüyor.
 func TestResponseCarriesModeAndQuery(t *testing.T) {
-	f, h := aramaOrtami()
+	f, h := searchEnv()
 	f.hits = []application.SearchHit{{
 		NoteID:    "n1",
 		NoteTitle: "Aggregate Tasarımı",

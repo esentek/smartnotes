@@ -281,14 +281,14 @@ func (r *TopicRepository) Move(
 
 	// movedID'nin eski zincirdeki konumundan BİR SONRASI: taşınandan
 	// sonraki ara konu başlıkları buradan başlıyor.
-	kalanBaslangic := bson.M{
+	restStart := bson.M{
 		"$add": bson.A{
 			bson.M{"$indexOfArray": bson.A{"$path", moved.ID}},
 			1,
 		},
 	}
 
-	tasinanMi := bson.M{"$eq": bson.A{"$_id", oid}}
+	isMoved := bson.M{"$eq": bson.A{"$_id", oid}}
 
 	res, err := r.col.UpdateMany(ctx,
 		bson.M{
@@ -305,17 +305,17 @@ func (r *TopicRepository) Move(
 				// Üst başlık yalnız TAŞINAN kayıtta değişiyor; torunların
 				// üstü aynı kalıyor — DDD hâlâ Mimari'nin altında.
 				"parentId": bson.M{"$cond": bson.A{
-					tasinanMi, newParentID, "$parentId",
+					isMoved, newParentID, "$parentId",
 				}},
 				"path": bson.M{"$cond": bson.A{
-					tasinanMi,
+					isMoved,
 					newPath,
 					bson.M{"$concatArrays": bson.A{
 						newPath,
 						bson.A{moved.ID},
 						bson.M{"$slice": bson.A{
 							"$path",
-							kalanBaslangic,
+							restStart,
 							// Kalan eleman sayısı bilinmiyor; zincirin
 							// tamamı kadar istemek yeterli — $slice
 							// sonu aşan isteği kırpıyor.

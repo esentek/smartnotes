@@ -1,6 +1,4 @@
-// ROL:     INBOUND PORT
-//          Silme use case'inin testleri.
-// KALIP:   -
+// Silme use case'inin testleri.
 
 package command_test
 
@@ -16,7 +14,7 @@ import (
 func TestEmptyTopicIsDeleted(t *testing.T) {
 	e := kur()
 
-	id := e.baslikEkle(t, kullanici, "", "Yazılım")
+	id := e.addTopic(t, kullanici, "", "Yazılım")
 
 	got, err := e.delete.Handle(oturum(kullanici),
 		&command.DeleteTopicRequest{ID: id})
@@ -38,8 +36,8 @@ func TestEmptyTopicIsDeleted(t *testing.T) {
 func TestTopicWithChildIsNotDeleted(t *testing.T) {
 	e := kur()
 
-	yazilim := e.baslikEkle(t, kullanici, "", "Yazılım")
-	e.baslikEkle(t, kullanici, yazilim, "Mimari", yazilim)
+	yazilim := e.addTopic(t, kullanici, "", "Yazılım")
+	e.addTopic(t, kullanici, yazilim, "Mimari", yazilim)
 
 	_, err := e.delete.Handle(oturum(kullanici),
 		&command.DeleteTopicRequest{ID: yazilim})
@@ -59,8 +57,8 @@ func TestTopicWithChildIsNotDeleted(t *testing.T) {
 func TestTopicWithNoteIsNotDeleted(t *testing.T) {
 	e := kur()
 
-	id := e.baslikEkle(t, kullanici, "", "Yazılım")
-	e.notes.sayilar[kullanici+"/"+id] = 1
+	id := e.addTopic(t, kullanici, "", "Yazılım")
+	e.notes.counts[kullanici+"/"+id] = 1
 
 	_, err := e.delete.Handle(oturum(kullanici),
 		&command.DeleteTopicRequest{ID: id})
@@ -79,8 +77,8 @@ func TestTopicWithNoteIsNotDeleted(t *testing.T) {
 func TestAnotherAccountsNoteDoesNotBlockDeletion(t *testing.T) {
 	e := kur()
 
-	id := e.baslikEkle(t, kullanici, "", "Yazılım")
-	e.notes.sayilar[digeri+"/"+id] = 3
+	id := e.addTopic(t, kullanici, "", "Yazılım")
+	e.notes.counts[digeri+"/"+id] = 3
 
 	if _, err := e.delete.Handle(oturum(kullanici),
 		&command.DeleteTopicRequest{ID: id}); err != nil {
@@ -97,8 +95,8 @@ func TestAnotherAccountsNoteDoesNotBlockDeletion(t *testing.T) {
 func TestDeletingDoesNotCascade(t *testing.T) {
 	e := kur()
 
-	yazilim := e.baslikEkle(t, kullanici, "", "Yazılım")
-	mimari := e.baslikEkle(t, kullanici, yazilim, "Mimari", yazilim)
+	yazilim := e.addTopic(t, kullanici, "", "Yazılım")
+	mimari := e.addTopic(t, kullanici, yazilim, "Mimari", yazilim)
 
 	// Dolu konu başlığını silmeye çalış: reddedilmeli ve alt başlık yerinde kalmalı.
 	_, _ = e.delete.Handle(oturum(kullanici),
@@ -117,7 +115,7 @@ func TestDeletingDoesNotCascade(t *testing.T) {
 func TestDeleteOfAnotherAccountIsRejected(t *testing.T) {
 	e := kur()
 
-	baskasinin := e.baslikEkle(t, digeri, "", "Yazılım")
+	baskasinin := e.addTopic(t, digeri, "", "Yazılım")
 
 	_, err := e.delete.Handle(oturum(kullanici),
 		&command.DeleteTopicRequest{ID: baskasinin})
@@ -146,8 +144,8 @@ func TestDeleteOfMissingTopicIsRejected(t *testing.T) {
 func TestNoteCounterFailureStopsDeletion(t *testing.T) {
 	e := kur()
 
-	id := e.baslikEkle(t, kullanici, "", "Yazılım")
-	e.notes.hata = errors.New("veritabanı yanıt vermiyor")
+	id := e.addTopic(t, kullanici, "", "Yazılım")
+	e.notes.err = errors.New("veritabanı yanıt vermiyor")
 
 	if _, err := e.delete.Handle(oturum(kullanici),
 		&command.DeleteTopicRequest{ID: id}); err == nil {
@@ -164,7 +162,7 @@ func TestNoteCounterFailureStopsDeletion(t *testing.T) {
 func TestDeleteWithoutSessionIsRejected(t *testing.T) {
 	e := kur()
 
-	id := e.baslikEkle(t, kullanici, "", "Yazılım")
+	id := e.addTopic(t, kullanici, "", "Yazılım")
 
 	_, err := e.delete.Handle(context.Background(),
 		&command.DeleteTopicRequest{ID: id})

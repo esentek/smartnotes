@@ -64,22 +64,22 @@ var (
 // olmaktan çıkıyor.
 //
 // Tanınmayan imza için boş dize dönüyor.
-func SniffImageMime(bas []byte) string {
+func SniffImageMime(head []byte) string {
 	switch {
-	case bytes.HasPrefix(bas, []byte{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A}):
+	case bytes.HasPrefix(head, []byte{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A}):
 		return MimePNG
 
-	case bytes.HasPrefix(bas, []byte{0xFF, 0xD8, 0xFF}):
+	case bytes.HasPrefix(head, []byte{0xFF, 0xD8, 0xFF}):
 		return MimeJPEG
 
-	case bytes.HasPrefix(bas, []byte("GIF87a")),
-		bytes.HasPrefix(bas, []byte("GIF89a")):
+	case bytes.HasPrefix(head, []byte("GIF87a")),
+		bytes.HasPrefix(head, []byte("GIF89a")):
 		return MimeGIF
 
 	// WEBP: "RIFF" + dört baytlık uzunluk + "WEBP".
-	case len(bas) >= 12 &&
-		bytes.HasPrefix(bas, []byte("RIFF")) &&
-		bytes.Equal(bas[8:12], []byte("WEBP")):
+	case len(head) >= 12 &&
+		bytes.HasPrefix(head, []byte("RIFF")) &&
+		bytes.Equal(head[8:12], []byte("WEBP")):
 		return MimeWEBP
 	}
 

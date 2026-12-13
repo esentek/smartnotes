@@ -1,6 +1,4 @@
-// ROL:     DRIVING ADAPTER
-//          api/middleware.go testleri.
-// KALIP:   -
+// api/middleware.go testleri.
 
 package api_test
 
@@ -71,10 +69,10 @@ func TestValidSessionReachesTheHandler(t *testing.T) {
 		t.Fatalf("durum %d, beklenen 200: %s", res.StatusCode, bodyOf(t, res))
 	}
 
-	govde := bodyOf(t, res)
+	body := bodyOf(t, res)
 	for _, beklenen := range []string{"omer@example.com", "Ömer"} {
-		if !contains(govde, beklenen) {
-			t.Errorf("yanıt %q taşımıyor: %s", beklenen, govde)
+		if !contains(body, beklenen) {
+			t.Errorf("yanıt %q taşımıyor: %s", beklenen, body)
 		}
 	}
 }
@@ -130,12 +128,12 @@ func TestCookieWinsOverHeader(t *testing.T) {
 		t.Fatalf("durum %d: %s", res.StatusCode, bodyOf(t, res))
 	}
 
-	govde := bodyOf(t, res)
-	if !contains(govde, "birinci@example.com") {
-		t.Errorf("çerezdeki jeton kullanılmadı: %s", govde)
+	body := bodyOf(t, res)
+	if !contains(body, "birinci@example.com") {
+		t.Errorf("çerezdeki jeton kullanılmadı: %s", body)
 	}
-	if contains(govde, "ikinci@example.com") {
-		t.Errorf("başlıktaki jeton çerezi ezdi: %s", govde)
+	if contains(body, "ikinci@example.com") {
+		t.Errorf("başlıktaki jeton çerezi ezdi: %s", body)
 	}
 }
 
@@ -193,12 +191,12 @@ func TestRefreshAndLogoutWorkWithoutAccessToken(t *testing.T) {
 			res.StatusCode, bodyOf(t, res))
 	}
 
-	yeni := cookieNamed(res, yenileme.Name)
-	if yeni == nil || yeni.Value == yenileme.Value {
+	updated := cookieNamed(res, yenileme.Name)
+	if updated == nil || updated.Value == yenileme.Value {
 		t.Error("yenileme jetonu dönmedi")
 	}
 
-	res = ta.do(t, http.MethodPost, "/api/v1/auth/logout", "", yeni)
+	res = ta.do(t, http.MethodPost, "/api/v1/auth/logout", "", updated)
 	if res.StatusCode != http.StatusOK {
 		t.Errorf("erişim jetonsuz çıkış reddedildi: %d", res.StatusCode)
 	}

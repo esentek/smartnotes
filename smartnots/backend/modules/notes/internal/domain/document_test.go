@@ -1,7 +1,5 @@
-// ROL:     DOMAIN
-//          document.go testleri: beyaz liste, nitelik denetimi, metin
-//          sayımı ve eski düz metnin dönüşümü.
-// KALIP:   -
+// document.go testleri: beyaz liste, nitelik denetimi, metin
+// sayımı ve eski düz metnin dönüşümü.
 
 package domain_test
 
@@ -12,8 +10,8 @@ import (
 	"smartnots/modules/notes/internal/domain"
 )
 
-// metin, tek paragraflı bir belge kurar.
-func metin(s string, marks ...domain.Mark) domain.Document {
+// docWithText, tek paragraflı bir belge kurar.
+func docWithText(s string, marks ...domain.Mark) domain.Document {
 	return domain.Document{
 		Type: "doc",
 		Content: []domain.Node{{
@@ -24,7 +22,7 @@ func metin(s string, marks ...domain.Mark) domain.Document {
 }
 
 // ilkIsaretler, ilk metin düğümünün işaretlerini döndürür.
-func ilkIsaretler(t *testing.T, d domain.Document) []domain.Mark {
+func firstMarks(t *testing.T, d domain.Document) []domain.Mark {
 	t.Helper()
 	if len(d.Content) == 0 || len(d.Content[0].Content) == 0 {
 		return nil
@@ -77,35 +75,35 @@ func TestUnknownNodeIsDroppedButItsTextSurvives(t *testing.T) {
 
 func metinciktisi(d domain.Document) string {
 	var tipler []string
-	var gez func([]domain.Node)
-	gez = func(ns []domain.Node) {
+	var walk func([]domain.Node)
+	walk = func(ns []domain.Node) {
 		for _, n := range ns {
 			tipler = append(tipler, n.Type)
-			gez(n.Content)
+			walk(n.Content)
 		}
 	}
-	gez(d.Content)
+	walk(d.Content)
 	return strings.Join(tipler, ",")
 }
 
 func TestKnownMarksSurvive(t *testing.T) {
 	for _, tip := range []string{"bold", "italic", "underline", "strike"} {
-		got, err := domain.SanitizeDocument(metin("a", domain.Mark{Type: tip}))
+		got, err := domain.SanitizeDocument(docWithText("a", domain.Mark{Type: tip}))
 		if err != nil {
 			t.Fatalf("%s: %v", tip, err)
 		}
-		if len(ilkIsaretler(t, got)) != 1 {
+		if len(firstMarks(t, got)) != 1 {
 			t.Errorf("%s işareti atıldı", tip)
 		}
 	}
 }
 
 func TestUnknownMarkIsDropped(t *testing.T) {
-	got, err := domain.SanitizeDocument(metin("a", domain.Mark{Type: "superscript"}))
+	got, err := domain.SanitizeDocument(docWithText("a", domain.Mark{Type: "superscript"}))
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
-	if len(ilkIsaretler(t, got)) != 0 {
+	if len(firstMarks(t, got)) != 0 {
 		t.Error("tanınmayan işaret kaldı")
 	}
 	if domain.PlainText(got) != "a\n" {
@@ -126,28 +124,28 @@ func TestOnlyHexColoursAreAccepted(t *testing.T) {
 		"#zzzzzz",
 		"",
 	}
-	for _, renk := range kotu {
-		d := metin("a", domain.Mark{
+	for _, color := range kotu {
+		d := docWithText("a", domain.Mark{
 			Type:  "textStyle",
-			Attrs: domain.MarkAttrs{Color: renk},
+			Attrs: domain.MarkAttrs{Color: color},
 		})
 		got, _ := domain.SanitizeDocument(d)
-		if len(ilkIsaretler(t, got)) != 0 {
-			t.Errorf("%q rengi kabul edildi", renk)
+		if len(firstMarks(t, got)) != 0 {
+			t.Errorf("%q rengi kabul edildi", color)
 		}
 	}
 
-	iyi, _ := domain.SanitizeDocument(metin("a", domain.Mark{
+	iyi, _ := domain.SanitizeDocument(docWithText("a", domain.Mark{
 		Type:  "textStyle",
 		Attrs: domain.MarkAttrs{Color: "#0e7490"},
 	}))
-	if len(ilkIsaretler(t, iyi)) != 1 {
+	if len(firstMarks(t, iyi)) != 1 {
 		t.Error("geçerli altılık renk atıldı")
 	}
 }
 
 func TestFontFamilyAndSizeAreWhitelisted(t *testing.T) {
-	d := metin("a", domain.Mark{
+	d := docWithText("a", domain.Mark{
 		Type: "textStyle",
 		Attrs: domain.MarkAttrs{
 			FontFamily: "Comic Sans MS",
@@ -155,15 +153,15 @@ func TestFontFamilyAndSizeAreWhitelisted(t *testing.T) {
 		},
 	})
 	got, _ := domain.SanitizeDocument(d)
-	if len(ilkIsaretler(t, got)) != 0 {
+	if len(firstMarks(t, got)) != 0 {
 		t.Error("listede olmayan yazı tipi/boyutu kabul edildi")
 	}
 
-	iyi, _ := domain.SanitizeDocument(metin("a", domain.Mark{
+	iyi, _ := domain.SanitizeDocument(docWithText("a", domain.Mark{
 		Type:  "textStyle",
 		Attrs: domain.MarkAttrs{FontFamily: "Georgia, serif", FontSize: "18px"},
 	}))
-	if len(ilkIsaretler(t, iyi)) != 1 {
+	if len(firstMarks(t, iyi)) != 1 {
 		t.Error("izinli yazı tipi atıldı")
 	}
 }
@@ -176,27 +174,27 @@ func TestDangerousLinkSchemesAreDropped(t *testing.T) {
 		"ftp://example.com/a",
 		"",
 	} {
-		d := metin("a", domain.Mark{
+		d := docWithText("a", domain.Mark{
 			Type:  "link",
 			Attrs: domain.MarkAttrs{Href: href},
 		})
 		got, _ := domain.SanitizeDocument(d)
-		if len(ilkIsaretler(t, got)) != 0 {
+		if len(firstMarks(t, got)) != 0 {
 			t.Errorf("%q bağlantısı kabul edildi", href)
 		}
 	}
 
-	iyi, _ := domain.SanitizeDocument(metin("a", domain.Mark{
+	iyi, _ := domain.SanitizeDocument(docWithText("a", domain.Mark{
 		Type:  "link",
 		Attrs: domain.MarkAttrs{Href: "https://example.com/a"},
 	}))
-	if len(ilkIsaretler(t, iyi)) != 1 {
+	if len(firstMarks(t, iyi)) != 1 {
 		t.Error("https bağlantısı atıldı")
 	}
 }
 
 func TestPlainTextIgnoresFormatting(t *testing.T) {
-	d := metin("Aggregate", domain.Mark{Type: "bold"}, domain.Mark{
+	d := docWithText("Aggregate", domain.Mark{Type: "bold"}, domain.Mark{
 		Type:  "textStyle",
 		Attrs: domain.MarkAttrs{Color: "#0e7490", FontSize: "24px"},
 	})
@@ -209,9 +207,9 @@ func TestPlainTextIgnoresFormatting(t *testing.T) {
 func TestLimitCountsTextNotFormatting(t *testing.T) {
 	// Biçim yoğun ama metni kısa bir belge kabul edilmeli: kullanıcı
 	// yazdığını sayabiliyor, belgenin ağırlığını sayamıyor.
-	govde := make([]domain.Node, 0, 500)
+	body := make([]domain.Node, 0, 500)
 	for i := 0; i < 500; i++ {
-		govde = append(govde, domain.Node{
+		body = append(body, domain.Node{
 			Type: "paragraph",
 			Content: []domain.Node{{
 				Type: "text",
@@ -226,13 +224,13 @@ func TestLimitCountsTextNotFormatting(t *testing.T) {
 		})
 	}
 
-	if _, err := domain.ValidateDocument(domain.Document{Type: "doc", Content: govde}); err != nil {
+	if _, err := domain.ValidateDocument(domain.Document{Type: "doc", Content: body}); err != nil {
 		t.Fatalf("biçim yoğun ama kısa belge reddedildi: %v", err)
 	}
 }
 
 func TestOversizedTextIsRejected(t *testing.T) {
-	d := metin(strings.Repeat("a", domain.MaxBodyRunes+1))
+	d := docWithText(strings.Repeat("a", domain.MaxBodyRunes+1))
 
 	if _, err := domain.ValidateDocument(d); err == nil {
 		t.Fatal("sınırı aşan gövde kabul edildi")
@@ -251,9 +249,9 @@ func TestPlainTextRoundTripsThroughDocument(t *testing.T) {
 	d := domain.DocumentFromText("ilk satır\n\nüçüncü satır")
 
 	got := domain.PlainText(d)
-	for _, bekle := range []string{"ilk satır", "üçüncü satır"} {
-		if !strings.Contains(got, bekle) {
-			t.Errorf("%q kayboldu: %q", bekle, got)
+	for _, wait := range []string{"ilk satır", "üçüncü satır"} {
+		if !strings.Contains(got, wait) {
+			t.Errorf("%q kayboldu: %q", wait, got)
 		}
 	}
 }
@@ -270,11 +268,11 @@ func TestFontSizeIsARangeNotAList(t *testing.T) {
 	// Boyut sabit listeden aralığa döndü: liste her genişlediğinde
 	// sunucu ve istemci birlikte değişmek zorundaydı.
 	for _, iyi := range []string{"8px", "13px", "17px", "48px", "96px"} {
-		got, _ := domain.SanitizeDocument(metin("a", domain.Mark{
+		got, _ := domain.SanitizeDocument(docWithText("a", domain.Mark{
 			Type:  "textStyle",
 			Attrs: domain.MarkAttrs{FontSize: iyi},
 		}))
-		if len(ilkIsaretler(t, got)) != 1 {
+		if len(firstMarks(t, got)) != 1 {
 			t.Errorf("%s reddedildi", iyi)
 		}
 	}
@@ -294,11 +292,11 @@ func TestFontSizeOutOfRangeOrWrongUnitIsDropped(t *testing.T) {
 		"",
 	}
 	for _, s := range kotu {
-		got, _ := domain.SanitizeDocument(metin("a", domain.Mark{
+		got, _ := domain.SanitizeDocument(docWithText("a", domain.Mark{
 			Type:  "textStyle",
 			Attrs: domain.MarkAttrs{FontSize: s},
 		}))
-		if len(ilkIsaretler(t, got)) != 0 {
+		if len(firstMarks(t, got)) != 0 {
 			t.Errorf("%q boyutu kabul edildi", s)
 		}
 	}
@@ -346,8 +344,8 @@ func TestCodeAndQuoteSurvive(t *testing.T) {
 }
 
 func TestInlineCodeMarkSurvives(t *testing.T) {
-	got, _ := domain.SanitizeDocument(metin("x", domain.Mark{Type: "code"}))
-	if len(ilkIsaretler(t, got)) != 1 {
+	got, _ := domain.SanitizeDocument(docWithText("x", domain.Mark{Type: "code"}))
+	if len(firstMarks(t, got)) != 1 {
 		t.Error("satır içi kod işareti atıldı")
 	}
 }
@@ -369,10 +367,10 @@ func TestInvalidAlignmentIsDroppedButNodeStays(t *testing.T) {
 }
 
 func TestTaskItemKeepsItsCheckedState(t *testing.T) {
-	dogru := true
+	correct := true
 	d := domain.Document{Type: "doc", Content: []domain.Node{{
 		Type:  "taskItem",
-		Attrs: &domain.NodeAttrs{Checked: &dogru},
+		Attrs: &domain.NodeAttrs{Checked: &correct},
 	}}}
 
 	got, _ := domain.SanitizeDocument(d)
@@ -398,7 +396,7 @@ func TestNodesWithoutAttrsCarryNothing(t *testing.T) {
 	// taşırdı. Beş bin metin düğümlü bir notta bu, her kayıtta ve her
 	// okumada onlarca kilobaytlık saf gürültü — oto-kayıt belgenin
 	// tamamını gönderdiği için bedeli sürekli ödenirdi.
-	got, err := domain.SanitizeDocument(metin("sade metin"))
+	got, err := domain.SanitizeDocument(docWithText("sade metin"))
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
@@ -417,7 +415,7 @@ func TestNodesWithoutAttrsCarryNothing(t *testing.T) {
 func TestSectionRefMarkSurvives(t *testing.T) {
 	hedef := "0123456789abcdef01234567"
 
-	got, err := domain.SanitizeDocument(metin("bir önceki bölümde",
+	got, err := domain.SanitizeDocument(docWithText("bir önceki bölümde",
 		domain.Mark{
 			Type:  "sectionRef",
 			Attrs: domain.MarkAttrs{SectionID: hedef},
@@ -426,12 +424,12 @@ func TestSectionRefMarkSurvives(t *testing.T) {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
 
-	isaretler := ilkIsaretler(t, got)
-	if len(isaretler) != 1 {
-		t.Fatalf("referans işareti atıldı: %d işaret kaldı", len(isaretler))
+	marks := firstMarks(t, got)
+	if len(marks) != 1 {
+		t.Fatalf("referans işareti atıldı: %d işaret kaldı", len(marks))
 	}
-	if isaretler[0].Attrs.SectionID != hedef {
-		t.Fatalf("hedef kimliği bozuldu: %q", isaretler[0].Attrs.SectionID)
+	if marks[0].Attrs.SectionID != hedef {
+		t.Fatalf("hedef kimliği bozuldu: %q", marks[0].Attrs.SectionID)
 	}
 }
 
@@ -449,14 +447,14 @@ func TestSectionRefWithBadIDIsDroppedButTextSurvives(t *testing.T) {
 		"../../etc/passwd",
 		"0123456789abcdefg1234567",
 	} {
-		got, err := domain.SanitizeDocument(metin("metin", domain.Mark{
+		got, err := domain.SanitizeDocument(docWithText("metin", domain.Mark{
 			Type:  "sectionRef",
 			Attrs: domain.MarkAttrs{SectionID: kotu},
 		}))
 		if err != nil {
 			t.Fatalf("%q: hata döndü: %v", kotu, err)
 		}
-		if len(ilkIsaretler(t, got)) != 0 {
+		if len(firstMarks(t, got)) != 0 {
 			t.Errorf("%q: geçersiz referans kaldı", kotu)
 		}
 		if domain.PlainText(got) != "metin\n" {
@@ -475,14 +473,14 @@ func TestSectionRefToMissingTargetIsAccepted(t *testing.T) {
 	// çizimde düz metne düşerek ele alınıyor.
 	yok := "ffffffffffffffffffffffff"
 
-	got, err := domain.SanitizeDocument(metin("yok olan bölüm", domain.Mark{
+	got, err := domain.SanitizeDocument(docWithText("yok olan bölüm", domain.Mark{
 		Type:  "sectionRef",
 		Attrs: domain.MarkAttrs{SectionID: yok},
 	}))
 	if err != nil {
 		t.Fatalf("var olmayan hedef reddedildi: %v", err)
 	}
-	if len(ilkIsaretler(t, got)) != 1 {
+	if len(firstMarks(t, got)) != 1 {
 		t.Fatal("biçimi geçerli referans atıldı")
 	}
 }
@@ -491,7 +489,7 @@ func TestSectionRefDoesNotCarryOtherAttributes(t *testing.T) {
 	// Referansın TEK niteliği hedefin kimliği. Başka nitelikler
 	// gelirse düşüyor: `href` buradan geçerse iç referans dışa açılan
 	// bir bağlantıya dönerdi.
-	got, err := domain.SanitizeDocument(metin("a", domain.Mark{
+	got, err := domain.SanitizeDocument(docWithText("a", domain.Mark{
 		Type: "sectionRef",
 		Attrs: domain.MarkAttrs{
 			SectionID: "0123456789abcdef01234567",
@@ -504,11 +502,11 @@ func TestSectionRefDoesNotCarryOtherAttributes(t *testing.T) {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
 
-	isaretler := ilkIsaretler(t, got)
-	if len(isaretler) != 1 {
+	marks := firstMarks(t, got)
+	if len(marks) != 1 {
 		t.Fatalf("işaret atıldı")
 	}
-	a := isaretler[0].Attrs
+	a := marks[0].Attrs
 	if a.Href != "" || a.Color != "" || a.ID != "" {
 		t.Fatalf("fazladan nitelik geçti: %+v", a)
 	}
@@ -520,14 +518,14 @@ func TestAnnotationIDAndSectionIDAreSeparateFields(t *testing.T) {
 	//
 	// Açıklama işaretine `sectionId` verilince düşüyor, çünkü açıklama
 	// `ID` bekliyor.
-	got, err := domain.SanitizeDocument(metin("a", domain.Mark{
+	got, err := domain.SanitizeDocument(docWithText("a", domain.Mark{
 		Type:  "annotation",
 		Attrs: domain.MarkAttrs{SectionID: "0123456789abcdef01234567"},
 	}))
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
-	if len(ilkIsaretler(t, got)) != 0 {
+	if len(firstMarks(t, got)) != 0 {
 		t.Fatal("açıklama işareti bölüm kimliğiyle geçti")
 	}
 }

@@ -1,8 +1,6 @@
-// ROL:     DRIVING ADAPTER
-//          api/ testlerinin paylaştığı kurulum. Testler GERÇEK HTTP
-//          isteğiyle koşuyor: çerez başlıkları ve koruma davranışı ancak
-//          böyle sınanabilir (ADR-0019).
-// KALIP:   Test Double (Meszaros)
+// api/ testlerinin paylaştığı kurulum. Testler GERÇEK HTTP
+// isteğiyle koşuyor: çerez başlıkları ve koruma davranışı ancak
+// böyle sınanabilir (ADR-0019).
 
 package api_test
 
@@ -99,6 +97,32 @@ func (r *userRepo) FindByID(_ context.Context, id string) (domain.User, error) {
 	return u, nil
 }
 
+// UpdatePassword, hesabın şifre özütünü değiştirir.
+// UpdateDisplayName, hesabın görünen adını değiştirir.
+func (r *userRepo) UpdateDisplayName(_ context.Context, userID, name string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	u, ok := r.byID[userID]
+	if !ok {
+		return apperr.NotFound("user.not_found", "yok")
+	}
+	u.DisplayName = name
+	r.byID[userID] = u
+	return nil
+}
+
+func (r *userRepo) UpdatePassword(_ context.Context, userID, hash string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	u, ok := r.byID[userID]
+	if !ok {
+		return apperr.NotFound("user.not_found", "yok")
+	}
+	u.PasswordHash = hash
+	r.byID[userID] = u
+	return nil
+}
+
 type sessionRepo struct {
 	mu   sync.Mutex
 	rows map[string]domain.Session
@@ -176,39 +200,46 @@ func newVerificationRepo() *verificationRepo {
 	return &verificationRepo{rows: map[string]domain.Verification{}}
 }
 
+// Upsert, aynı adres VE AMACA ait kaydın ÜZERİNE yazar: yeni kod o amaca
+// ait eskisini geçersiz kılıyor, ötekini etkilemiyor (ADR-0030).
 func (r *verificationRepo) Upsert(_ context.Context, v domain.Verification) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.rows[v.Email] = v
+	r.rows[v.Purpose+":"+v.Email] = v
 	return nil
 }
 
-func (r *verificationRepo) FindByEmail(_ context.Context, email string) (domain.Verification, error) {
+func (r *verificationRepo) Find(
+	_ context.Context, email, purpose string,
+) (domain.Verification, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	v, ok := r.rows[email]
+	v, ok := r.rows[purpose+":"+email]
 	if !ok {
 		return domain.Verification{}, apperr.NotFound("verification.not_found", "yok")
 	}
 	return v, nil
 }
 
-func (r *verificationRepo) IncrementAttempts(_ context.Context, email string) error {
+func (r *verificationRepo) IncrementAttempts(
+	_ context.Context, email, purpose string,
+) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	v, ok := r.rows[email]
+	key := purpose + ":" + email
+	v, ok := r.rows[key]
 	if !ok {
 		return apperr.NotFound("verification.not_found", "yok")
 	}
 	v.Attempts++
-	r.rows[email] = v
+	r.rows[key] = v
 	return nil
 }
 
-func (r *verificationRepo) Delete(_ context.Context, email string) error {
+func (r *verificationRepo) Delete(_ context.Context, email, purpose string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	delete(r.rows, email)
+	delete(r.rows, purpose+":"+email)
 	return nil
 }
 
@@ -302,6 +333,14 @@ func newAppWithSecure(t *testing.T, limits api.Limiters, secure bool) *testApp {
 		Commands: api.Commands{
 			RequestVerificationCode: command.NewRequestVerificationCodeHandler(
 				ta.verifications, h, sender{}, ta.clock, 10*time.Minute),
+
+			// devMode=false: bu testler akışın AÇIK hâlini sınıyor.
+			RequestPasswordReset: command.NewRequestPasswordResetHandler(
+				ta.users, ta.verifications, h, sender{}, ta.clock,
+				10*time.Minute, false),
+			ResetPassword: command.NewResetPasswordHandler(
+				ta.users, ta.verifications, ta.sessions, h, ta.clock,
+				5, false),
 			Register: command.NewRegisterHandler(
 				ta.users, ta.verifications, ta.sessions, h, ta.issuer,
 				ta.clock, 5, testRefreshTTL),
@@ -309,7 +348,11 @@ func newAppWithSecure(t *testing.T, limits api.Limiters, secure bool) *testApp {
 				ta.users, ta.sessions, h, ta.issuer, ta.clock, testRefreshTTL),
 			RefreshSession: command.NewRefreshSessionHandler(
 				ta.users, ta.sessions, ta.issuer, ta.clock, testRefreshTTL),
-			Logout: command.NewLogoutHandler(ta.sessions),
+			Logout:            command.NewLogoutHandler(ta.sessions),
+			ChangeDisplayName: command.NewChangeDisplayNameHandler(ta.users),
+			ChangePassword: command.NewChangePasswordHandler(
+				ta.users, ta.sessions, h, ta.issuer, ta.clock,
+				testRefreshTTL),
 		},
 		Queries: api.Queries{
 			GetCurrentUser: query.NewGetCurrentUserHandler(ta.users),

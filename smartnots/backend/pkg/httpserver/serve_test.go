@@ -1,8 +1,6 @@
-// ROL:     COMPOSITION
-//          pkg/httpserver testleri. Fiber v3'ün Bind davranışı sürümler
-//          arasında değişti; bu testler gerçek HTTP isteğiyle koşuyor, yoksa
-//          bir sürüm yükseltmesi uçları sessizce bozabilir (design.md → risk).
-// KALIP:   -
+// pkg/httpserver testleri. Fiber v3'ün Bind davranışı sürümler
+// arasında değişti; bu testler gerçek HTTP isteğiyle koşuyor, yoksa
+// bir sürüm yükseltmesi uçları sessizce bozabilir (design.md → risk).
 
 package httpserver
 
@@ -29,17 +27,17 @@ const testTimeout = 2 * time.Second
 
 // echoRequest, bind edilen bütün alanları geri yansıtan istek tipi.
 type echoRequest struct {
-	Baslik string `json:"baslik"`
-	Sorgu  string `query:"q"`
-	ID     string `uri:"id"`
-	Yetki  string `header:"Authorization"`
+	TitleAlias string `json:"baslik"`
+	Query      string `query:"q"`
+	ID         string `uri:"id"`
+	Yetki      string `header:"Authorization"`
 }
 
 type echoResponse struct {
-	Baslik string `json:"baslik"`
-	Sorgu  string `json:"sorgu"`
-	ID     string `json:"id"`
-	Yetki  string `json:"yetki"`
+	TitleAlias string `json:"baslik"`
+	Query      string `json:"sorgu"`
+	ID         string `json:"id"`
+	Yetki      string `json:"yetki"`
 }
 
 // echoHandler, inbound port'u karşılayan bir use case taklidi. httpserver'ı
@@ -49,10 +47,10 @@ type echoHandler struct{}
 
 func (echoHandler) Handle(_ context.Context, r *echoRequest) (*echoResponse, error) {
 	return &echoResponse{
-		Baslik: r.Baslik,
-		Sorgu:  r.Sorgu,
-		ID:     r.ID,
-		Yetki:  r.Yetki,
+		TitleAlias: r.TitleAlias,
+		Query:      r.Query,
+		ID:         r.ID,
+		Yetki:      r.Yetki,
 	}, nil
 }
 
@@ -119,11 +117,11 @@ func TestServeBindsFromFourSources(t *testing.T) {
 		t.Fatalf("yanıt çözülemedi: %v (%s)", err, body)
 	}
 
-	if y.Baslik != "Aggregate nedir" {
-		t.Errorf("gövde bind edilmedi: Baslik = %q", y.Baslik)
+	if y.TitleAlias != "Aggregate nedir" {
+		t.Errorf("gövde bind edilmedi: Baslik = %q", y.TitleAlias)
 	}
-	if y.Sorgu != "ara" {
-		t.Errorf("sorgu dizisi bind edilmedi: Sorgu = %q", y.Sorgu)
+	if y.Query != "ara" {
+		t.Errorf("sorgu dizisi bind edilmedi: Sorgu = %q", y.Query)
 	}
 	if y.ID != "abc123" {
 		t.Errorf("yol parametresi bind edilmedi: ID = %q", y.ID)
@@ -399,11 +397,11 @@ func TestReadyReturns503WhenNotReady(t *testing.T) {
 func TestHealthEndpointsRequireNoAuth(t *testing.T) {
 	srv := newTestServer(t)
 
-	for _, yol := range []string{"/health/live", "/health/ready"} {
+	for _, path := range []string{"/health/live", "/health/ready"} {
 		res, _ := doRequest(t, srv.app,
-			httptest.NewRequest(http.MethodGet, yol, nil))
+			httptest.NewRequest(http.MethodGet, path, nil))
 		if res.StatusCode == http.StatusUnauthorized {
-			t.Errorf("%s kimlik istedi", yol)
+			t.Errorf("%s kimlik istedi", path)
 		}
 	}
 }

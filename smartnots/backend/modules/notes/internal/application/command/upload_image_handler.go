@@ -90,51 +90,51 @@ func (h *UploadImageHandler) Handle(
 
 	// TİP DOSYANIN İÇERİĞİNDEN okunuyor, istemcinin söylediğinden değil.
 	// `bufio` ile önden bakılıyor ve o baytlar kaybolmuyor.
-	okuyucu := bufio.NewReaderSize(body, domain.MaxImageSniff*2)
-	bas, err := okuyucu.Peek(domain.MaxImageSniff)
-	if err != nil && err != io.EOF && len(bas) == 0 {
+	reader := bufio.NewReaderSize(body, domain.MaxImageSniff*2)
+	head, err := reader.Peek(domain.MaxImageSniff)
+	if err != nil && err != io.EOF && len(head) == 0 {
 		return nil, application.ErrFileEmpty()
 	}
-	if len(bas) == 0 {
+	if len(head) == 0 {
 		return nil, application.ErrFileEmpty()
 	}
 
-	mime := domain.SniffImageMime(bas)
+	mime := domain.SniffImageMime(head)
 	if mime == "" {
 		return nil, application.ErrFileTypeNotAllowed()
 	}
-	uzanti := domain.ExtensionFor(mime)
+	ext := domain.ExtensionFor(mime)
 
 	id := h.files.NewID()
 
 	// Sınırdan BİR FAZLA bayt okunuyor: tam sınırda biten dosya geçerli,
 	// bir fazlası reddediliyor. Sınırı okumadan önce bilmek mümkün
 	// değil — `Content-Length` istemciden geliyor ve yalan olabilir.
-	sinirli := io.LimitReader(okuyucu, h.maxBytes+1)
+	limited := io.LimitReader(reader, h.maxBytes+1)
 
-	n, err := h.store.Write(ctx, userID, id, uzanti, sinirli)
+	n, err := h.store.Write(ctx, userID, id, ext, limited)
 	if err != nil {
 		return nil, err
 	}
 
 	if n == 0 {
-		_ = h.store.Remove(ctx, userID, id, uzanti)
+		_ = h.store.Remove(ctx, userID, id, ext)
 		return nil, application.ErrFileEmpty()
 	}
 	if n > h.maxBytes {
-		_ = h.store.Remove(ctx, userID, id, uzanti)
+		_ = h.store.Remove(ctx, userID, id, ext)
 		return nil, application.ErrFileTooLarge(h.maxBytes / (1024 * 1024))
 	}
 
-	kunye := application.StoredFile{
+	meta := application.StoredFile{
 		ID:     id,
 		UserID: userID,
 		NoteID: req.ID,
 		Mime:   mime,
 		Size:   n,
 	}
-	if err := h.files.Create(ctx, kunye); err != nil {
-		_ = h.store.Remove(ctx, userID, id, uzanti)
+	if err := h.files.Create(ctx, meta); err != nil {
+		_ = h.store.Remove(ctx, userID, id, ext)
 		return nil, err
 	}
 

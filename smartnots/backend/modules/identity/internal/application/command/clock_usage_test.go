@@ -1,7 +1,5 @@
-// ROL:     INBOUND PORT
-//          Handler'ların saati Clock üzerinden aldığını, time.Now()
-//          çağırmadığını doğrulayan testler (design → karar 10).
-// KALIP:   -
+// Handler'ların saati Clock üzerinden aldığını, time.Now()
+// çağırmadığını doğrulayan testler (design → karar 10).
 
 // Bu dosya iki ayrı kanıt sunuyor:
 //
@@ -31,19 +29,19 @@ func TestHandlersDoNotCallTimeNowDirectly(t *testing.T) {
 
 	var taranan int
 	for _, g := range girisler {
-		ad := g.Name()
-		if g.IsDir() || !strings.HasSuffix(ad, ".go") ||
-			strings.HasSuffix(ad, "_test.go") {
+		name := g.Name()
+		if g.IsDir() || !strings.HasSuffix(name, ".go") ||
+			strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(".", ad))
+		raw, err := os.ReadFile(filepath.Join(".", name))
 		if err != nil {
-			t.Fatalf("%s okunamadı: %v", ad, err)
+			t.Fatalf("%s okunamadı: %v", name, err)
 		}
 		taranan++
 		if strings.Contains(string(raw), "time.Now()") {
 			t.Errorf("%s time.Now() çağırıyor — saat Clock üzerinden "+
-				"alınmalı (design → karar 10)", ad)
+				"alınmalı (design → karar 10)", name)
 		}
 	}
 	if taranan == 0 {
@@ -84,9 +82,9 @@ func TestSessionExpiryFollowsTheInjectedClock(t *testing.T) {
 	oturum := e.signUp(t, "omer@example.com", "gizlisifre123")
 
 	// Son kullanma anı, sahte saatin verdiği ana göre hesaplanmış olmalı.
-	kayit := e.sessions.rows[hashFor(oturum.RefreshToken)]
+	entry := e.sessions.rows[hashFor(oturum.RefreshToken)]
 	beklenen := e.clock.Now().Add(testRefreshTTL)
-	if !kayit.ExpiresAt.Equal(beklenen) {
-		t.Errorf("son kullanma anı %v, beklenen %v", kayit.ExpiresAt, beklenen)
+	if !entry.ExpiresAt.Equal(beklenen) {
+		t.Errorf("son kullanma anı %v, beklenen %v", entry.ExpiresAt, beklenen)
 	}
 }

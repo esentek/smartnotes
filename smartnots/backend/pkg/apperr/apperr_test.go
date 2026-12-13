@@ -1,6 +1,4 @@
-// ROL:     COMPOSITION
-//          pkg/apperr testleri.
-// KALIP:   -
+// pkg/apperr testleri.
 
 package apperr_test
 

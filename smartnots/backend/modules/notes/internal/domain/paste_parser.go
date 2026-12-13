@@ -52,16 +52,16 @@ type pastedForm struct {
 		Text        string `json:"text"`
 		Translation string `json:"translation"`
 		// Türkçe karşılıklar
-		Ingilizce string `json:"ingilizce"`
-		Turkce    string `json:"turkce"`
+		TextAlias        string `json:"ingilizce"`
+		TranslationAlias string `json:"turkce"`
 	} `json:"examples"`
 
 	Words []struct {
 		Word  string `json:"word"`
 		Sense string `json:"sense"`
 		// Türkçe karşılıklar
-		Sozcuk string `json:"sozcuk"`
-		Anlam  string `json:"anlam"`
+		WordAlias  string `json:"sozcuk"`
+		SenseAlias string `json:"anlam"`
 	} `json:"words"`
 
 	Entries []struct {
@@ -69,27 +69,27 @@ type pastedForm struct {
 		Question string `json:"question"`
 		Answer   string `json:"answer"`
 		// Türkçe karşılıklar
-		Baslik string `json:"baslik"`
-		Soru   string `json:"soru"`
-		Cevap  string `json:"cevap"`
+		TitleAlias    string `json:"baslik"`
+		QuestionAlias string `json:"soru"`
+		AnswerAlias   string `json:"cevap"`
 	} `json:"entries"`
 
 	// Türkçe anahtarlar — üst seviye.
-	Ingilizce   string `json:"ingilizce"`
-	Ceviri      string `json:"ceviri"`
-	Anlatim     string `json:"anlatim"`
-	Cumle       string `json:"cumle"`
-	CumleTurkce string `json:"cumleTurkce"`
-	Anlam       string `json:"anlam"`
-	Birlesik    string `json:"birlesik"`
+	TextAlias                string `json:"ingilizce"`
+	TranslationAlias         string `json:"ceviri"`
+	MeaningAlias             string `json:"anlatim"`
+	SentenceAlias            string `json:"cumle"`
+	SentenceTranslationAlias string `json:"cumleTurkce"`
+	SenseAlias               string `json:"anlam"`
+	CombinedAlias            string `json:"birlesik"`
 
-	DigerAnlamlar []string `json:"digerAnlamlar"`
+	OtherSensesAlias []string `json:"digerAnlamlar"`
 
 	// Kayıtların Türkçe anahtarı.
-	Kayitlar []struct {
-		Baslik string `json:"baslik"`
-		Soru   string `json:"soru"`
-		Cevap  string `json:"cevap"`
+	EntriesAlias []struct {
+		TitleAlias    string `json:"baslik"`
+		QuestionAlias string `json:"soru"`
+		AnswerAlias   string `json:"cevap"`
 	} `json:"kayitlar"`
 }
 
@@ -124,10 +124,10 @@ func ParsePastedForm(schemaID, yapistirilan string) (Form, error) {
 }
 
 // parseJSONForm, metindeki JSON bloğunu bulup ayrıştırır.
-func parseJSONForm(schemaID, metin string) (Form, bool) {
-	for _, aday := range jsonAdaylari(metin) {
+func parseJSONForm(schemaID, text string) (Form, bool) {
+	for _, candidate := range jsonCandidates(text) {
 		var p pastedForm
-		if err := json.Unmarshal([]byte(aday), &p); err != nil {
+		if err := json.Unmarshal([]byte(candidate), &p); err != nil {
 			continue
 		}
 		f := p.toForm(schemaID)
@@ -144,55 +144,55 @@ func parseJSONForm(schemaID, metin string) (Form, bool) {
 // dil modeli cevabın başına Türkçe anlatım koyuyor ve o anlatımda da süslü
 // parantez geçebiliyor. Birden fazla aday denemek, tek bir tahmine
 // güvenmekten sağlam.
-func jsonAdaylari(metin string) []string {
-	var adaylar []string
+func jsonCandidates(text string) []string {
+	var candidates []string
 
 	// Kod bloğu içindekiler önce: sohbet araçları JSON'u oraya koyuyor.
-	for _, blok := range kodBloklari(metin) {
-		if a := susluAralik(blok); a != "" {
-			adaylar = append(adaylar, a)
+	for _, block := range codeBlocks(text) {
+		if a := braceSpan(block); a != "" {
+			candidates = append(candidates, a)
 		}
 	}
-	if a := susluAralik(metin); a != "" {
-		adaylar = append(adaylar, a)
+	if a := braceSpan(text); a != "" {
+		candidates = append(candidates, a)
 	}
-	return adaylar
+	return candidates
 }
 
 // kodBloklari, üç ters tırnakla sınırlanmış blokların içeriğini döner.
-func kodBloklari(metin string) []string {
-	const cit = "```"
-	var bloklar []string
+func codeBlocks(text string) []string {
+	const fence = "```"
+	var blocks []string
 
-	kalan := metin
+	rest := text
 	for {
-		bas := strings.Index(kalan, cit)
-		if bas < 0 {
-			return bloklar
+		start := strings.Index(rest, fence)
+		if start < 0 {
+			return blocks
 		}
-		kalan = kalan[bas+len(cit):]
+		rest = rest[start+len(fence):]
 
-		son := strings.Index(kalan, cit)
-		if son < 0 {
-			return bloklar
+		last := strings.Index(rest, fence)
+		if last < 0 {
+			return blocks
 		}
-		icerik := kalan[:son]
-		kalan = kalan[son+len(cit):]
+		content := rest[:last]
+		rest = rest[last+len(fence):]
 
 		// İlk satır dil etiketi olabilir ("json"); süslü parantez
 		// aramasını bozmuyor, olduğu gibi bırakılıyor.
-		bloklar = append(bloklar, icerik)
+		blocks = append(blocks, content)
 	}
 }
 
 // susluAralik, metindeki ilk `{` ile son `}` arasını döner.
-func susluAralik(metin string) string {
-	bas := strings.Index(metin, "{")
-	son := strings.LastIndex(metin, "}")
-	if bas < 0 || son <= bas {
+func braceSpan(text string) string {
+	start := strings.Index(text, "{")
+	last := strings.LastIndex(text, "}")
+	if start < 0 || last <= start {
 		return ""
 	}
-	return metin[bas : son+1]
+	return text[start : last+1]
 }
 
 // toForm, ayrıştırılan JSON'u şemaya göre dil notuna çevirir.
@@ -205,47 +205,47 @@ func (p pastedForm) toForm(schemaID string) Form {
 
 	switch schemaID {
 	case SchemaSentence:
-		f.Text = ilkDolu(p.Text, p.Ingilizce)
-		f.Translation = ilkDolu(p.Translation, p.Ceviri)
-		f.Meaning = ilkDolu(p.Meaning, p.Anlatim)
+		f.Text = firstNonEmpty(p.Text, p.TextAlias)
+		f.Translation = firstNonEmpty(p.Translation, p.TranslationAlias)
+		f.Meaning = firstNonEmpty(p.Meaning, p.MeaningAlias)
 
 	case SchemaWord:
-		f.Sentence = ilkDolu(p.Sentence, p.Cumle, p.Ingilizce)
-		f.SentenceTranslation = ilkDolu(p.SentenceTranslation, p.CumleTurkce, p.Ceviri)
-		f.Sense = ilkDolu(p.Sense, p.Anlam)
-		f.Combined = ilkDolu(p.Combined, p.Birlesik)
+		f.Sentence = firstNonEmpty(p.Sentence, p.SentenceAlias, p.TextAlias)
+		f.SentenceTranslation = firstNonEmpty(p.SentenceTranslation, p.SentenceTranslationAlias, p.TranslationAlias)
+		f.Sense = firstNonEmpty(p.Sense, p.SenseAlias)
+		f.Combined = firstNonEmpty(p.Combined, p.CombinedAlias)
 
 		f.OtherSenses = p.OtherSenses
 		if len(f.OtherSenses) == 0 {
-			f.OtherSenses = p.DigerAnlamlar
+			f.OtherSenses = p.OtherSensesAlias
 		}
 
 		for _, e := range p.Examples {
 			f.Examples = append(f.Examples, Example{
-				Text:        ilkDolu(e.Text, e.Ingilizce),
-				Translation: ilkDolu(e.Translation, e.Turkce),
+				Text:        firstNonEmpty(e.Text, e.TextAlias),
+				Translation: firstNonEmpty(e.Translation, e.TranslationAlias),
 			})
 		}
 		for _, w := range p.Words {
 			f.Words = append(f.Words, WordSense{
-				Word:  ilkDolu(w.Word, w.Sozcuk),
-				Sense: ilkDolu(w.Sense, w.Anlam),
+				Word:  firstNonEmpty(w.Word, w.WordAlias),
+				Sense: firstNonEmpty(w.Sense, w.SenseAlias),
 			})
 		}
 	}
 
 	for _, e := range p.Entries {
 		f.Entries = append(f.Entries, Entry{
-			Title:    ilkDolu(e.Title, e.Baslik),
-			Question: ilkDolu(e.Question, e.Soru),
-			Answer:   ilkDolu(e.Answer, e.Cevap),
+			Title:    firstNonEmpty(e.Title, e.TitleAlias),
+			Question: firstNonEmpty(e.Question, e.QuestionAlias),
+			Answer:   firstNonEmpty(e.Answer, e.AnswerAlias),
 		})
 	}
-	for _, e := range p.Kayitlar {
+	for _, e := range p.EntriesAlias {
 		f.Entries = append(f.Entries, Entry{
-			Title:    e.Baslik,
-			Question: e.Soru,
-			Answer:   e.Cevap,
+			Title:    e.TitleAlias,
+			Question: e.QuestionAlias,
+			Answer:   e.AnswerAlias,
 		})
 	}
 
@@ -254,7 +254,7 @@ func (p pastedForm) toForm(schemaID string) Form {
 
 // Etiketli metnin etiketleri. TÜRKÇE kalıyorlar: bu biçim kullanıcının
 // gözüyle okunmak için var, kod adı değil (design → karar 15).
-var etiketAlanlari = map[string]string{
+var taggedFields = map[string]string{
 	"ceviri":      FieldTranslation,
 	"anlatim":     FieldMeaning,
 	"ingilizce":   FieldText,
@@ -276,76 +276,76 @@ var etiketAlanlari = map[string]string{
 // Kuyruk bu biçimde TAŞINMIYOR: soru-cevap listesi iç içe bir yapı ve
 // düz etiketlerle temsil edilemiyor — JSON'un birinci kademe olmasının
 // sebebi de bu. Etiketli metin yalnız BAŞ kısmını kurtarıyor.
-func parseTaggedForm(schemaID, metin string) (Form, bool) {
-	alanlar := map[string]string{}
+func parseTaggedForm(schemaID, text string) (Form, bool) {
+	fields := map[string]string{}
 
 	var suAnki string
-	var govde []string
+	var body []string
 
-	bitir := func() {
+	end := func() {
 		if suAnki == "" {
 			return
 		}
-		deger := strings.TrimSpace(strings.Join(govde, "\n"))
-		if deger != "" {
-			alanlar[suAnki] = deger
+		value := strings.TrimSpace(strings.Join(body, "\n"))
+		if value != "" {
+			fields[suAnki] = value
 		}
 		suAnki = ""
-		govde = nil
+		body = nil
 	}
 
-	for _, satir := range strings.Split(metin, "\n") {
-		kirpik := strings.TrimSpace(satir)
-		if ad, ok := etiketAdi(kirpik); ok {
-			bitir()
-			suAnki = ad
+	for _, line := range strings.Split(text, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if name, ok := tagName(trimmed); ok {
+			end()
+			suAnki = name
 			continue
 		}
 		if suAnki != "" {
-			govde = append(govde, satir)
+			body = append(body, line)
 		}
 	}
-	bitir()
+	end()
 
-	if len(alanlar) == 0 {
+	if len(fields) == 0 {
 		return Form{}, false
 	}
 
 	f := Form{SchemaID: schemaID}
-	gecerli := map[string]bool{}
+	valid := map[string]bool{}
 	for _, a := range SchemaFields(schemaID) {
-		gecerli[a] = true
+		valid[a] = true
 	}
 
-	for alan, deger := range alanlar {
-		if !gecerli[alan] {
+	for field, value := range fields {
+		if !valid[field] {
 			continue
 		}
-		switch alan {
+		switch field {
 		case FieldText:
-			f.Text = deger
+			f.Text = value
 		case FieldTranslation:
-			f.Translation = deger
+			f.Translation = value
 		case FieldMeaning:
-			f.Meaning = deger
+			f.Meaning = value
 		case FieldSentence:
-			f.Sentence = deger
+			f.Sentence = value
 		case FieldSentenceTranslation:
-			f.SentenceTranslation = deger
+			f.SentenceTranslation = value
 		case FieldSense:
-			f.Sense = deger
+			f.Sense = value
 		case FieldCombined:
-			f.Combined = deger
+			f.Combined = value
 		case FieldOtherSenses:
-			f.OtherSenses = satirlar(deger)
+			f.OtherSenses = lines(value)
 		case FieldExamples:
-			for _, s := range satirlar(deger) {
+			for _, s := range lines(value) {
 				f.Examples = append(f.Examples, Example{Text: s})
 			}
 		case FieldWords:
-			for _, s := range satirlar(deger) {
-				sozcuk, anlam := esitlikteBol(s)
-				f.Words = append(f.Words, WordSense{Word: sozcuk, Sense: anlam})
+			for _, s := range lines(value) {
+				word, sense := esitlikteBol(s)
+				f.Words = append(f.Words, WordSense{Word: word, Sense: sense})
 			}
 		}
 	}
@@ -361,31 +361,31 @@ func parseTaggedForm(schemaID, metin string) (Form, bool) {
 // Harf büyüklüğü için `strings.ToLower` KULLANILMIYOR (ADR-0034): etiket
 // adları ASCII sabitler, o yüzden karşılaştırma `EqualFold` ile yapılıyor
 // — bir tarafı ASCII sabit olan karşılaştırmada izin verilen yol bu.
-func etiketAdi(satir string) (string, bool) {
-	if len(satir) < 3 || satir[0] != '[' || satir[len(satir)-1] != ']' {
+func tagName(line string) (string, bool) {
+	if len(line) < 3 || line[0] != '[' || line[len(line)-1] != ']' {
 		return "", false
 	}
-	icerik := strings.TrimSpace(satir[1 : len(satir)-1])
-	if icerik == "" {
+	content := strings.TrimSpace(line[1 : len(line)-1])
+	if content == "" {
 		return "", false
 	}
-	for etiket, alan := range etiketAlanlari {
-		if strings.EqualFold(icerik, etiket) {
-			return alan, true
+	for tag, field := range taggedFields {
+		if strings.EqualFold(content, tag) {
+			return field, true
 		}
 	}
 	return "", false
 }
 
 // satirlar, çok satırlı bir alanı boş olmayan satırlara böler.
-func satirlar(s string) []string {
-	var cikti []string
-	for _, satir := range strings.Split(s, "\n") {
-		if k := strings.TrimSpace(satir); k != "" {
-			cikti = append(cikti, k)
+func lines(s string) []string {
+	var out []string
+	for _, line := range strings.Split(s, "\n") {
+		if k := strings.TrimSpace(line); k != "" {
+			out = append(out, k)
 		}
 	}
-	return cikti
+	return out
 }
 
 // esitlikteBol, `kelime = anlam` satırını ikiye ayırır.
@@ -397,8 +397,8 @@ func esitlikteBol(s string) (string, string) {
 }
 
 // ilkDolu, verilenlerden boş olmayan ilkini döner.
-func ilkDolu(adaylar ...string) string {
-	for _, a := range adaylar {
+func firstNonEmpty(candidates ...string) string {
+	for _, a := range candidates {
 		if strings.TrimSpace(a) != "" {
 			return a
 		}

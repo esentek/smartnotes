@@ -39,11 +39,11 @@ func (h *ListTagsHandler) Handle(
 		return nil, err
 	}
 
-	liste, err := h.tags.ListTags(ctx, userID)
+	rows, err := h.tags.ListTags(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	out := application.ToTagListResponse(liste)
+	out := application.ToTagListResponse(rows)
 	return &out, nil
 }
 
@@ -81,12 +81,12 @@ func (h *GetTagHandler) Handle(
 
 	// Ad takılırken normalleştiği için aranırken de aynı işlemden
 	// geçiyor: yoksa adresten gelen `"  ddd  "` hiçbir şey bulamazdı.
-	ad := domain.NormalizeTag(req.Tag)
+	name := domain.NormalizeTag(req.Tag)
 
-	eslesmeler, err := h.tags.FindByTag(ctx, userID, ad)
+	eslesmeler, err := h.tags.FindByTag(ctx, userID, name)
 	if err != nil {
 		return nil, err
 	}
-	out := application.ToTagMatchListResponse(ad, eslesmeler)
+	out := application.ToTagMatchListResponse(name, eslesmeler)
 	return &out, nil
 }

@@ -32,8 +32,8 @@ type RegisterHandler struct {
 	verifications application.VerificationRepository
 	hasher        application.PasswordHasher
 	clock         application.Clock
-	maxAttempts   int
 
+	codes   codeConsumer
 	starter sessionStarter
 }
 
@@ -52,7 +52,12 @@ func NewRegisterHandler(
 		verifications: verifications,
 		hasher:        hasher,
 		clock:         clock,
-		maxAttempts:   maxAttempts,
+		codes: codeConsumer{
+			verifications: verifications,
+			hasher:        hasher,
+			clock:         clock,
+			maxAttempts:   maxAttempts,
+		},
 		starter: sessionStarter{
 			sessions:   sessions,
 			issuer:     issuer,
@@ -91,7 +96,9 @@ func (h *RegisterHandler) Handle(
 		return nil, application.ErrCodeInvalid()
 	}
 
-	if err := h.consumeCode(ctx, email, req.Code); err != nil {
+	if err := h.codes.consume(
+		ctx, email, domain.PurposeRegister, req.Code,
+	); err != nil {
 		return nil, err
 	}
 
@@ -119,7 +126,7 @@ func (h *RegisterHandler) Handle(
 	}
 
 	// Kod kullanıldı; kayıt siliniyor ki ikinci kez kullanılamasın.
-	if err := h.verifications.Delete(ctx, email); err != nil {
+	if err := h.verifications.Delete(ctx, email, domain.PurposeRegister); err != nil {
 		return nil, err
 	}
 
@@ -128,40 +135,4 @@ func (h *RegisterHandler) Handle(
 		Email:       email,
 		DisplayName: displayName,
 	}, "")
-}
-
-// consumeCode, doğrulama kodunu denetler.
-//
-// Yanlış kodda deneme sayacı artıyor; sınır dolduğunda kayıt siliniyor, yani
-// kod ÖLÜYOR. Sınır olmazsa altı haneli bir kod kaba kuvvetle bulunur
-// (ADR-0027 kural 37).
-func (h *RegisterHandler) consumeCode(ctx context.Context, email, code string) error {
-	v, err := h.verifications.FindByEmail(ctx, email)
-	if err != nil {
-		if apperr.IsNotFound(err) {
-			// Hiç kod istenmemiş. "Kod yok" demek yerine "kod hatalı"
-			// diyoruz: hangi adres için kod istendiği bilgisi sızmasın.
-			return application.ErrCodeInvalid()
-		}
-		return err
-	}
-
-	now := h.clock.Now()
-
-	// Süresi geçmiş ya da deneme hakkı bitmiş kayıt: ikisi de aynı cevaba
-	// düşüyor çünkü kullanıcının yapacağı şey aynı — yeni kod istemek.
-	if !v.CanAttempt(now, h.maxAttempts) {
-		if err := h.verifications.Delete(ctx, email); err != nil {
-			return err
-		}
-		return application.ErrCodeExpired()
-	}
-
-	if !h.hasher.Compare(v.CodeHash, code) {
-		if err := h.verifications.IncrementAttempts(ctx, email); err != nil {
-			return err
-		}
-		return application.ErrCodeInvalid()
-	}
-	return nil
 }

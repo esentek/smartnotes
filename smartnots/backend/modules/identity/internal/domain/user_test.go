@@ -1,6 +1,4 @@
-// ROL:     DOMAIN
-//          domain/user.go testleri.
-// KALIP:   -
+// domain/user.go testleri.
 
 package domain_test
 
@@ -55,9 +53,9 @@ func TestInvalidEmailIsRejected(t *testing.T) {
 		"çok uzun":    strings.Repeat("a", 250) + "@example.com",
 		"satır sonu":  "omer@example.com\n",
 	}
-	for ad, email := range cases {
+	for name, email := range cases {
 		if err := domain.ValidateEmail(email); !errors.Is(err, domain.ErrEmailInvalid) {
-			t.Errorf("%s: geçersiz adres kabul edildi %q", ad, email)
+			t.Errorf("%s: geçersiz adres kabul edildi %q", name, email)
 		}
 	}
 }
@@ -123,7 +121,7 @@ func TestPasswordIsNotLeakedIntoError(t *testing.T) {
 
 func TestDisplayNameLengthRules(t *testing.T) {
 	cases := []struct {
-		ad    string
+		name  string
 		isim  string
 		kabul bool
 	}{
@@ -138,10 +136,10 @@ func TestDisplayNameLengthRules(t *testing.T) {
 	for _, c := range cases {
 		err := domain.ValidateDisplayName(c.isim)
 		if c.kabul && err != nil {
-			t.Errorf("%s: geçerli isim reddedildi: %v", c.ad, err)
+			t.Errorf("%s: geçerli isim reddedildi: %v", c.name, err)
 		}
 		if !c.kabul && !errors.Is(err, domain.ErrDisplayNameInvalid) {
-			t.Errorf("%s: geçersiz isim kabul edildi", c.ad)
+			t.Errorf("%s: geçersiz isim kabul edildi", c.name)
 		}
 	}
 }

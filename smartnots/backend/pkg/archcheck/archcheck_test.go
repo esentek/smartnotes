@@ -1,11 +1,9 @@
-// ROL:     COMPOSITION
-//          pkg/archcheck testleri.
+// pkg/archcheck testleri.
 //
-//          Bu testler kritik: hiç ihlal yakalamayan bir denetleyici, olmayan
-//          denetleyiciden KÖTÜDÜR, çünkü güven verir. Burada bilerek bozulmuş
-//          uydurma ağaçlar kurulup ihlalin yakalandığı kanıtlanıyor
-//          (ADR-0005, ADR-0019).
-// KALIP:   -
+// Bu testler kritik: hiç ihlal yakalamayan bir denetleyici, olmayan
+// denetleyiciden KÖTÜDÜR, çünkü güven verir. Burada bilerek bozulmuş
+// uydurma ağaçlar kurulup ihlalin yakalandığı kanıtlanıyor
+// (ADR-0005, ADR-0019).
 
 package archcheck_test
 

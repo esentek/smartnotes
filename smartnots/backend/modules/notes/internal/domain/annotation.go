@@ -192,24 +192,24 @@ func ValidPart(s string) bool {
 // yerlerinden sona ekleniyor. Hiçbiri tanınmıyorsa varsayılana
 // düşülüyor — sıra bozuk diye ipliği çizmemek olmaz.
 func NormalizePartOrder(verilen []string) []string {
-	sira := make([]string, 0, 3)
-	kondu := map[string]bool{}
+	order := make([]string, 0, 3)
+	placed := map[string]bool{}
 
 	for _, p := range verilen {
-		if ValidPart(p) && !kondu[p] {
-			sira = append(sira, p)
-			kondu[p] = true
+		if ValidPart(p) && !placed[p] {
+			order = append(order, p)
+			placed[p] = true
 		}
 	}
-	if len(sira) == 0 {
+	if len(order) == 0 {
 		return DefaultPartOrder()
 	}
 	for _, p := range DefaultPartOrder() {
-		if !kondu[p] {
-			sira = append(sira, p)
+		if !placed[p] {
+			order = append(order, p)
 		}
 	}
-	return sira
+	return order
 }
 
 // FormTurn, ipliğin dil notunu döner; yoksa nil.
@@ -258,14 +258,14 @@ type Turn struct {
 // biçimini bilmiyor, `bson` import edemiyor) ve metin doğrulaması
 // kimlik daha yokken yapılıyor.
 func ValidateSelectedText(s string) (string, error) {
-	kirpik := strings.TrimSpace(s)
-	if kirpik == "" {
+	trimmed := strings.TrimSpace(s)
+	if trimmed == "" {
 		return "", ErrSelectedTextEmpty
 	}
-	if utf8.RuneCountInString(kirpik) > MaxSelectedTextRunes {
+	if utf8.RuneCountInString(trimmed) > MaxSelectedTextRunes {
 		return "", ErrSelectedTextTooLong
 	}
-	return kirpik, nil
+	return trimmed, nil
 }
 
 // NewAnnotation, kimliği BİLİNEN bir açıklama kaydı kurar.
@@ -274,12 +274,12 @@ func NewAnnotation(id, selectedText string) (Annotation, error) {
 		return Annotation{}, ErrAnnotationIDInvalid
 	}
 
-	kirpik, err := ValidateSelectedText(selectedText)
+	trimmed, err := ValidateSelectedText(selectedText)
 	if err != nil {
 		return Annotation{}, err
 	}
 
-	return Annotation{ID: id, SelectedText: kirpik}, nil
+	return Annotation{ID: id, SelectedText: trimmed}, nil
 }
 
 // NextTurnSeq, bir ipliğe eklenecek halkanın sıra numarası.
@@ -347,20 +347,20 @@ func ValidateTurn(t Turn) (Turn, error) {
 		return Turn{}, ErrFormOnFreeTurn
 	}
 
-	temiz, err := SanitizeDocument(t.Payload)
+	clean, err := SanitizeDocument(t.Payload)
 	if err != nil {
 		return Turn{}, err
 	}
-	metin := PlainText(temiz)
+	text := PlainText(clean)
 
-	if strings.TrimSpace(metin) == "" {
+	if strings.TrimSpace(text) == "" {
 		return Turn{}, ErrTurnEmpty
 	}
-	if utf8.RuneCountInString(metin) > MaxTurnRunes {
+	if utf8.RuneCountInString(text) > MaxTurnRunes {
 		return Turn{}, ErrTurnTooLong
 	}
 
-	return Turn{ID: t.ID, Seq: t.Seq, Kind: t.Kind, Payload: temiz}, nil
+	return Turn{ID: t.ID, Seq: t.Seq, Kind: t.Kind, Payload: clean}, nil
 }
 
 // NormalizeTag, etiket adını saklanacak hâle getirir.
@@ -380,14 +380,14 @@ func NormalizeTag(s string) string {
 
 // ValidateTag, etiket adını doğrular ve normalleştirilmiş hâlini döner.
 func ValidateTag(s string) (string, error) {
-	ad := NormalizeTag(s)
-	if ad == "" {
+	name := NormalizeTag(s)
+	if name == "" {
 		return "", ErrTagEmpty
 	}
-	if utf8.RuneCountInString(ad) > MaxTagRunes {
+	if utf8.RuneCountInString(name) > MaxTagRunes {
 		return "", ErrTagTooLong
 	}
-	return ad, nil
+	return name, nil
 }
 
 // AnnotationIDsInBody, gövdedeki `annotation` işaretlerinin kimliklerini
@@ -395,24 +395,24 @@ func ValidateTag(s string) (string, error) {
 //
 // Sıra önemli: kesişme ve bölünme kontrolleri buna dayanıyor.
 func AnnotationIDsInBody(d Document) []string {
-	var sira []string
-	gorulen := map[string]bool{}
+	var order []string
+	seen := map[string]bool{}
 
-	var gez func(nodes []Node)
-	gez = func(nodes []Node) {
+	var walk func(nodes []Node)
+	walk = func(nodes []Node) {
 		for _, n := range nodes {
 			for _, id := range annotationIDsOfNode(n) {
-				if !gorulen[id] {
-					gorulen[id] = true
-					sira = append(sira, id)
+				if !seen[id] {
+					seen[id] = true
+					order = append(order, id)
 				}
 			}
-			gez(n.Content)
+			walk(n.Content)
 		}
 	}
-	gez(d.Content)
+	walk(d.Content)
 
-	return sira
+	return order
 }
 
 // annotationIDsOfNode, tek bir düğümün taşıdığı açıklama kimlikleri.
@@ -447,50 +447,50 @@ func annotationIDsOfNode(n Node) []string {
 func ValidateAnnotationMarks(d Document) error {
 	// kapali[id], o kimliğin işaret dizisinin bittiği anlamına geliyor:
 	// bir kere görülüp sonra işaretsiz bir metin düğümü geçilmiş.
-	acik := map[string]bool{}
-	kapali := map[string]bool{}
-	var hata error
+	open := map[string]bool{}
+	closed := map[string]bool{}
+	var err error
 
-	var gez func(nodes []Node)
-	gez = func(nodes []Node) {
+	var walk func(nodes []Node)
+	walk = func(nodes []Node) {
 		for _, n := range nodes {
-			if hata != nil {
+			if err != nil {
 				return
 			}
 
 			if n.Type == "text" {
 				ids := annotationIDsOfNode(n)
 				if len(ids) > 1 {
-					hata = ErrAnnotationOverlap
+					err = ErrAnnotationOverlap
 					return
 				}
 
-				var bu string
+				var current string
 				if len(ids) == 1 {
-					bu = ids[0]
-					if kapali[bu] {
-						hata = ErrAnnotationSplit
+					current = ids[0]
+					if closed[current] {
+						err = ErrAnnotationSplit
 						return
 					}
-					acik[bu] = true
+					open[current] = true
 				}
 
 				// Bu düğümün taşımadığı her açık kimlik KAPANIYOR:
 				// dizisi burada bitti, bir daha açılamaz.
-				for id := range acik {
-					if id != bu {
-						delete(acik, id)
-						kapali[id] = true
+				for id := range open {
+					if id != current {
+						delete(open, id)
+						closed[id] = true
 					}
 				}
 			}
 
-			gez(n.Content)
+			walk(n.Content)
 		}
 	}
-	gez(d.Content)
+	walk(d.Content)
 
-	return hata
+	return err
 }
 
 // ReconcileAnnotations, gövde ile açıklama kayıtlarını uzlaştırır:
@@ -518,62 +518,62 @@ func ValidateAnnotationMarks(d Document) error {
 // arada bir gövde kaydı geçmesi normal. Kayıt diziyi okuyup tamamını
 // geri yazsaydı, okumasından sonra eklenen halkayı silerdi.
 func ReconcileAnnotations(
-	d Document, kayitli []Annotation,
-) (temizGovde Document, kalan []Annotation, giden []string) {
-	indeks := make(map[string]Annotation, len(kayitli))
-	for _, a := range kayitli {
-		indeks[a.ID] = a
+	d Document, stored []Annotation,
+) (cleanBody Document, remaining []Annotation, removed []string) {
+	byID := make(map[string]Annotation, len(stored))
+	for _, a := range stored {
+		byID[a.ID] = a
 	}
 
 	// Gövdedeki hangi kimliklerin kaydı var.
-	tutulan := map[string]bool{}
+	kept := map[string]bool{}
 	for _, id := range AnnotationIDsInBody(d) {
-		a, varMi := indeks[id]
-		if !varMi {
+		a, found := byID[id]
+		if !found {
 			continue
 		}
-		tutulan[id] = true
-		kalan = append(kalan, a)
+		kept[id] = true
+		remaining = append(remaining, a)
 	}
 
 	// Kayıtta olup gövdede işareti kalmayanlar. Sıra KAYITTAKİ sıra:
 	// dönen dilim bir silme listesi, gösterilecek bir şey değil.
-	for _, a := range kayitli {
-		if !tutulan[a.ID] {
-			giden = append(giden, a.ID)
+	for _, a := range stored {
+		if !kept[a.ID] {
+			removed = append(removed, a.ID)
 		}
 	}
 
-	return dropUnknownAnnotationMarks(d, tutulan), kalan, giden
+	return dropUnknownAnnotationMarks(d, kept), remaining, removed
 }
 
 // dropUnknownAnnotationMarks, kaydı olmayan açıklama işaretlerini
 // gövdeden siler. Metin İÇERİĞİ korunuyor — atılan şey yalnız işaret.
-func dropUnknownAnnotationMarks(d Document, tutulan map[string]bool) Document {
-	var temizle func(nodes []Node) []Node
-	temizle = func(nodes []Node) []Node {
+func dropUnknownAnnotationMarks(d Document, kept map[string]bool) Document {
+	var strip func(nodes []Node) []Node
+	strip = func(nodes []Node) []Node {
 		if len(nodes) == 0 {
 			return nil
 		}
 		out := make([]Node, 0, len(nodes))
 		for _, n := range nodes {
-			n.Marks = filterAnnotationMarks(n.Marks, tutulan)
-			n.Content = temizle(n.Content)
+			n.Marks = filterAnnotationMarks(n.Marks, kept)
+			n.Content = strip(n.Content)
 			out = append(out, n)
 		}
 		return out
 	}
 
-	return Document{Type: d.Type, Content: temizle(d.Content)}
+	return Document{Type: d.Type, Content: strip(d.Content)}
 }
 
-func filterAnnotationMarks(in []Mark, tutulan map[string]bool) []Mark {
+func filterAnnotationMarks(in []Mark, kept map[string]bool) []Mark {
 	if len(in) == 0 {
 		return nil
 	}
 	out := make([]Mark, 0, len(in))
 	for _, m := range in {
-		if m.Type == markAnnotation && !tutulan[m.Attrs.ID] {
+		if m.Type == markAnnotation && !kept[m.Attrs.ID] {
 			continue
 		}
 		out = append(out, m)

@@ -1,8 +1,6 @@
-// ROL:     DRIVEN ADAPTER
-//          Bölüm deposunun gerçek MongoDB'ye karşı testleri. Sıra
-//          kaydırması, projeksiyon ve silme sırası sahte bir depoda
-//          sınanamaz (ADR-0019).
-// KALIP:   -
+// Bölüm deposunun gerçek MongoDB'ye karşı testleri. Sıra
+// kaydırması, projeksiyon ve silme sırası sahte bir depoda
+// sınanamaz (ADR-0019).
 
 package infrastructure_test
 
@@ -22,43 +20,43 @@ import (
 
 // bolumDepo, temiz bölüm deposunu, not deposunu ve bir notun kimliğini
 // döner.
-func bolumDepo(t *testing.T) (
+func sectionStore(t *testing.T) (
 	*infrastructure.SectionRepository,
 	*infrastructure.NoteRepository,
 	string, // notun kimliği
 ) {
 	t.Helper()
 
-	notes, topics := notDepo(t)
+	notes, topics := noteStore(t)
 
 	if _, err := mongodb.EnsureIndexes(context.Background(), paylasilanDB,
 		[]mongodb.IndexSet{infrastructure.SectionIndexes()}); err != nil {
 		t.Fatalf("bölüm index'leri kurulamadı: %v", err)
 	}
 
-	baslik := ekle(t, topics, kullanici, "", "Yazılım")
-	not := notEkle(t, notes, kullanici, baslik, "Deneme 1",
+	title := ekle(t, topics, kullanici, "", "Yazılım")
+	not := notEkle(t, notes, kullanici, title, "Deneme 1",
 		domain.StatusToRead)
 
 	return infrastructure.NewSectionRepository(paylasilanDB), notes, not
 }
 
 // bolumEkle, teste bölüm yazar ve kimliğini döner.
-func bolumEkle(
-	t *testing.T, r *infrastructure.SectionRepository, notID, ad string,
+func addSection(
+	t *testing.T, r *infrastructure.SectionRepository, notID, name string,
 ) string {
 	t.Helper()
 
 	id, err := r.Create(context.Background(), kullanici, notID,
-		domain.Section{Title: ad, Body: domain.EmptyDocument()})
+		domain.Section{Title: name, Body: domain.EmptyDocument()})
 	if err != nil {
-		t.Fatalf("%q yazılamadı: %v", ad, err)
+		t.Fatalf("%q yazılamadı: %v", name, err)
 	}
 	return id
 }
 
 // bolumAdlari, listedeki adları sırayla döner.
-func bolumAdlari(bs []domain.Section) []string {
+func sectionTitles(bs []domain.Section) []string {
 	out := make([]string, 0, len(bs))
 	for _, b := range bs {
 		out = append(out, b.Title)
@@ -79,7 +77,7 @@ func esitMi(a, b []string) bool {
 }
 
 // kodu, hatanın uygulama kodunu döner.
-func kodu(t *testing.T, err error) string {
+func codeOf(t *testing.T, err error) string {
 	t.Helper()
 	var ae *apperr.Error
 	if !errors.As(err, &ae) {
@@ -114,7 +112,7 @@ func TestSectionIndexStartsWithUserID(t *testing.T) {
 }
 
 func TestSectionIndexIsActuallyCreated(t *testing.T) {
-	r, _, _ := bolumDepo(t)
+	r, _, _ := sectionStore(t)
 	_ = r
 
 	cur, err := paylasilanDB.Collection("sections").Indexes().
@@ -144,30 +142,30 @@ func TestSectionIndexIsActuallyCreated(t *testing.T) {
 // --- Görev 3.3: gövdesiz liste ---
 
 func TestListByNoteDoesNotReturnBodies(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 	ctx := context.Background()
 
-	id := bolumEkle(t, r, not, "Giriş")
-	govde := domain.DocumentFromText("bu metin listede GELMEMELİ")
-	if err := r.UpdateBody(ctx, kullanici, not, id, govde, nil); err != nil {
+	id := addSection(t, r, not, "Giriş")
+	body := domain.DocumentFromText("bu metin listede GELMEMELİ")
+	if err := r.UpdateBody(ctx, kullanici, not, id, body, nil); err != nil {
 		t.Fatalf("gövde yazılamadı: %v", err)
 	}
 
-	liste, err := r.ListByNote(ctx, kullanici, not)
+	rows, err := r.ListByNote(ctx, kullanici, not)
 	if err != nil {
 		t.Fatalf("liste okunamadı: %v", err)
 	}
-	if len(liste) != 1 {
-		t.Fatalf("%d bölüm döndü", len(liste))
+	if len(rows) != 1 {
+		t.Fatalf("%d bölüm döndü", len(rows))
 	}
 
 	// Projeksiyon `body` alanını dışarıda bırakıyor; okuma tarafı onu
 	// boş belgeye çeviriyor (10 design → karar 4).
-	if metin := domain.PlainText(liste[0].Body); metin != "" {
-		t.Fatalf("liste gövdeyi getirdi: %q", metin)
+	if text := domain.PlainText(rows[0].Body); text != "" {
+		t.Fatalf("liste gövdeyi getirdi: %q", text)
 	}
-	if liste[0].Title != "Giriş" {
-		t.Fatalf("ad gelmedi: %q", liste[0].Title)
+	if rows[0].Title != "Giriş" {
+		t.Fatalf("ad gelmedi: %q", rows[0].Title)
 	}
 
 	// Gövdeli okuma AYNI kaydı dolu getiriyor: eksik olan veri değil,
@@ -182,22 +180,22 @@ func TestListByNoteDoesNotReturnBodies(t *testing.T) {
 }
 
 func TestListByNoteIsOrdered(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 
-	bolumEkle(t, r, not, "Giriş")
-	bolumEkle(t, r, not, "Aggregate")
-	bolumEkle(t, r, not, "Kaynaklar")
+	addSection(t, r, not, "Giriş")
+	addSection(t, r, not, "Aggregate")
+	addSection(t, r, not, "Kaynaklar")
 
-	liste, err := r.ListByNote(context.Background(), kullanici, not)
+	rows, err := r.ListByNote(context.Background(), kullanici, not)
 	if err != nil {
 		t.Fatalf("liste okunamadı: %v", err)
 	}
 
 	want := []string{"Giriş", "Aggregate", "Kaynaklar"}
-	if got := bolumAdlari(liste); !esitMi(got, want) {
+	if got := sectionTitles(rows); !esitMi(got, want) {
 		t.Fatalf("sıra %v, beklenen %v", got, want)
 	}
-	for i, b := range liste {
+	for i, b := range rows {
 		if b.Order != i {
 			t.Fatalf("%q sırası %d, beklenen %d", b.Title, b.Order, i)
 		}
@@ -205,27 +203,27 @@ func TestListByNoteIsOrdered(t *testing.T) {
 }
 
 func TestListByNoteOfSectionlessNoteIsEmptyNotNil(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 
-	liste, err := r.ListByNote(context.Background(), kullanici, not)
+	rows, err := r.ListByNote(context.Background(), kullanici, not)
 	if err != nil {
 		t.Fatalf("bölümsüz not hata döndürdü: %v", err)
 	}
-	if liste == nil {
+	if rows == nil {
 		t.Fatal("nil döndü, boş dilim beklenirdi")
 	}
-	if len(liste) != 0 {
-		t.Fatalf("%d bölüm döndü", len(liste))
+	if len(rows) != 0 {
+		t.Fatalf("%d bölüm döndü", len(rows))
 	}
 }
 
 // --- Görev 3.4: okuma, ekleme, güncelleme + sahiplik ---
 
 func TestSectionRoundTrip(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 	ctx := context.Background()
 
-	id := bolumEkle(t, r, not, "  Giriş  ")
+	id := addSection(t, r, not, "  Giriş  ")
 
 	got, err := r.FindByID(ctx, kullanici, not, id)
 	if err != nil {
@@ -250,10 +248,10 @@ func TestSectionRoundTrip(t *testing.T) {
 }
 
 func TestCreateAppendsToTheEnd(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 
-	bolumEkle(t, r, not, "bir")
-	ikinci := bolumEkle(t, r, not, "iki")
+	addSection(t, r, not, "bir")
+	ikinci := addSection(t, r, not, "iki")
 
 	got, err := r.FindByID(context.Background(), kullanici, not, ikinci)
 	if err != nil {
@@ -265,7 +263,7 @@ func TestCreateAppendsToTheEnd(t *testing.T) {
 }
 
 func TestCreateOnOtherAccountsNoteIsRejected(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 
 	// Not kimliği DOĞRU, kullanıcı başka. Yalnız `_id` ile sorgulansaydı
 	// başka hesabın notuna bölüm eklenebilirdi (ADR-0012).
@@ -274,13 +272,13 @@ func TestCreateOnOtherAccountsNoteIsRejected(t *testing.T) {
 	if err == nil {
 		t.Fatal("başka hesabın notuna bölüm eklendi")
 	}
-	if k := kodu(t, err); k != "note.not_found" {
+	if k := codeOf(t, err); k != "note.not_found" {
 		t.Fatalf("kod %q, note.not_found beklenirdi", k)
 	}
 }
 
 func TestCreateOnMissingNoteIsRejectedTheSameWay(t *testing.T) {
-	r, _, _ := bolumDepo(t)
+	r, _, _ := sectionStore(t)
 
 	// Var olmayan not ile BAŞKA HESABIN notu aynı cevabı veriyor:
 	// ayırt edilirse kaydın varlığı sızar (ADR-0012).
@@ -290,16 +288,16 @@ func TestCreateOnMissingNoteIsRejectedTheSameWay(t *testing.T) {
 	if err == nil {
 		t.Fatal("var olmayan nota bölüm eklendi")
 	}
-	if k := kodu(t, err); k != "note.not_found" {
+	if k := codeOf(t, err); k != "note.not_found" {
 		t.Fatalf("kod %q, note.not_found beklenirdi", k)
 	}
 }
 
 func TestFindByIDRequiresTheRightNote(t *testing.T) {
-	r, notes, not := bolumDepo(t)
+	r, notes, not := sectionStore(t)
 	ctx := context.Background()
 
-	id := bolumEkle(t, r, not, "Giriş")
+	id := addSection(t, r, not, "Giriş")
 
 	// İKİNCİ bir not: bölüm kimliği doğru ama notu yanlış.
 	// `depo(t)` KULLANILMIYOR: o koleksiyonlari DUSURUYOR ve testin
@@ -311,7 +309,7 @@ func TestFindByIDRequiresTheRightNote(t *testing.T) {
 
 	if _, err := r.FindByID(ctx, kullanici, not2, id); err == nil {
 		t.Fatal("başka notun bölümü o notun sayfası gibi açıldı")
-	} else if k := kodu(t, err); k != "section.not_found" {
+	} else if k := codeOf(t, err); k != "section.not_found" {
 		t.Fatalf("kod %q", k)
 	}
 
@@ -321,7 +319,7 @@ func TestFindByIDRequiresTheRightNote(t *testing.T) {
 }
 
 func TestMalformedSectionIDIsNotFound(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 
 	// Biçimi bozuk kimlik "bulunamadı" sayılıyor: istemciye kimliğin
 	// nasıl göründüğü hakkında bilgi verilmiyor.
@@ -329,19 +327,19 @@ func TestMalformedSectionIDIsNotFound(t *testing.T) {
 	if err == nil {
 		t.Fatal("bozuk kimlik kabul edildi")
 	}
-	if k := kodu(t, err); k != "section.not_found" {
+	if k := codeOf(t, err); k != "section.not_found" {
 		t.Fatalf("kod %q", k)
 	}
 }
 
 func TestUpdateTitleDoesNotTouchBodyOrOrder(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 	ctx := context.Background()
 
-	bolumEkle(t, r, not, "bir")
-	id := bolumEkle(t, r, not, "iki")
-	govde := domain.DocumentFromText("duran metin")
-	if err := r.UpdateBody(ctx, kullanici, not, id, govde, nil); err != nil {
+	addSection(t, r, not, "bir")
+	id := addSection(t, r, not, "iki")
+	body := domain.DocumentFromText("duran metin")
+	if err := r.UpdateBody(ctx, kullanici, not, id, body, nil); err != nil {
 		t.Fatalf("gövde yazılamadı: %v", err)
 	}
 
@@ -365,24 +363,24 @@ func TestUpdateTitleDoesNotTouchBodyOrOrder(t *testing.T) {
 }
 
 func TestUpdateTitleByOtherAccountIsRejected(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 
-	id := bolumEkle(t, r, not, "Giriş")
+	id := addSection(t, r, not, "Giriş")
 
 	err := r.UpdateTitle(context.Background(), digeri, not, id, "sızma")
 	if err == nil {
 		t.Fatal("başka hesap adı değiştirdi")
 	}
-	if k := kodu(t, err); k != "section.not_found" {
+	if k := codeOf(t, err); k != "section.not_found" {
 		t.Fatalf("kod %q", k)
 	}
 }
 
 func TestUpdateBodyRemovesOrphanAnnotations(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 	ctx := context.Background()
 
-	id := bolumEkle(t, r, not, "Giriş")
+	id := addSection(t, r, not, "Giriş")
 
 	// Açıklamayı ELLE yazıyoruz: açıklama metotları grup 4'te geliyor.
 	// Burada sınanan şey gövde yazmanın `$pull` kısmı.
@@ -417,11 +415,11 @@ func TestUpdateBodyRemovesOrphanAnnotations(t *testing.T) {
 }
 
 func TestCountByNoteCountsOnlyThatNote(t *testing.T) {
-	r, notes, not := bolumDepo(t)
+	r, notes, not := sectionStore(t)
 	ctx := context.Background()
 
-	bolumEkle(t, r, not, "bir")
-	bolumEkle(t, r, not, "iki")
+	addSection(t, r, not, "bir")
+	addSection(t, r, not, "iki")
 
 	// `depo(t)` KULLANILMIYOR: o koleksiyonlari DUSURUYOR ve testin
 	// ortasinda cagrilsa az once yazilan bolumleri silerdi.
@@ -429,7 +427,7 @@ func TestCountByNoteCountsOnlyThatNote(t *testing.T) {
 	baslik2 := ekle(t, topics, kullanici, "", "Başka")
 	not2 := notEkle(t, notes, kullanici, baslik2, "Deneme 2",
 		domain.StatusToRead)
-	bolumEkle(t, r, not2, "yalnız")
+	addSection(t, r, not2, "yalnız")
 
 	n, err := r.CountByNote(ctx, kullanici, not)
 	if err != nil {
@@ -443,28 +441,28 @@ func TestCountByNoteCountsOnlyThatNote(t *testing.T) {
 // --- Görev 3.5: sıra değiştirme ---
 
 func TestReorderMovesSectionUp(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 	ctx := context.Background()
 
-	bolumEkle(t, r, not, "bir")
-	bolumEkle(t, r, not, "iki")
-	ucuncu := bolumEkle(t, r, not, "uc")
+	addSection(t, r, not, "bir")
+	addSection(t, r, not, "iki")
+	ucuncu := addSection(t, r, not, "uc")
 
 	if err := r.Reorder(ctx, kullanici, not, ucuncu, 0); err != nil {
 		t.Fatalf("taşınamadı: %v", err)
 	}
 
-	liste, err := r.ListByNote(ctx, kullanici, not)
+	rows, err := r.ListByNote(ctx, kullanici, not)
 	if err != nil {
 		t.Fatalf("liste okunamadı: %v", err)
 	}
 
 	want := []string{"uc", "bir", "iki"}
-	if got := bolumAdlari(liste); !esitMi(got, want) {
+	if got := sectionTitles(rows); !esitMi(got, want) {
 		t.Fatalf("sıra %v, beklenen %v", got, want)
 	}
 	// Sıralar BOŞLUKSUZ: 0,1,2.
-	for i, b := range liste {
+	for i, b := range rows {
 		if b.Order != i {
 			t.Fatalf("%q sırası %d, beklenen %d", b.Title, b.Order, i)
 		}
@@ -472,23 +470,23 @@ func TestReorderMovesSectionUp(t *testing.T) {
 }
 
 func TestReorderMovesSectionDown(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 	ctx := context.Background()
 
-	ilk := bolumEkle(t, r, not, "bir")
-	bolumEkle(t, r, not, "iki")
-	bolumEkle(t, r, not, "uc")
+	first := addSection(t, r, not, "bir")
+	addSection(t, r, not, "iki")
+	addSection(t, r, not, "uc")
 
-	if err := r.Reorder(ctx, kullanici, not, ilk, 2); err != nil {
+	if err := r.Reorder(ctx, kullanici, not, first, 2); err != nil {
 		t.Fatalf("taşınamadı: %v", err)
 	}
 
-	liste, _ := r.ListByNote(ctx, kullanici, not)
+	rows, _ := r.ListByNote(ctx, kullanici, not)
 	want := []string{"iki", "uc", "bir"}
-	if got := bolumAdlari(liste); !esitMi(got, want) {
+	if got := sectionTitles(rows); !esitMi(got, want) {
 		t.Fatalf("sıra %v, beklenen %v", got, want)
 	}
-	for i, b := range liste {
+	for i, b := range rows {
 		if b.Order != i {
 			t.Fatalf("%q sırası %d, beklenen %d", b.Title, b.Order, i)
 		}
@@ -496,29 +494,29 @@ func TestReorderMovesSectionDown(t *testing.T) {
 }
 
 func TestReorderToSamePositionChangesNothing(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 	ctx := context.Background()
 
-	bolumEkle(t, r, not, "bir")
-	ikinci := bolumEkle(t, r, not, "iki")
+	addSection(t, r, not, "bir")
+	ikinci := addSection(t, r, not, "iki")
 
 	if err := r.Reorder(ctx, kullanici, not, ikinci, 1); err != nil {
 		t.Fatalf("hata döndü: %v", err)
 	}
 
-	liste, _ := r.ListByNote(ctx, kullanici, not)
+	rows, _ := r.ListByNote(ctx, kullanici, not)
 	want := []string{"bir", "iki"}
-	if got := bolumAdlari(liste); !esitMi(got, want) {
+	if got := sectionTitles(rows); !esitMi(got, want) {
 		t.Fatalf("sıra %v, beklenen %v", got, want)
 	}
 }
 
 func TestReorderDoesNotTouchBody(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 	ctx := context.Background()
 
-	bolumEkle(t, r, not, "bir")
-	id := bolumEkle(t, r, not, "iki")
+	addSection(t, r, not, "bir")
+	id := addSection(t, r, not, "iki")
 	if err := r.UpdateBody(ctx, kullanici, not, id,
 		domain.DocumentFromText("duran metin"), nil); err != nil {
 		t.Fatalf("gövde yazılamadı: %v", err)
@@ -535,29 +533,29 @@ func TestReorderDoesNotTouchBody(t *testing.T) {
 }
 
 func TestReorderOutOfRangeIsRejected(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 	ctx := context.Background()
 
-	id := bolumEkle(t, r, not, "bir")
-	bolumEkle(t, r, not, "iki")
+	id := addSection(t, r, not, "bir")
+	addSection(t, r, not, "iki")
 
 	for _, hedef := range []int{-1, 2, 99} {
 		err := r.Reorder(ctx, kullanici, not, id, hedef)
 		if err == nil {
 			t.Fatalf("%d hedefi kabul edildi", hedef)
 		}
-		if k := kodu(t, err); k != "section.order_invalid" {
+		if k := codeOf(t, err); k != "section.order_invalid" {
 			t.Fatalf("%d için kod %q", hedef, k)
 		}
 	}
 }
 
 func TestReorderDoesNotTouchOtherNotes(t *testing.T) {
-	r, notes, not := bolumDepo(t)
+	r, notes, not := sectionStore(t)
 	ctx := context.Background()
 
-	bolumEkle(t, r, not, "bir")
-	ikinci := bolumEkle(t, r, not, "iki")
+	addSection(t, r, not, "bir")
+	ikinci := addSection(t, r, not, "iki")
 
 	// `depo(t)` KULLANILMIYOR: o koleksiyonlari DUSURUYOR ve testin
 	// ortasinda cagrilsa az once yazilan bolumleri silerdi.
@@ -565,8 +563,8 @@ func TestReorderDoesNotTouchOtherNotes(t *testing.T) {
 	baslik2 := ekle(t, topics, kullanici, "", "Başka")
 	not2 := notEkle(t, notes, kullanici, baslik2, "Deneme 2",
 		domain.StatusToRead)
-	bolumEkle(t, r, not2, "oteki-bir")
-	bolumEkle(t, r, not2, "oteki-iki")
+	addSection(t, r, not2, "oteki-bir")
+	addSection(t, r, not2, "oteki-iki")
 
 	if err := r.Reorder(ctx, kullanici, not, ikinci, 0); err != nil {
 		t.Fatalf("taşınamadı: %v", err)
@@ -576,16 +574,16 @@ func TestReorderDoesNotTouchOtherNotes(t *testing.T) {
 	// kayardı.
 	oteki, _ := r.ListByNote(ctx, kullanici, not2)
 	want := []string{"oteki-bir", "oteki-iki"}
-	if got := bolumAdlari(oteki); !esitMi(got, want) {
+	if got := sectionTitles(oteki); !esitMi(got, want) {
 		t.Fatalf("diğer notun sırası bozuldu: %v", got)
 	}
 }
 
 func TestReorderByOtherAccountIsRejected(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 
-	id := bolumEkle(t, r, not, "bir")
-	bolumEkle(t, r, not, "iki")
+	id := addSection(t, r, not, "bir")
+	addSection(t, r, not, "iki")
 
 	if err := r.Reorder(context.Background(), digeri, not, id, 1); err == nil {
 		t.Fatal("başka hesap sırayı değiştirdi")
@@ -595,24 +593,24 @@ func TestReorderByOtherAccountIsRejected(t *testing.T) {
 // --- Görev 3.6: silme ve sıraların kapanması ---
 
 func TestDeleteClosesTheOrderGap(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 	ctx := context.Background()
 
-	bolumEkle(t, r, not, "bir")
-	ikinci := bolumEkle(t, r, not, "iki")
-	bolumEkle(t, r, not, "uc")
+	addSection(t, r, not, "bir")
+	ikinci := addSection(t, r, not, "iki")
+	addSection(t, r, not, "uc")
 
 	if err := r.Delete(ctx, kullanici, not, ikinci); err != nil {
 		t.Fatalf("silinemedi: %v", err)
 	}
 
-	liste, _ := r.ListByNote(ctx, kullanici, not)
+	rows, _ := r.ListByNote(ctx, kullanici, not)
 	want := []string{"bir", "uc"}
-	if got := bolumAdlari(liste); !esitMi(got, want) {
+	if got := sectionTitles(rows); !esitMi(got, want) {
 		t.Fatalf("liste %v, beklenen %v", got, want)
 	}
 	// BOŞLUK KALMIYOR: 0,2 değil 0,1.
-	for i, b := range liste {
+	for i, b := range rows {
 		if b.Order != i {
 			t.Fatalf("%q sırası %d, beklenen %d", b.Title, b.Order, i)
 		}
@@ -620,10 +618,10 @@ func TestDeleteClosesTheOrderGap(t *testing.T) {
 }
 
 func TestDeleteWorksWhenSectionIsNotEmpty(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 	ctx := context.Background()
 
-	id := bolumEkle(t, r, not, "dolu")
+	id := addSection(t, r, not, "dolu")
 	if err := r.UpdateBody(ctx, kullanici, not, id,
 		domain.DocumentFromText("içinde metin var"), nil); err != nil {
 		t.Fatalf("gövde yazılamadı: %v", err)
@@ -640,9 +638,9 @@ func TestDeleteWorksWhenSectionIsNotEmpty(t *testing.T) {
 }
 
 func TestDeleteByOtherAccountIsRejected(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 
-	id := bolumEkle(t, r, not, "bir")
+	id := addSection(t, r, not, "bir")
 
 	if err := r.Delete(context.Background(), digeri, not, id); err == nil {
 		t.Fatal("başka hesap bölümü sildi")
@@ -656,11 +654,11 @@ func TestDeleteByOtherAccountIsRejected(t *testing.T) {
 // --- Görev 3.7: not silme sırası ---
 
 func TestDeleteByNoteRemovesEverySection(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 	ctx := context.Background()
 
-	bolumEkle(t, r, not, "bir")
-	bolumEkle(t, r, not, "iki")
+	addSection(t, r, not, "bir")
+	addSection(t, r, not, "iki")
 
 	if err := r.DeleteByNote(ctx, kullanici, not); err != nil {
 		t.Fatalf("bölümler silinemedi: %v", err)
@@ -676,7 +674,7 @@ func TestDeleteByNoteRemovesEverySection(t *testing.T) {
 }
 
 func TestDeleteByNoteOfSectionlessNoteIsNotAnError(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 
 	if err := r.DeleteByNote(context.Background(), kullanici, not); err != nil {
 		t.Fatalf("bölümsüz notta hata döndü: %v", err)
@@ -684,10 +682,10 @@ func TestDeleteByNoteOfSectionlessNoteIsNotAnError(t *testing.T) {
 }
 
 func TestDeleteByNoteDoesNotTouchOtherAccounts(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 	ctx := context.Background()
 
-	bolumEkle(t, r, not, "bir")
+	addSection(t, r, not, "bir")
 
 	// Başka hesap aynı not kimliğiyle silmeyi deniyor: filtre `userId`
 	// taşıdığı için hiçbir şey silinmiyor.
@@ -716,11 +714,11 @@ func TestOrphanSectionsAreInvisibleWhenCleanupFails(t *testing.T) {
 	// yazımda `DeleteByNote` üretim yoluna hiç bağlanmamıştı ve bu
 	// test yeşil kalıyordu — hata tarayıcıda uçtan uca kontrolde
 	// çıktı.
-	r, notes, not := bolumDepo(t)
+	r, notes, not := sectionStore(t)
 	ctx := context.Background()
 
-	bolumEkle(t, r, not, "bir")
-	bolumEkle(t, r, not, "iki")
+	addSection(t, r, not, "bir")
+	addSection(t, r, not, "iki")
 
 	// Notu siliyoruz, bölümleri BİLEREK silmiyoruz — yarıda kalmış
 	// silmenin taklidi.
@@ -758,12 +756,12 @@ var _ application.SectionRepository = (*infrastructure.SectionRepository)(nil)
 // sahte bir depoda sınanamaz, çünkü orada o ifadeler hiç koşmuyor.
 
 func TestSectionAnnotationRoundTripInMongo(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 	ctx := context.Background()
 
-	bolum := bolumEkle(t, r, not, "Giriş")
+	section := addSection(t, r, not, "Giriş")
 
-	aid, err := r.AddAnnotation(ctx, kullanici, not, bolum, "Aggregate")
+	aid, err := r.AddAnnotation(ctx, kullanici, not, section, "Aggregate")
 	if err != nil {
 		t.Fatalf("açıklama eklenemedi: %v", err)
 	}
@@ -771,7 +769,7 @@ func TestSectionAnnotationRoundTripInMongo(t *testing.T) {
 		t.Fatalf("kimlik biçimi bozuk: %q", aid)
 	}
 
-	got, err := r.FindByID(ctx, kullanici, not, bolum)
+	got, err := r.FindByID(ctx, kullanici, not, section)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
@@ -784,43 +782,43 @@ func TestSectionAnnotationRoundTripInMongo(t *testing.T) {
 }
 
 func TestSectionAnnotationOfForeignAccountIsRejectedInMongo(t *testing.T) {
-	r, _, not := bolumDepo(t)
-	bolum := bolumEkle(t, r, not, "Giriş")
+	r, _, not := sectionStore(t)
+	section := addSection(t, r, not, "Giriş")
 
 	_, err := r.AddAnnotation(
-		context.Background(), digeri, not, bolum, "sızma")
+		context.Background(), digeri, not, section, "sızma")
 	if err == nil {
 		t.Fatal("başka hesap bölüme açıklama ekledi")
 	}
-	if k := kodu(t, err); k != "section.not_found" {
+	if k := codeOf(t, err); k != "section.not_found" {
 		t.Fatalf("kod %q", k)
 	}
 }
 
 func TestSectionTurnsUseArrayFiltersCorrectly(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 	ctx := context.Background()
 
-	bolum := bolumEkle(t, r, not, "Giriş")
+	section := addSection(t, r, not, "Giriş")
 
 	// İKİ açıklama: `arrayFilters` yanlış yazılmışsa halka yanlış
 	// açıklamaya düşer ve bu test onu yakalar.
-	birinci, err := r.AddAnnotation(ctx, kullanici, not, bolum, "bir")
+	birinci, err := r.AddAnnotation(ctx, kullanici, not, section, "bir")
 	if err != nil {
 		t.Fatalf("eklenemedi: %v", err)
 	}
-	ikinci, err := r.AddAnnotation(ctx, kullanici, not, bolum, "iki")
+	ikinci, err := r.AddAnnotation(ctx, kullanici, not, section, "iki")
 	if err != nil {
 		t.Fatalf("eklenemedi: %v", err)
 	}
 
-	tid, err := r.AddTurn(ctx, kullanici, not, bolum, ikinci,
+	tid, err := r.AddTurn(ctx, kullanici, not, section, ikinci,
 		domain.DocumentFromText("ikinciye ait"))
 	if err != nil {
 		t.Fatalf("halka eklenemedi: %v", err)
 	}
 
-	got, _ := r.FindByID(ctx, kullanici, not, bolum)
+	got, _ := r.FindByID(ctx, kullanici, not, section)
 	for _, a := range got.Annotations {
 		switch a.ID {
 		case birinci:
@@ -838,11 +836,11 @@ func TestSectionTurnsUseArrayFiltersCorrectly(t *testing.T) {
 	}
 
 	// Güncelleme de iki filtreyi birden kullanıyor (açıklama + halka).
-	if err := r.UpdateTurn(ctx, kullanici, not, bolum, ikinci, tid,
+	if err := r.UpdateTurn(ctx, kullanici, not, section, ikinci, tid,
 		domain.DocumentFromText("yeni içerik")); err != nil {
 		t.Fatalf("güncellenemedi: %v", err)
 	}
-	got, _ = r.FindByID(ctx, kullanici, not, bolum)
+	got, _ = r.FindByID(ctx, kullanici, not, section)
 	for _, a := range got.Annotations {
 		if a.ID == ikinci && domain.PlainText(a.Turns[0].Payload) == "" {
 			t.Fatal("içerik boşaldı")
@@ -851,29 +849,29 @@ func TestSectionTurnsUseArrayFiltersCorrectly(t *testing.T) {
 
 	// Silme: son halkası giden açıklama DURUYOR.
 	if err := r.DeleteTurn(
-		ctx, kullanici, not, bolum, ikinci, tid); err != nil {
+		ctx, kullanici, not, section, ikinci, tid); err != nil {
 		t.Fatalf("silinemedi: %v", err)
 	}
-	got, _ = r.FindByID(ctx, kullanici, not, bolum)
+	got, _ = r.FindByID(ctx, kullanici, not, section)
 	if len(got.Annotations) != 2 {
 		t.Fatalf("açıklama silindi: %d kaldı", len(got.Annotations))
 	}
 }
 
 func TestSectionTagsUseArrayFiltersCorrectly(t *testing.T) {
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 	ctx := context.Background()
 
-	bolum := bolumEkle(t, r, not, "Giriş")
-	birinci, _ := r.AddAnnotation(ctx, kullanici, not, bolum, "bir")
-	ikinci, _ := r.AddAnnotation(ctx, kullanici, not, bolum, "iki")
+	section := addSection(t, r, not, "Giriş")
+	birinci, _ := r.AddAnnotation(ctx, kullanici, not, section, "bir")
+	ikinci, _ := r.AddAnnotation(ctx, kullanici, not, section, "iki")
 
 	if err := r.AddTag(
-		ctx, kullanici, not, bolum, ikinci, "Aggregate"); err != nil {
+		ctx, kullanici, not, section, ikinci, "Aggregate"); err != nil {
 		t.Fatalf("etiket takılamadı: %v", err)
 	}
 
-	got, _ := r.FindByID(ctx, kullanici, not, bolum)
+	got, _ := r.FindByID(ctx, kullanici, not, section)
 	for _, a := range got.Annotations {
 		if a.ID == birinci && len(a.Tags) != 0 {
 			t.Fatal("etiket YANLIŞ açıklamaya düştü")
@@ -885,10 +883,10 @@ func TestSectionTagsUseArrayFiltersCorrectly(t *testing.T) {
 
 	// Aynı etiket ikinci kez: SESSİZCE çıkılıyor, hata yok.
 	if err := r.AddTag(
-		ctx, kullanici, not, bolum, ikinci, "Aggregate"); err != nil {
+		ctx, kullanici, not, section, ikinci, "Aggregate"); err != nil {
 		t.Fatalf("ikinci takma hata verdi: %v", err)
 	}
-	got, _ = r.FindByID(ctx, kullanici, not, bolum)
+	got, _ = r.FindByID(ctx, kullanici, not, section)
 	for _, a := range got.Annotations {
 		if a.ID == ikinci && len(a.Tags) != 1 {
 			t.Fatalf("aynı etiket %d kez durdu", len(a.Tags))
@@ -896,23 +894,23 @@ func TestSectionTagsUseArrayFiltersCorrectly(t *testing.T) {
 	}
 
 	if err := r.RemoveTag(
-		ctx, kullanici, not, bolum, ikinci, "Aggregate"); err != nil {
+		ctx, kullanici, not, section, ikinci, "Aggregate"); err != nil {
 		t.Fatalf("etiket çıkarılamadı: %v", err)
 	}
 	// Takılı olmayanı çıkarmak HATA DEĞİL.
 	if err := r.RemoveTag(
-		ctx, kullanici, not, bolum, ikinci, "hic-yok"); err != nil {
+		ctx, kullanici, not, section, ikinci, "hic-yok"); err != nil {
 		t.Fatalf("takılı olmayan etiket hata verdi: %v", err)
 	}
 }
 
 func TestSectionAnnotationsDoNotLeakIntoTheNote(t *testing.T) {
-	r, notes, not := bolumDepo(t)
+	r, notes, not := sectionStore(t)
 	ctx := context.Background()
 
-	bolum := bolumEkle(t, r, not, "Giriş")
+	section := addSection(t, r, not, "Giriş")
 	if _, err := r.AddAnnotation(
-		ctx, kullanici, not, bolum, "bölümdeki"); err != nil {
+		ctx, kullanici, not, section, "bölümdeki"); err != nil {
 		t.Fatalf("eklenemedi: %v", err)
 	}
 
@@ -937,12 +935,12 @@ func TestExistingNotesAreUntouchedBySections(t *testing.T) {
 	// Bu testin sınadığı şey: bölüm özelliği eklendikten sonra var
 	// olan bir notu açıp düzenlemek gövdesini ve açıklamalarını
 	// DEĞİŞTİRMİYOR.
-	r, notes, not := bolumDepo(t)
+	r, notes, not := sectionStore(t)
 	ctx := context.Background()
 
 	// "Eski" bir not kuruyoruz: gövdesi ve açıklaması var, bölümü yok.
-	govde := domain.DocumentFromText("eskiden yazılmış metin")
-	if err := notes.UpdateBody(ctx, kullanici, not, govde, nil); err != nil {
+	body := domain.DocumentFromText("eskiden yazılmış metin")
+	if err := notes.UpdateBody(ctx, kullanici, not, body, nil); err != nil {
 		t.Fatalf("gövde yazılamadı: %v", err)
 	}
 	aid, err := notes.AddAnnotation(ctx, kullanici, not, "eski açıklama")
@@ -956,16 +954,16 @@ func TestExistingNotesAreUntouchedBySections(t *testing.T) {
 	}
 
 	// Bölüm listesi BOŞ ve bu bir hata değil.
-	liste, err := r.ListByNote(ctx, kullanici, not)
+	rows, err := r.ListByNote(ctx, kullanici, not)
 	if err != nil {
 		t.Fatalf("liste okunamadı: %v", err)
 	}
-	if len(liste) != 0 {
-		t.Fatalf("bölümsüz nota %d bölüm uydurulmuş", len(liste))
+	if len(rows) != 0 {
+		t.Fatalf("bölümsüz nota %d bölüm uydurulmuş", len(rows))
 	}
 
 	// Nota dokunuyoruz: gövdesini yeniden yazıyoruz.
-	if err := notes.UpdateBody(ctx, kullanici, not, govde, nil); err != nil {
+	if err := notes.UpdateBody(ctx, kullanici, not, body, nil); err != nil {
 		t.Fatalf("gövde yeniden yazılamadı: %v", err)
 	}
 
@@ -990,14 +988,14 @@ func TestExistingNotesAreUntouchedBySections(t *testing.T) {
 func TestSectionlessNoteIsASinglePageNote(t *testing.T) {
 	// ADR-0036 madde 2: notun kendisi birinci sayfa. Bölümsüz not
 	// EKSİK bir not değil, tek sayfalı bir not.
-	r, _, not := bolumDepo(t)
+	r, _, not := sectionStore(t)
 	ctx := context.Background()
 
-	liste, err := r.ListByNote(ctx, kullanici, not)
+	rows, err := r.ListByNote(ctx, kullanici, not)
 	if err != nil {
 		t.Fatalf("hata döndü: %v", err)
 	}
-	if liste == nil {
+	if rows == nil {
 		t.Fatal("nil döndü; istemci üzerinde döngü kuramaz")
 	}
 

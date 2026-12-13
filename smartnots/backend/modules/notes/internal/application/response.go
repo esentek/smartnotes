@@ -396,15 +396,15 @@ func ToSectionListResponse(ss []domain.Section) *SectionListResponse {
 // yalnız hangi adların var olduğunu söylüyor. Alfabetik sıralamak
 // yanıltıcı bir anlam katardı.
 func sectionTags(s domain.Section) []string {
-	gorulen := map[string]bool{}
+	seen := map[string]bool{}
 	out := []string{}
 
 	for _, a := range s.Annotations {
 		for _, e := range a.Tags {
-			if gorulen[e] {
+			if seen[e] {
 				continue
 			}
-			gorulen[e] = true
+			seen[e] = true
 			out = append(out, e)
 		}
 	}
@@ -448,4 +448,26 @@ func ToSectionReferrerListResponse(
 		})
 	}
 	return &SectionReferrerListResponse{Referrers: out}
+}
+
+// DeskSummaryResponse, defter özetinin yanıtı.
+//
+// Dört sayı DÜZ alanlar, bir liste değil: sayıların adları sabit ve
+// istemci dördünü de adıyla okuyor. Liste olsaydı istemci sıraya ya da
+// anahtar aramasına bağlanırdı.
+type DeskSummaryResponse struct {
+	Notes       int `json:"notes"`
+	Topics      int `json:"topics"`
+	Annotations int `json:"annotations"`
+	Tags        int `json:"tags"`
+}
+
+// ToDeskSummaryResponse, özeti yanıta çevirir.
+func ToDeskSummaryResponse(s DeskSummary) *DeskSummaryResponse {
+	return &DeskSummaryResponse{
+		Notes:       s.Notes,
+		Topics:      s.Topics,
+		Annotations: s.Annotations,
+		Tags:        s.Tags,
+	}
 }

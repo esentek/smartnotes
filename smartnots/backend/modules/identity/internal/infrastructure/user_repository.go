@@ -119,6 +119,56 @@ func (r *UserRepository) FindByID(ctx context.Context, id string) (domain.User, 
 	return doc.toDomain(), nil
 }
 
+// UpdatePassword, hesabın şifre özütünü değiştirir.
+//
+// ÖZÜT GELİYOR, şifre değil: depo kullanıcının şifresini hiç görmüyor
+// (ADR-0027 kural 36).
+// UpdateDisplayName, hesabın görünen adını değiştirir.
+func (r *UserRepository) UpdateDisplayName(
+	ctx context.Context, userID, displayName string,
+) error {
+	oid, err := bson.ObjectIDFromHex(userID)
+	if err != nil {
+		return errUserNotFound()
+	}
+
+	res, err := r.col.UpdateOne(ctx,
+		bson.M{"_id": oid},
+		bson.M{"$set": bson.M{"displayName": displayName}},
+	)
+	if err != nil {
+		return apperr.Unknown(fmt.Errorf("ad güncellenemedi: %w", err))
+	}
+	if res.MatchedCount == 0 {
+		return errUserNotFound()
+	}
+	return nil
+}
+
+func (r *UserRepository) UpdatePassword(
+	ctx context.Context, userID, passwordHash string,
+) error {
+	oid, err := bson.ObjectIDFromHex(userID)
+	if err != nil {
+		return errUserNotFound()
+	}
+
+	res, err := r.col.UpdateOne(ctx,
+		bson.M{"_id": oid},
+		bson.M{"$set": bson.M{"passwordHash": passwordHash}},
+	)
+	if err != nil {
+		// Özüt hataya YAZILMIYOR (ADR-0027 kural 24).
+		return apperr.Unknown(fmt.Errorf("şifre güncellenemedi: %w", err))
+	}
+	if res.MatchedCount == 0 {
+		// Var olmayan hesap için sessizce başarılı dönmek, çağıranın
+		// "değişti" sanmasına yol açardı.
+		return errUserNotFound()
+	}
+	return nil
+}
+
 // UserIndexes, bu koleksiyonun index'leri.
 //
 // email ÜZERİNDE TEKİL index: aynı adrese iki hesap açılmasını engelleyen

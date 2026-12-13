@@ -1,6 +1,4 @@
-// ROL:     INBOUND PORT
-//          query/get_current_user_handler.go testleri.
-// KALIP:   -
+// query/get_current_user_handler.go testleri.
 
 package query_test
 
@@ -52,6 +50,34 @@ func (r *userRepo) FindByID(_ context.Context, id string) (domain.User, error) {
 		return domain.User{}, apperr.NotFound("user.not_found", "yok")
 	}
 	return u, nil
+}
+
+// UpdateDisplayName ve UpdatePassword, bu paket yalnız OKUMA use
+// case'lerini sınadığı için arayüzü karşılamak üzere duruyor.
+func (r *userRepo) UpdateDisplayName(_ context.Context, userID, name string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for k, u := range r.rows {
+		if u.ID == userID {
+			u.DisplayName = name
+			r.rows[k] = u
+			return nil
+		}
+	}
+	return apperr.NotFound("user.not_found", "yok")
+}
+
+func (r *userRepo) UpdatePassword(_ context.Context, userID, hash string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for k, u := range r.rows {
+		if u.ID == userID {
+			u.PasswordHash = hash
+			r.rows[k] = u
+			return nil
+		}
+	}
+	return apperr.NotFound("user.not_found", "yok")
 }
 
 func kurulum(t *testing.T) (*query.GetCurrentUserHandler, *userRepo) {

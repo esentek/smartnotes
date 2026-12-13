@@ -1,7 +1,5 @@
-// ROL:     INBOUND PORT
-//          Not okuma use case'lerinin testleri: liste sırası, alt başlık
-//          karışmaması, sayı gruplaması ve hesap yalıtımı.
-// KALIP:   Test Double (Fake)
+// Not okuma use case'lerinin testleri: liste sırası, alt başlık
+// karışmaması, sayı gruplaması ve hesap yalıtımı.
 
 package query_test
 
@@ -24,7 +22,7 @@ import (
 type fakeNoteStore struct {
 	rows  map[string]domain.Note
 	tik   map[string]int
-	sayac int
+	count int
 }
 
 func newFakeNoteStore() *fakeNoteStore {
@@ -38,19 +36,19 @@ func newFakeNoteStore() *fakeNoteStore {
 func (f *fakeNoteStore) ekle(
 	userID, topicID, title string, status domain.ReadingStatus,
 ) string {
-	f.sayac++
-	id := fmt.Sprintf("n%d", f.sayac)
+	f.count++
+	id := fmt.Sprintf("n%d", f.count)
 	f.rows[id] = domain.Note{
 		ID: id, UserID: userID, TopicID: topicID, Title: title, Status: status,
 	}
-	f.tik[id] = f.sayac
+	f.tik[id] = f.count
 	return id
 }
 
 // dokun, notu "en son güncellenen" yapar.
 func (f *fakeNoteStore) dokun(id string) {
-	f.sayac++
-	f.tik[id] = f.sayac
+	f.count++
+	f.tik[id] = f.count
 }
 
 func (f *fakeNoteStore) FindByID(
@@ -81,20 +79,20 @@ func (f *fakeNoteStore) ListByTopicAndStatus(
 func (f *fakeNoteStore) CountByUser(
 	ctx context.Context, userID string,
 ) ([]application.NoteCount, error) {
-	type anahtar struct {
+	type key struct {
 		topicID string
 		status  domain.ReadingStatus
 	}
-	toplam := map[anahtar]int{}
+	total := map[key]int{}
 	for _, row := range f.rows {
 		if row.UserID != userID {
 			continue
 		}
-		toplam[anahtar{row.TopicID, row.Status}]++
+		total[key{row.TopicID, row.Status}]++
 	}
 
-	out := make([]application.NoteCount, 0, len(toplam))
-	for k, v := range toplam {
+	out := make([]application.NoteCount, 0, len(total))
+	for k, v := range total {
 		out = append(out, application.NoteCount{
 			TopicID: k.topicID, Status: k.status, Count: v,
 		})
@@ -173,7 +171,7 @@ func notKur() *notOrtam {
 	}
 }
 
-func baslikAdlari(resp *application.NoteListResponse) []string {
+func topicNames(resp *application.NoteListResponse) []string {
 	out := make([]string, 0, len(resp.Notes))
 	for _, n := range resp.Notes {
 		out = append(out, n.Title)
@@ -185,19 +183,19 @@ func baslikAdlari(resp *application.NoteListResponse) []string {
 
 func TestNoteListReturnsOnlyTheAskedStatus(t *testing.T) {
 	e := notKur()
-	baslik := e.topics.ekle(kullanici, "", "Yazılım")
-	e.notes.ekle(kullanici, baslik, "Okunacak olan", domain.StatusToRead)
-	e.notes.ekle(kullanici, baslik, "Okunmuş olan", domain.StatusRead)
+	title := e.topics.ekle(kullanici, "", "Yazılım")
+	e.notes.ekle(kullanici, title, "Okunacak olan", domain.StatusToRead)
+	e.notes.ekle(kullanici, title, "Okunmuş olan", domain.StatusRead)
 
 	got, err := e.list.Handle(oturum(kullanici), &query.ListNotesRequest{
-		TopicID: baslik, Status: string(domain.StatusToRead),
+		TopicID: title, Status: string(domain.StatusToRead),
 	})
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
 
 	if len(got.Notes) != 1 || got.Notes[0].Title != "Okunacak olan" {
-		t.Fatalf("liste %v", baslikAdlari(got))
+		t.Fatalf("liste %v", topicNames(got))
 	}
 }
 
@@ -205,23 +203,23 @@ func TestMostRecentlyTouchedComesFirst(t *testing.T) {
 	// Okuma akışında üzerinde çalışılan not elin altında olmalı
 	// (design → karar 3).
 	e := notKur()
-	baslik := e.topics.ekle(kullanici, "", "Yazılım")
-	ilk := e.notes.ekle(kullanici, baslik, "İlk", domain.StatusToRead)
-	e.notes.ekle(kullanici, baslik, "İkinci", domain.StatusToRead)
+	title := e.topics.ekle(kullanici, "", "Yazılım")
+	first := e.notes.ekle(kullanici, title, "İlk", domain.StatusToRead)
+	e.notes.ekle(kullanici, title, "İkinci", domain.StatusToRead)
 
 	// İlk nota dokunuluyor: başa gelmeli.
-	e.notes.dokun(ilk)
+	e.notes.dokun(first)
 
 	got, err := e.list.Handle(oturum(kullanici), &query.ListNotesRequest{
-		TopicID: baslik, Status: string(domain.StatusToRead),
+		TopicID: title, Status: string(domain.StatusToRead),
 	})
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
 
-	adlar := baslikAdlari(got)
-	if len(adlar) != 2 || adlar[0] != "İlk" {
-		t.Fatalf("sıra yanlış: %v", adlar)
+	names := topicNames(got)
+	if len(names) != 2 || names[0] != "İlk" {
+		t.Fatalf("sıra yanlış: %v", names)
 	}
 }
 
@@ -241,16 +239,16 @@ func TestSubtopicNotesDoNotLeakIntoTheList(t *testing.T) {
 	}
 
 	if len(got.Notes) != 1 || got.Notes[0].Title != "Üstün notu" {
-		t.Fatalf("alt başlığın notu karıştı: %v", baslikAdlari(got))
+		t.Fatalf("alt başlığın notu karıştı: %v", topicNames(got))
 	}
 }
 
 func TestEmptyStatusReturnsEmptyList(t *testing.T) {
 	e := notKur()
-	baslik := e.topics.ekle(kullanici, "", "Yazılım")
+	title := e.topics.ekle(kullanici, "", "Yazılım")
 
 	got, err := e.list.Handle(oturum(kullanici), &query.ListNotesRequest{
-		TopicID: baslik, Status: string(domain.StatusWontRead),
+		TopicID: title, Status: string(domain.StatusWontRead),
 	})
 	if err != nil {
 		t.Fatalf("boş statü hata verdi: %v", err)
@@ -259,7 +257,7 @@ func TestEmptyStatusReturnsEmptyList(t *testing.T) {
 		t.Fatal("nil dilim döndü — JSON'da null olur ve istemci kırılır")
 	}
 	if len(got.Notes) != 0 {
-		t.Fatalf("liste boş değil: %v", baslikAdlari(got))
+		t.Fatalf("liste boş değil: %v", topicNames(got))
 	}
 }
 
@@ -277,18 +275,18 @@ func TestListOfAnotherAccountsTopicIsNotFound(t *testing.T) {
 
 func TestListWithUnknownStatusIsRejected(t *testing.T) {
 	e := notKur()
-	baslik := e.topics.ekle(kullanici, "", "Yazılım")
+	title := e.topics.ekle(kullanici, "", "Yazılım")
 
 	_, err := e.list.Handle(oturum(kullanici), &query.ListNotesRequest{
-		TopicID: baslik, Status: "bozuk",
+		TopicID: title, Status: "bozuk",
 	})
 	wantCode(t, err, "note.status_invalid")
 }
 
 func TestGetReturnsTheNote(t *testing.T) {
 	e := notKur()
-	baslik := e.topics.ekle(kullanici, "", "Yazılım")
-	id := e.notes.ekle(kullanici, baslik, "Aggregate nedir", domain.StatusToRead)
+	title := e.topics.ekle(kullanici, "", "Yazılım")
+	id := e.notes.ekle(kullanici, title, "Aggregate nedir", domain.StatusToRead)
 
 	got, err := e.get.Handle(oturum(kullanici), &query.GetNoteRequest{ID: id})
 	if err != nil {
@@ -302,12 +300,12 @@ func TestGetReturnsTheNote(t *testing.T) {
 func TestGetOfAnotherAccountsNoteIsNotFound(t *testing.T) {
 	e := notKur()
 	baskasininBasligi := e.topics.ekle(digeri, "", "Spor")
-	baskasininNotu := e.notes.ekle(
+	othersNote := e.notes.ekle(
 		digeri, baskasininBasligi, "Gizli", domain.StatusToRead,
 	)
 
 	_, err := e.get.Handle(oturum(kullanici), &query.GetNoteRequest{
-		ID: baskasininNotu,
+		ID: othersNote,
 	})
 	wantCode(t, err, "note.not_found")
 }
@@ -315,26 +313,26 @@ func TestGetOfAnotherAccountsNoteIsNotFound(t *testing.T) {
 func TestReadingDoesNotChangeTheOrder(t *testing.T) {
 	// Okuma sırayı oynatsaydı kullanıcı baktığı notu bir daha bulamazdı.
 	e := notKur()
-	baslik := e.topics.ekle(kullanici, "", "Yazılım")
-	ilk := e.notes.ekle(kullanici, baslik, "İlk", domain.StatusToRead)
-	e.notes.ekle(kullanici, baslik, "İkinci", domain.StatusToRead)
+	title := e.topics.ekle(kullanici, "", "Yazılım")
+	first := e.notes.ekle(kullanici, title, "İlk", domain.StatusToRead)
+	e.notes.ekle(kullanici, title, "İkinci", domain.StatusToRead)
 
 	if _, err := e.get.Handle(
-		oturum(kullanici), &query.GetNoteRequest{ID: ilk},
+		oturum(kullanici), &query.GetNoteRequest{ID: first},
 	); err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
 
 	got, err := e.list.Handle(oturum(kullanici), &query.ListNotesRequest{
-		TopicID: baslik, Status: string(domain.StatusToRead),
+		TopicID: title, Status: string(domain.StatusToRead),
 	})
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
 
-	adlar := baslikAdlari(got)
-	if adlar[0] != "İkinci" {
-		t.Fatalf("okuma sırayı bozdu: %v", adlar)
+	names := topicNames(got)
+	if names[0] != "İkinci" {
+		t.Fatalf("okuma sırayı bozdu: %v", names)
 	}
 }
 
@@ -404,12 +402,12 @@ func TestCountsOfEmptyNotebookAreEmpty(t *testing.T) {
 
 func TestNoteQueriesRequireASession(t *testing.T) {
 	e := notKur()
-	bos := t.Context()
+	empty := t.Context()
 
-	_, err := e.get.Handle(bos, &query.GetNoteRequest{ID: "x"})
+	_, err := e.get.Handle(empty, &query.GetNoteRequest{ID: "x"})
 	wantCode(t, err, "auth.no_session")
 
-	_, err = e.count.Handle(bos, &query.CountNotesRequest{})
+	_, err = e.count.Handle(empty, &query.CountNotesRequest{})
 	wantCode(t, err, "auth.no_session")
 }
 

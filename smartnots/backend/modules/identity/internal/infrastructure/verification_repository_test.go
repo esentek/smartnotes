@@ -1,7 +1,5 @@
-// ROL:     DRIVEN ADAPTER
-//          infrastructure/verification_repository.go testleri. Gerçek
-//          MongoDB'ye karşı koşuyor.
-// KALIP:   -
+// infrastructure/verification_repository.go testleri. Gerçek
+// MongoDB'ye karşı koşuyor.
 
 package infrastructure_test
 
@@ -25,6 +23,7 @@ func newVerificationRepo(t *testing.T) *infrastructure.VerificationRepository {
 func ornekDogrulama(email, hash string) domain.Verification {
 	return domain.Verification{
 		Email:     email,
+		Purpose:   domain.PurposeRegister,
 		CodeHash:  hash,
 		Attempts:  0,
 		ExpiresAt: testAni.Add(10 * time.Minute),
@@ -40,7 +39,7 @@ func TestVerificationRoundTrip(t *testing.T) {
 		t.Fatalf("kayıt yazılamadı: %v", err)
 	}
 
-	v, err := r.FindByEmail(ctx, "omer@example.com")
+	v, err := r.Find(ctx, "omer@example.com", domain.PurposeRegister)
 	if err != nil {
 		t.Fatalf("kayıt bulunamadı: %v", err)
 	}
@@ -75,7 +74,7 @@ func TestOnlyOneRecordPerEmail(t *testing.T) {
 		t.Errorf("adres başına %d kayıt var, beklenen 1", n)
 	}
 
-	v, err := r.FindByEmail(ctx, "omer@example.com")
+	v, err := r.Find(ctx, "omer@example.com", domain.PurposeRegister)
 	if err != nil {
 		t.Fatalf("kayıt bulunamadı: %v", err)
 	}
@@ -94,7 +93,7 @@ func TestNewCodeResetsTheAttemptCounter(t *testing.T) {
 		t.Fatalf("birinci kayıt: %v", err)
 	}
 	for i := 0; i < 3; i++ {
-		if err := r.IncrementAttempts(ctx, "omer@example.com"); err != nil {
+		if err := r.IncrementAttempts(ctx, "omer@example.com", domain.PurposeRegister); err != nil {
 			t.Fatalf("sayaç arttırılamadı: %v", err)
 		}
 	}
@@ -102,7 +101,7 @@ func TestNewCodeResetsTheAttemptCounter(t *testing.T) {
 		t.Fatalf("ikinci kayıt: %v", err)
 	}
 
-	v, err := r.FindByEmail(ctx, "omer@example.com")
+	v, err := r.Find(ctx, "omer@example.com", domain.PurposeRegister)
 	if err != nil {
 		t.Fatalf("kayıt bulunamadı: %v", err)
 	}
@@ -121,10 +120,10 @@ func TestAttemptCounterIncrementsAtomically(t *testing.T) {
 		t.Fatalf("kayıt yazılamadı: %v", err)
 	}
 	for i := 1; i <= 5; i++ {
-		if err := r.IncrementAttempts(ctx, "omer@example.com"); err != nil {
+		if err := r.IncrementAttempts(ctx, "omer@example.com", domain.PurposeRegister); err != nil {
 			t.Fatalf("%d. arttırma: %v", i, err)
 		}
-		v, err := r.FindByEmail(ctx, "omer@example.com")
+		v, err := r.Find(ctx, "omer@example.com", domain.PurposeRegister)
 		if err != nil {
 			t.Fatalf("kayıt bulunamadı: %v", err)
 		}
@@ -143,13 +142,13 @@ func TestVerificationDeleteIsIdempotent(t *testing.T) {
 	if err := r.Upsert(ctx, ornekDogrulama("omer@example.com", "ozut-1")); err != nil {
 		t.Fatalf("kayıt yazılamadı: %v", err)
 	}
-	if err := r.Delete(ctx, "omer@example.com"); err != nil {
+	if err := r.Delete(ctx, "omer@example.com", domain.PurposeRegister); err != nil {
 		t.Fatalf("silinemedi: %v", err)
 	}
-	if err := r.Delete(ctx, "omer@example.com"); err != nil {
+	if err := r.Delete(ctx, "omer@example.com", domain.PurposeRegister); err != nil {
 		t.Errorf("ikinci silme hata döndürdü: %v", err)
 	}
-	if _, err := r.FindByEmail(ctx, "omer@example.com"); !apperr.IsNotFound(err) {
+	if _, err := r.Find(ctx, "omer@example.com", domain.PurposeRegister); !apperr.IsNotFound(err) {
 		t.Errorf("silinen kayıt bulunuyor: %v", err)
 	}
 }
@@ -157,7 +156,7 @@ func TestVerificationDeleteIsIdempotent(t *testing.T) {
 func TestIncrementOnMissingRecordIsNotFound(t *testing.T) {
 	r := newVerificationRepo(t)
 
-	err := r.IncrementAttempts(context.Background(), "yok@example.com")
+	err := r.IncrementAttempts(context.Background(), "yok@example.com", domain.PurposeRegister)
 	if !apperr.IsNotFound(err) {
 		t.Errorf("olmayan kayıt arttırılırken NotFound dönmedi: %v", err)
 	}
@@ -172,15 +171,15 @@ func TestVerificationTTLIndexIsCreated(t *testing.T) {
 	if err != nil {
 		t.Fatalf("index listesi okunamadı: %v", err)
 	}
-	var kayitlar []struct {
+	var entries []struct {
 		Name               string `bson:"name"`
 		ExpireAfterSeconds *int32 `bson:"expireAfterSeconds"`
 	}
-	if err := cur.All(context.Background(), &kayitlar); err != nil {
+	if err := cur.All(context.Background(), &entries); err != nil {
 		t.Fatalf("index listesi çözülemedi: %v", err)
 	}
 
-	for _, k := range kayitlar {
+	for _, k := range entries {
 		if k.Name == "expiresAt_ttl" {
 			if k.ExpireAfterSeconds == nil || *k.ExpireAfterSeconds != 0 {
 				t.Errorf("TTL index'i expireAfterSeconds taşımıyor: %+v", k)
@@ -188,7 +187,7 @@ func TestVerificationTTLIndexIsCreated(t *testing.T) {
 			return
 		}
 	}
-	t.Errorf("TTL index'i kurulmadı: %+v", kayitlar)
+	t.Errorf("TTL index'i kurulmadı: %+v", entries)
 }
 
 func TestExpiredVerificationIsStillReturned(t *testing.T) {
@@ -204,11 +203,100 @@ func TestExpiredVerificationIsStillReturned(t *testing.T) {
 		t.Fatalf("kayıt yazılamadı: %v", err)
 	}
 
-	bulunan, err := r.FindByEmail(ctx, "omer@example.com")
+	bulunan, err := r.Find(ctx, "omer@example.com", domain.PurposeRegister)
 	if err != nil {
 		t.Fatalf("süresi geçmiş kayıt depodan dönmedi: %v", err)
 	}
 	if bulunan.CanAttempt(testAni, 5) {
 		t.Error("süresi geçmiş kayıt deneme kabul etti")
+	}
+}
+
+func TestPurposesDoNotShareARecord(t *testing.T) {
+	// Kayıt kodu ile şifre sıfırlama kodu AYRI kayıtlar. Tek havuz
+	// olsaydı biri ötekinin yerine geçer ve "yeni kod eskisini geçersiz
+	// kılar" kuralı iki akışı birbirine bağlardı (ADR-0030).
+	r := newVerificationRepo(t)
+	ctx := context.Background()
+	email := "amac@ornek.test"
+
+	entry := ornekDogrulama(email, "kayit-ozutu")
+	sifirlama := ornekDogrulama(email, "sifirlama-ozutu")
+	sifirlama.Purpose = domain.PurposePasswordReset
+
+	if err := r.Upsert(ctx, entry); err != nil {
+		t.Fatalf("kayıt kodu yazılamadı: %v", err)
+	}
+	if err := r.Upsert(ctx, sifirlama); err != nil {
+		t.Fatalf("sıfırlama kodu yazılamadı: %v", err)
+	}
+
+	// İkisi de duruyor ve içerikleri karışmamış.
+	k, err := r.Find(ctx, email, domain.PurposeRegister)
+	if err != nil {
+		t.Fatalf("kayıt kodu bulunamadı: %v", err)
+	}
+	if k.CodeHash != "kayit-ozutu" {
+		t.Errorf("kayıt kodunun özütü: %q", k.CodeHash)
+	}
+
+	sf, err := r.Find(ctx, email, domain.PurposePasswordReset)
+	if err != nil {
+		t.Fatalf("sıfırlama kodu bulunamadı: %v", err)
+	}
+	if sf.CodeHash != "sifirlama-ozutu" {
+		t.Errorf("sıfırlama kodunun özütü: %q", sf.CodeHash)
+	}
+}
+
+func TestNewCodeOnlyKillsItsOwnPurpose(t *testing.T) {
+	// "Yeni kod eskisini geçersiz kılar" kuralı AMAÇ BAŞINA işliyor.
+	r := newVerificationRepo(t)
+	ctx := context.Background()
+	email := "amac2@ornek.test"
+
+	sifirlama := ornekDogrulama(email, "duran-sifirlama")
+	sifirlama.Purpose = domain.PurposePasswordReset
+	if err := r.Upsert(ctx, sifirlama); err != nil {
+		t.Fatal(err)
+	}
+
+	// Aynı adres için KAYIT kodu isteniyor.
+	if err := r.Upsert(ctx, ornekDogrulama(email, "yeni-kayit")); err != nil {
+		t.Fatal(err)
+	}
+
+	sf, err := r.Find(ctx, email, domain.PurposePasswordReset)
+	if err != nil {
+		t.Fatalf("kayıt kodu istemek sıfırlama kodunu öldürdü: %v", err)
+	}
+	if sf.CodeHash != "duran-sifirlama" {
+		t.Errorf("sıfırlama kodu değişti: %q", sf.CodeHash)
+	}
+}
+
+func TestDeleteOnlyRemovesItsOwnPurpose(t *testing.T) {
+	r := newVerificationRepo(t)
+	ctx := context.Background()
+	email := "amac3@ornek.test"
+
+	sifirlama := ornekDogrulama(email, "kalacak")
+	sifirlama.Purpose = domain.PurposePasswordReset
+	if err := r.Upsert(ctx, sifirlama); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Upsert(ctx, ornekDogrulama(email, "gidecek")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := r.Delete(ctx, email, domain.PurposeRegister); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := r.Find(ctx, email, domain.PurposeRegister); err == nil {
+		t.Error("kayıt kodu silinmedi")
+	}
+	if _, err := r.Find(ctx, email, domain.PurposePasswordReset); err != nil {
+		t.Errorf("sıfırlama kodu da silindi: %v", err)
 	}
 }

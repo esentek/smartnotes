@@ -1,6 +1,4 @@
-// ROL:     INBOUND PORT
-//          command/request_verification_code_handler.go testleri.
-// KALIP:   -
+// command/request_verification_code_handler.go testleri.
 
 package command_test
 
@@ -9,6 +7,7 @@ import (
 	"testing"
 
 	"smartnots/modules/identity/internal/application/command"
+	"smartnots/modules/identity/internal/domain"
 )
 
 func TestRequestingCodeCreatesNoAccount(t *testing.T) {
@@ -38,7 +37,8 @@ func TestVerificationCodeIsNotStoredReadable(t *testing.T) {
 	e := newEnv(true)
 	code := e.askCode(t, "omer@example.com")
 
-	v, err := e.verifications.FindByEmail(context.Background(), "omer@example.com")
+	v, err := e.verifications.Find(
+		context.Background(), "omer@example.com", domain.PurposeRegister)
 	if err != nil {
 		t.Fatalf("doğrulama kaydı bulunamadı: %v", err)
 	}
@@ -69,11 +69,11 @@ func TestGeneratedCodesDiffer(t *testing.T) {
 	// Kod sabit olsaydı herkes herhangi bir adresle hesap açabilirdi.
 	e := newEnv(true)
 
-	görülen := map[string]bool{}
+	seen := map[string]bool{}
 	for i := 0; i < 20; i++ {
-		görülen[e.askCode(t, "omer@example.com")] = true
+		seen[e.askCode(t, "omer@example.com")] = true
 	}
-	if len(görülen) < 2 {
+	if len(seen) < 2 {
 		t.Error("yirmi istekte hep aynı kod üretildi")
 	}
 }
@@ -85,7 +85,7 @@ func TestCodeEndpointDoesNotRevealRegistration(t *testing.T) {
 	e := newEnv(true)
 	e.signUp(t, "kayitli@example.com", "gizlisifre123")
 
-	kayitli, err := e.requestCode.Handle(context.Background(),
+	stored, err := e.requestCode.Handle(context.Background(),
 		&command.RequestVerificationCodeRequest{Email: "kayitli@example.com"})
 	if err != nil {
 		t.Fatalf("kayıtlı adres için kod istenemedi: %v", err)
@@ -98,7 +98,7 @@ func TestCodeEndpointDoesNotRevealRegistration(t *testing.T) {
 	}
 
 	// Tek fark kodun kendisi; yapı aynı olmalı.
-	if (kayitli.DevCode == "") != (kayitsiz.DevCode == "") {
+	if (stored.DevCode == "") != (kayitsiz.DevCode == "") {
 		t.Error("yanıt adresin kayıtlı olup olmamasına göre değişti")
 	}
 }
@@ -108,10 +108,10 @@ func TestSecondCodeInvalidatesFirst(t *testing.T) {
 	// adresin kendisiyle anahtarlandığı için bu kural veri modeliyle
 	// zorlanıyor (ADR-0030).
 	e := newEnv(true)
-	ilk := e.askCode(t, "omer@example.com")
+	first := e.askCode(t, "omer@example.com")
 	ikinci := e.askCode(t, "omer@example.com")
 
-	if ilk == ikinci {
+	if first == ikinci {
 		t.Skip("iki kod tesadüfen aynı çıktı")
 	}
 	if e.verifications.count() != 1 {
@@ -122,7 +122,7 @@ func TestSecondCodeInvalidatesFirst(t *testing.T) {
 		DisplayName: "Ömer",
 		Email:       "omer@example.com",
 		Password:    "gizlisifre123",
-		Code:        ilk,
+		Code:        first,
 	})
 	wantCode(t, err, "auth.code_invalid")
 
@@ -147,8 +147,9 @@ func TestEmailIsNormalizedBeforeStoring(t *testing.T) {
 	e := newEnv(true)
 	e.askCode(t, "  OMER@Example.COM  ")
 
-	if _, err := e.verifications.FindByEmail(
-		context.Background(), "omer@example.com"); err != nil {
+	if _, err := e.verifications.Find(
+		context.Background(), "omer@example.com", domain.PurposeRegister,
+	); err != nil {
 		t.Errorf("adres normalize edilmeden saklandı: %v", err)
 	}
 }

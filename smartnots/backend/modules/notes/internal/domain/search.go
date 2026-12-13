@@ -132,22 +132,22 @@ func AnnotationSearchText(a Annotation) string {
 	for _, t := range a.Turns {
 		// DİL NOTU BELGE TAŞIMIYOR, şema alanları taşıyor: `PlainText`
 		// onu boş görür ve içeriği sessizce aranamaz olurdu.
-		var metin string
+		var text string
 		if t.Kind == TurnKindForm {
 			if t.Form == nil {
 				continue
 			}
-			metin = strings.TrimSpace(FormText(*t.Form))
+			text = strings.TrimSpace(FormText(*t.Form))
 		} else {
-			metin = strings.TrimSpace(PlainText(t.Payload))
+			text = strings.TrimSpace(PlainText(t.Payload))
 		}
-		if metin == "" {
+		if text == "" {
 			continue
 		}
 		// Araya satır sonu: iki halkanın son ve ilk kelimesi uç uca
 		// eklenip tek kelime gibi görünmesin.
 		b.WriteString("\n")
-		b.WriteString(metin)
+		b.WriteString(text)
 	}
 	return b.String()
 }

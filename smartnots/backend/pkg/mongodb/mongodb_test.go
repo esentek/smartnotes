@@ -1,10 +1,8 @@
-// ROL:     COMPOSITION
-//          pkg/mongodb testleri.
+// pkg/mongodb testleri.
 //
-//          Gerçek bir MongoDB'ye karşı koşan depo testleri bu fazda YOK: bu
-//          fazda yazılan/okunan koleksiyon yok. İlk modülle birlikte
-//          testcontainers ile gelecekler (ADR-0019).
-// KALIP:   -
+// Gerçek bir MongoDB'ye karşı koşan depo testleri bu fazda YOK: bu
+// fazda yazılan/okunan koleksiyon yok. İlk modülle birlikte
+// testcontainers ile gelecekler (ADR-0019).
 
 package mongodb_test
 

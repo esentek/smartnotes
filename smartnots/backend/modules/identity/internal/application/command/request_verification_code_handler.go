@@ -98,7 +98,11 @@ func (h *RequestVerificationCodeHandler) Handle(
 	// Upsert: aynı adrese ait önceki kayıt ÜZERİNE yazılıyor, yani bir adres
 	// için yeni kod istendiğinde eskisi geçersiz oluyor (ADR-0030).
 	if err := h.verifications.Upsert(ctx, domain.Verification{
-		Email:     email,
+		Email: email,
+
+		// AMAÇ: bu uç yalnız KAYIT kodu veriyor. Şifre sıfırlama kodunun
+		// kendi ucu var ve ikisi birbirinin yerine geçmiyor (ADR-0030).
+		Purpose:   domain.PurposeRegister,
 		CodeHash:  hash,
 		Attempts:  0,
 		ExpiresAt: now.Add(h.codeTTL),
@@ -122,8 +126,8 @@ func (h *RequestVerificationCodeHandler) Handle(
 // baytlar ATILIYOR. Atılmasaydı 0–5 arası haneler diğerlerinden biraz daha
 // sık çıkardı ve kodun gerçek entropisi düşerdi.
 func generateCode(n int) (string, error) {
-	const basamaklar = "0123456789"
-	const esik = 250 // 250 = 25 * 10; üstü atılıyor
+	const digits = "0123456789"
+	const threshold = 250 // 250 = 25 * 10; üstü atılıyor
 
 	out := make([]byte, 0, n)
 	buf := make([]byte, n)
@@ -133,10 +137,10 @@ func generateCode(n int) (string, error) {
 			return "", fmt.Errorf("doğrulama kodu üretilemedi: %w", err)
 		}
 		for _, b := range buf {
-			if b >= esik {
+			if b >= threshold {
 				continue
 			}
-			out = append(out, basamaklar[b%10])
+			out = append(out, digits[b%10])
 			if len(out) == n {
 				break
 			}

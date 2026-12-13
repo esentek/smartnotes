@@ -1,7 +1,5 @@
-// ROL:     INBOUND PORT
-//          Bölüm okuma use case'lerinin testleri ve bellek içi deposu
-//          (ADR-0019).
-// KALIP:   Test Double (Fake)
+// Bölüm okuma use case'lerinin testleri ve bellek içi deposu
+// (ADR-0019).
 
 package query_test
 
@@ -26,8 +24,8 @@ import (
 // sınanmamış olur.
 type fakeSections struct {
 	rows  map[string]domain.Section
-	sayac int
-	hata  error
+	count int
+	err   error
 }
 
 func newFakeSections() *fakeSections {
@@ -38,19 +36,19 @@ func newFakeSections() *fakeSections {
 func (f *fakeSections) ekle(
 	userID, noteID, title string, body domain.Document,
 ) string {
-	f.sayac++
-	id := fmt.Sprintf("b%d", f.sayac)
+	f.count++
+	id := fmt.Sprintf("b%d", f.count)
 
-	sira := 0
+	order := 0
 	for _, s := range f.rows {
 		if s.UserID == userID && s.NoteID == noteID {
-			sira++
+			order++
 		}
 	}
 
 	f.rows[id] = domain.Section{
 		ID: id, UserID: userID, NoteID: noteID,
-		Order: sira, Title: title, Body: body,
+		Order: order, Title: title, Body: body,
 	}
 	return id
 }
@@ -64,8 +62,8 @@ func (f *fakeSections) Create(
 func (f *fakeSections) ListByNote(
 	ctx context.Context, userID, noteID string,
 ) ([]domain.Section, error) {
-	if f.hata != nil {
-		return nil, f.hata
+	if f.err != nil {
+		return nil, f.err
 	}
 
 	out := []domain.Section{}
@@ -85,15 +83,15 @@ func (f *fakeSections) ListByNote(
 func (f *fakeSections) CountByNote(
 	ctx context.Context, userID, noteID string,
 ) (int, error) {
-	liste, err := f.ListByNote(ctx, userID, noteID)
-	return len(liste), err
+	rows, err := f.ListByNote(ctx, userID, noteID)
+	return len(rows), err
 }
 
 func (f *fakeSections) FindByID(
 	ctx context.Context, userID, noteID, id string,
 ) (domain.Section, error) {
-	if f.hata != nil {
-		return domain.Section{}, f.hata
+	if f.err != nil {
+		return domain.Section{}, f.err
 	}
 	s, ok := f.rows[id]
 	if !ok || s.UserID != userID || s.NoteID != noteID {
@@ -139,9 +137,9 @@ var _ application.SectionRepository = (*fakeSections)(nil)
 
 func TestListSectionsIsOrderedAndBodyless(t *testing.T) {
 	f := newFakeSections()
-	govde := domain.DocumentFromText("listede GELMEMELİ")
-	f.ekle(kullanici, "not-1", "Giriş", govde)
-	f.ekle(kullanici, "not-1", "Aggregate", govde)
+	body := domain.DocumentFromText("listede GELMEMELİ")
+	f.ekle(kullanici, "not-1", "Giriş", body)
+	f.ekle(kullanici, "not-1", "Aggregate", body)
 
 	h := query.NewListSectionsHandler(f)
 
@@ -303,8 +301,8 @@ func TestGetSectionWithoutSessionIsRejected(t *testing.T) {
 func (f *fakeSections) FindReferrers(
 	ctx context.Context, userID, noteID, sectionID string,
 ) ([]application.SectionReferrer, error) {
-	if f.hata != nil {
-		return nil, f.hata
+	if f.err != nil {
+		return nil, f.err
 	}
 
 	out := []application.SectionReferrer{}

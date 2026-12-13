@@ -12,7 +12,7 @@
 
 app:
   # Log'a ve /health/live yanıtına giren sürüm.
-  version: "0.3.0"
+  version: "1.0.0"
 
   # development · production
   #
@@ -65,7 +65,7 @@ auth:
   verification_max_attempts: 5
 
   # dev   kod e-posta YERİNE yanıtta döner — bu fazda kullanılan mod
-  # smtp  gerçek e-posta; gövdesi yazılmadı, seçilirse uygulama açılmaz
+  # smtp  gerçek e-posta; aşağıdaki smtp_* ayarları ve iki sır gerekiyor
   #
   # app.environment production iken dev seçilirse uygulama AÇILMAZ: açılmayan
   # bir uygulama, herkesin herhangi bir adresle hesap açabildiği bir
@@ -76,6 +76,20 @@ auth:
   # okunuyor — gömülü olsaydı üretime kaçtığında herkes herhangi bir adresle
   # hesap açabilirdi.
   dev_code: "11111"
+
+  # POSTA GÖNDERİMİ (ADR-0037). Yalnız verification_mode: smtp iken okunuyor.
+  #
+  # Arka uç YALNIZCA buraya çıkıyor; istekten gelen hiçbir değer hedefi
+  # belirlemiyor. ADR-0020'nin "hiç çıkmaz" maddesi bu yüzden düştü, geri
+  # kalanı yürürlükte.
+  #
+  # Kullanıcı adı ve şifre BURADA DEĞİL: sır, ortam değişkeninden geliyor
+  # (AUTH_SMTP_USERNAME, AUTH_SMTP_PASSWORD).
+  #
+  # Boş bırakıldığında dev modda sorun yok; smtp modunda uygulama açılmaz.
+  smtp_host: ""
+  smtp_port: 587
+  smtp_from: ""
 
   # Oturum çerezinin Secure bayrağı. Secure çerez yalnız HTTPS üzerinden
   # gidiyor ve geliştirme http://localhost'ta koşuyor; bu yüzden burada false.

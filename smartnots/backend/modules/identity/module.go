@@ -63,8 +63,18 @@ type Options struct {
 	VerificationMaxAttempts int
 	VerificationMode        string
 	DevCode                 string
-	CookieSecure            bool
-	BcryptCost              int
+
+	// SMTP*, gerçek gönderim kipinin ayarları (ADR-0037).
+	//
+	// SMTPUsername ve SMTPPassword SIR: log'a yazılmaz, hata mesajında
+	// geçmez (ADR-0027 kural 22).
+	SMTPHost     string
+	SMTPPort     int
+	SMTPUsername string
+	SMTPPassword string
+	SMTPFrom     string
+	CookieSecure bool
+	BcryptCost   int
 
 	// JWTSecret, erişim jetonunun imza anahtarı. SIR: log'a yazılmaz
 	// (ADR-0027 kural 22).
@@ -115,6 +125,19 @@ func New(opts Options) (*Module, error) {
 		Commands: api.Commands{
 			RequestVerificationCode: command.NewRequestVerificationCodeHandler(
 				verifications, hasher, sender, clock, opts.VerificationCodeTTL),
+
+			// ŞİFREMİ UNUTTUM iki handler'a devMode bayrağı veriyor:
+			// akış geliştirme kipinde KAPALI, çünkü kod sabit olduğu için
+			// kimse adresin sahibi olduğunu kanıtlamıyor (ADR-0030).
+			RequestPasswordReset: command.NewRequestPasswordResetHandler(
+				users, verifications, hasher, sender, clock,
+				opts.VerificationCodeTTL,
+				opts.VerificationMode == VerificationModeDev),
+
+			ResetPassword: command.NewResetPasswordHandler(
+				users, verifications, sessions, hasher, clock,
+				opts.VerificationMaxAttempts,
+				opts.VerificationMode == VerificationModeDev),
 			Register: command.NewRegisterHandler(
 				users, verifications, sessions, hasher, issuer, clock,
 				opts.VerificationMaxAttempts, opts.RefreshTokenTTL),
@@ -123,6 +146,15 @@ func New(opts Options) (*Module, error) {
 			RefreshSession: command.NewRefreshSessionHandler(
 				users, sessions, issuer, clock, opts.RefreshTokenTTL),
 			Logout: command.NewLogoutHandler(sessions),
+
+			// ŞİFRE DEĞİŞTİRME oturum isteyen tek command. Koruması
+			// main.go'daki tabloda: /auth öneki oturumsuz uçlar da
+			// taşıdığı için koruma uç bazında kuruluyor.
+			ChangeDisplayName: command.NewChangeDisplayNameHandler(users),
+
+			ChangePassword: command.NewChangePasswordHandler(
+				users, sessions, hasher, issuer, clock,
+				opts.RefreshTokenTTL),
 		},
 		Queries: api.Queries{
 			GetCurrentUser: query.NewGetCurrentUserHandler(users),
@@ -146,16 +178,28 @@ func New(opts Options) (*Module, error) {
 	}, nil
 }
 
-// newSender, yapılandırmadaki moda göre göndericiyi seçer.
+// newSender, yapılandırmadaki kipe göre göndericiyi seçer.
 //
-// smtp seçilirse yapıcı hata döndürüyor ve uygulama açılmıyor: "henüz
-// yazılmadı" durumu AÇILIŞTA patlıyor (ADR-0030).
+// KİP BURADA SEÇİLİYOR, use case'lerin içinde değil. Her yeni posta gönderen
+// akışın aynı `if` ile başlaması gerekmesin diye (ADR-0030).
+//
+// smtp kipinde yapıcı BAĞLANTIYI DENİYOR ve kurulamıyorsa uygulama açılmıyor
+// (ADR-0037).
 func newSender(opts Options) (application.VerificationSender, error) {
 	switch opts.VerificationMode {
 	case VerificationModeDev:
 		return infrastructure.NewDevVerificationSender(opts.DevCode)
 	case VerificationModeSMTP:
-		return infrastructure.NewSMTPVerificationSender()
+		// Yapıcı BAĞLANTIYI DENİYOR: kurulamıyorsa burada hata dönüyor ve
+		// uygulama açılmıyor (ADR-0037).
+		return infrastructure.NewSMTPVerificationSender(
+			infrastructure.SMTPAyarlari{
+				Host:     opts.SMTPHost,
+				Port:     opts.SMTPPort,
+				Username: opts.SMTPUsername,
+				Password: opts.SMTPPassword,
+				From:     opts.SMTPFrom,
+			})
 	default:
 		return nil, fmt.Errorf("bilinmeyen doğrulama modu: %q",
 			opts.VerificationMode)

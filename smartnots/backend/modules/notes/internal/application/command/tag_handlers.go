@@ -47,12 +47,12 @@ func (h *AddTagHandler) Handle(
 
 	// Ad BURADA normalleşiyor: boşlukları sadeleşiyor, uzunluğu
 	// denetleniyor. Büyük/küçük harf KORUNUYOR (08 design → karar 9).
-	ad, err := domain.ValidateTag(req.Tag)
+	name, err := domain.ValidateTag(req.Tag)
 	if err != nil {
 		return nil, application.FromNoteDomainError(err)
 	}
 
-	if err := h.notes.AddTag(ctx, userID, req.ID, req.AnnotationID, ad); err != nil {
+	if err := h.notes.AddTag(ctx, userID, req.ID, req.AnnotationID, name); err != nil {
 		return nil, err
 	}
 
@@ -99,9 +99,9 @@ func (h *RemoveTagHandler) Handle(
 	// Ad takılırken normalleştiği için çıkarırken de aynı işlemden
 	// geçiyor: yoksa `"  ddd  "` ile `"ddd"` farklı sayılır ve
 	// kullanıcının gördüğü etiket silinmezdi.
-	ad := domain.NormalizeTag(req.Tag)
+	name := domain.NormalizeTag(req.Tag)
 
-	if err := h.notes.RemoveTag(ctx, userID, req.ID, req.AnnotationID, ad); err != nil {
+	if err := h.notes.RemoveTag(ctx, userID, req.ID, req.AnnotationID, name); err != nil {
 		return nil, err
 	}
 

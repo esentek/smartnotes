@@ -1,6 +1,4 @@
-// ROL:     INBOUND PORT
-//          Konu başlığı açma use case'inin testleri.
-// KALIP:   -
+// Konu başlığı açma use case'inin testleri.
 
 package command_test
 
@@ -48,7 +46,7 @@ func TestRootTopicIsCreated(t *testing.T) {
 func TestChildTopicGetsTheAncestorChain(t *testing.T) {
 	e := kur()
 
-	yazilim := e.baslikEkle(t, kullanici, "", "Yazılım")
+	yazilim := e.addTopic(t, kullanici, "", "Yazılım")
 
 	mimari, err := e.create.Handle(oturum(kullanici), &command.CreateTopicRequest{
 		Name:     "Mimari",
@@ -101,8 +99,8 @@ func TestInvalidNameIsRejectedBeforeTouchingTheStore(t *testing.T) {
 	e := kur()
 
 	cases := []struct {
-		name string
-		ad   string
+		name  string
+		value string
 	}{
 		{"boş", ""},
 		{"yalnız boşluk", "   "},
@@ -111,7 +109,7 @@ func TestInvalidNameIsRejectedBeforeTouchingTheStore(t *testing.T) {
 
 	for _, c := range cases {
 		_, err := e.create.Handle(oturum(kullanici),
-			&command.CreateTopicRequest{Name: c.ad})
+			&command.CreateTopicRequest{Name: c.value})
 		wantCode(t, err, "topic.name_invalid")
 	}
 
@@ -145,7 +143,7 @@ func TestMissingParentIsRejected(t *testing.T) {
 func TestParentOfAnotherAccountIsRejected(t *testing.T) {
 	e := kur()
 
-	baskasinin := e.baslikEkle(t, digeri, "", "Yazılım")
+	baskasinin := e.addTopic(t, digeri, "", "Yazılım")
 
 	_, err := e.create.Handle(oturum(kullanici), &command.CreateTopicRequest{
 		Name:     "Mimari",
@@ -168,8 +166,8 @@ func TestParentOfAnotherAccountIsRejected(t *testing.T) {
 func TestDuplicateNameFromTheStoreReachesTheUser(t *testing.T) {
 	e := kur()
 
-	yazilim := e.baslikEkle(t, kullanici, "", "Yazılım")
-	e.baslikEkle(t, kullanici, yazilim, "Mimari", yazilim)
+	yazilim := e.addTopic(t, kullanici, "", "Yazılım")
+	e.addTopic(t, kullanici, yazilim, "Mimari", yazilim)
 
 	_, err := e.create.Handle(oturum(kullanici), &command.CreateTopicRequest{
 		Name:     "Mimari",
@@ -183,9 +181,9 @@ func TestDuplicateNameFromTheStoreReachesTheUser(t *testing.T) {
 func TestSameNameUnderDifferentParentsIsAllowed(t *testing.T) {
 	e := kur()
 
-	yazilim := e.baslikEkle(t, kullanici, "", "Yazılım")
-	spor := e.baslikEkle(t, kullanici, "", "Spor")
-	e.baslikEkle(t, kullanici, yazilim, "Mimari", yazilim)
+	yazilim := e.addTopic(t, kullanici, "", "Yazılım")
+	spor := e.addTopic(t, kullanici, "", "Spor")
+	e.addTopic(t, kullanici, yazilim, "Mimari", yazilim)
 
 	_, err := e.create.Handle(oturum(kullanici), &command.CreateTopicRequest{
 		Name:     "Mimari",
@@ -204,9 +202,9 @@ func TestCreateAtTheDepthLimitIsRejected(t *testing.T) {
 	// Yirmi seviyelik bir zincir kuruyoruz.
 	path := []string{}
 	parent := ""
-	for seviye := 1; seviye <= domain.MaxDepth; seviye++ {
-		id := e.baslikEkle(t, kullanici, parent,
-			"seviye"+string(rune('a'+seviye-1)), path...)
+	for level := 1; level <= domain.MaxDepth; level++ {
+		id := e.addTopic(t, kullanici, parent,
+			"seviye"+string(rune('a'+level-1)), path...)
 		path = append(append([]string{}, path...), id)
 		parent = id
 	}

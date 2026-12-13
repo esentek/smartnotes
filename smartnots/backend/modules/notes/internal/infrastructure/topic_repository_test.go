@@ -1,6 +1,4 @@
-// ROL:     DRIVEN ADAPTER
-//          Konu başlığı deposunun gerçek MongoDB'ye karşı testleri.
-// KALIP:   -
+// Konu başlığı deposunun gerçek MongoDB'ye karşı testleri.
 
 package infrastructure_test
 
@@ -14,7 +12,7 @@ import (
 // TestCreateStoresEveryField, yazılan konu başlığının bütün alanlarıyla geri
 // okunduğunu doğrular.
 func TestCreateStoresEveryField(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 	ctx := context.Background()
 
 	yazilim := ekle(t, r, kullanici, "", "Yazılım")
@@ -46,7 +44,7 @@ func TestCreateStoresEveryField(t *testing.T) {
 // nil olarak yazılsaydı okuma tarafında nil dilim dönerdi; boş dilim
 // beklenen biçim.
 func TestRootTopicHasEmptyChain(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 
 	id := ekle(t, r, kullanici, "", "Yazılım")
 
@@ -65,17 +63,17 @@ func TestRootTopicHasEmptyChain(t *testing.T) {
 // TestTurkishCharactersSurviveTheRoundTrip, Türkçe harflerin bozulmadan
 // geri geldiğini doğrular.
 func TestTurkishCharactersSurviveTheRoundTrip(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 
-	ad := "Çağrışımlar ve Öğrenme İlkeleri ŞŞğĞıIİüÜöÖ"
-	id := ekle(t, r, kullanici, "", ad)
+	name := "Çağrışımlar ve Öğrenme İlkeleri ŞŞğĞıIİüÜöÖ"
+	id := ekle(t, r, kullanici, "", name)
 
 	got, err := r.FindByID(context.Background(), kullanici, id)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
-	if got.Name != ad {
-		t.Errorf("ad %q, beklenen %q", got.Name, ad)
+	if got.Name != name {
+		t.Errorf("ad %q, beklenen %q", got.Name, name)
 	}
 }
 
@@ -85,7 +83,7 @@ func TestTurkishCharactersSurviveTheRoundTrip(t *testing.T) {
 // ADR-0012'nin en sık ihlal edilen yeri bu sorgu: filtreden `userId`
 // düşerse kimlik bilen herkes başkasının konu başlığını okur.
 func TestFindByIDRequiresTheOwner(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 
 	baskasinin := ekle(t, r, digeri, "", "Onun Konu başlığını")
 
@@ -99,7 +97,7 @@ func TestFindByIDRequiresTheOwner(t *testing.T) {
 // Ayrı bir hata verilseydi istemciye kimliğin nasıl göründüğü hakkında
 // bilgi sızardı.
 func TestMalformedIDIsNotFound(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 	ctx := context.Background()
 
 	for _, bozuk := range []string{"", "abc", "123", "zzzzzzzzzzzzzzzzzzzzzzzz"} {
@@ -111,7 +109,7 @@ func TestMalformedIDIsNotFound(t *testing.T) {
 // TestListReturnsOnlyOwnTopicsSortedByName, listenin yalnız kendi
 // konu başlıklarını ve ada göre sıralı döndüğünü doğrular.
 func TestListReturnsOnlyOwnTopicsSortedByName(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 
 	ekle(t, r, kullanici, "", "Yazılım")
 	ekle(t, r, kullanici, "", "Spor")
@@ -122,13 +120,13 @@ func TestListReturnsOnlyOwnTopicsSortedByName(t *testing.T) {
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
-	wantNames(t, adlar(got), "Müzik", "Spor", "Yazılım")
+	wantNames(t, names(got), "Müzik", "Spor", "Yazılım")
 }
 
 // TestListOfEmptyNotebookIsEmptySlice, hiç konu başlığını olmayan kullanıcı için
 // boş dilim döndüğünü doğrular.
 func TestListOfEmptyNotebookIsEmptySlice(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 
 	got, err := r.ListByUser(context.Background(), kullanici)
 	if err != nil {
@@ -145,7 +143,7 @@ func TestListOfEmptyNotebookIsEmptySlice(t *testing.T) {
 // TestSubtreeIncludesSelfAndAllDescendants, alt ağacın konu başlığının kendisini
 // ve her derinlikteki torunu içerdiğini doğrular.
 func TestSubtreeIncludesSelfAndAllDescendants(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 
 	a := ekle(t, r, kullanici, "", "A")
 	b := ekle(t, r, kullanici, a, "B", a)
@@ -156,13 +154,13 @@ func TestSubtreeIncludesSelfAndAllDescendants(t *testing.T) {
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
-	wantNames(t, adlar(got), "A", "B", "C", "D")
+	wantNames(t, names(got), "A", "B", "C", "D")
 }
 
 // TestSubtreeExcludesSiblingBranches, kardeş dalların sonuca girmediğini
 // doğrular.
 func TestSubtreeExcludesSiblingBranches(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 
 	yazilim := ekle(t, r, kullanici, "", "Yazılım")
 	mimari := ekle(t, r, kullanici, yazilim, "Mimari", yazilim)
@@ -173,7 +171,7 @@ func TestSubtreeExcludesSiblingBranches(t *testing.T) {
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
-	wantNames(t, adlar(got), "DDD", "Mimari")
+	wantNames(t, names(got), "DDD", "Mimari")
 }
 
 // TestSubtreeOfLeafIsItself, yaprak konu başlığının alt ağacının yalnız kendisi
@@ -183,7 +181,7 @@ func TestSubtreeExcludesSiblingBranches(t *testing.T) {
 // sorgu yalnız `path` koşuluyla yazılsaydı yaprak konu başlığı hiç dönmezdi
 // (design → karar 1).
 func TestSubtreeOfLeafIsItself(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 
 	yazilim := ekle(t, r, kullanici, "", "Yazılım")
 	ddd := ekle(t, r, kullanici, yazilim, "DDD", yazilim)
@@ -192,13 +190,13 @@ func TestSubtreeOfLeafIsItself(t *testing.T) {
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
-	wantNames(t, adlar(got), "DDD")
+	wantNames(t, names(got), "DDD")
 }
 
 // TestSubtreeOfAnotherAccountIsNotFound, başka hesabın konu başlığının alt
 // ağacının sorulamadığını doğrular.
 func TestSubtreeOfAnotherAccountIsNotFound(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 
 	baskasinin := ekle(t, r, digeri, "", "Onun")
 	ekle(t, r, digeri, baskasinin, "Onun Altı", baskasinin)
@@ -210,25 +208,25 @@ func TestSubtreeOfAnotherAccountIsNotFound(t *testing.T) {
 // TestSubtreeNeverCrossesAccounts, iki hesabın aynı yapıda ağaçları
 // varken alt ağaç sonucunun karışmadığını doğrular.
 func TestSubtreeNeverCrossesAccounts(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 
-	benimKok := ekle(t, r, kullanici, "", "Kök")
-	ekle(t, r, kullanici, benimKok, "Benim Alt", benimKok)
+	myRoot := ekle(t, r, kullanici, "", "Kök")
+	ekle(t, r, kullanici, myRoot, "Benim Alt", myRoot)
 
-	onunKok := ekle(t, r, digeri, "", "Kök")
-	ekle(t, r, digeri, onunKok, "Onun Alt", onunKok)
+	theirRoot := ekle(t, r, digeri, "", "Kök")
+	ekle(t, r, digeri, theirRoot, "Onun Alt", theirRoot)
 
-	got, err := r.Subtree(context.Background(), kullanici, benimKok)
+	got, err := r.Subtree(context.Background(), kullanici, myRoot)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
-	wantNames(t, adlar(got), "Benim Alt", "Kök")
+	wantNames(t, names(got), "Benim Alt", "Kök")
 }
 
 // TestRenameChangesOnlyTheName, yeniden adlandırmanın yalnız adı
 // değiştirdiğini doğrular.
 func TestRenameChangesOnlyTheName(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 	ctx := context.Background()
 
 	yazilim := ekle(t, r, kullanici, "", "Yazılım")
@@ -254,7 +252,7 @@ func TestRenameChangesOnlyTheName(t *testing.T) {
 // TestRenameOfAnotherAccountIsNotFound, başka hesabın konu başlığının
 // adlandırılamadığını doğrular.
 func TestRenameOfAnotherAccountIsNotFound(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 	ctx := context.Background()
 
 	baskasinin := ekle(t, r, digeri, "", "Onun")
@@ -274,7 +272,7 @@ func TestRenameOfAnotherAccountIsNotFound(t *testing.T) {
 // TestDeleteRemovesOnlyTheTopic, silmenin yalnız o kaydı sildiğini
 // doğrular.
 func TestDeleteRemovesOnlyTheTopic(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 	ctx := context.Background()
 
 	yazilim := ekle(t, r, kullanici, "", "Yazılım")
@@ -295,7 +293,7 @@ func TestDeleteRemovesOnlyTheTopic(t *testing.T) {
 // TestDeleteOfAnotherAccountIsNotFound, başka hesabın konu başlığının
 // silinemediğini doğrular.
 func TestDeleteOfAnotherAccountIsNotFound(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 	ctx := context.Background()
 
 	baskasinin := ekle(t, r, digeri, "", "Onun")
@@ -314,7 +312,7 @@ func TestDeleteOfAnotherAccountIsNotFound(t *testing.T) {
 // Bütün alt ağaç sayılsaydı silme koşulu aynı sonucu verirdi ama sayı
 // gereksiz büyük olurdu; bir seviye yeterli.
 func TestCountChildrenCountsOneLevelOnly(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 	ctx := context.Background()
 
 	yazilim := ekle(t, r, kullanici, "", "Yazılım")
@@ -354,7 +352,7 @@ func TestCountChildrenCountsOneLevelOnly(t *testing.T) {
 // TestCountChildrenIgnoresOtherAccounts, sayımın başka hesapların
 // konu başlıklarını saymadığını doğrular.
 func TestCountChildrenIgnoresOtherAccounts(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 	ctx := context.Background()
 
 	// İki hesap da kök seviyede konu başlığı açıyor: parentId ikisinde de boş.
@@ -377,7 +375,7 @@ func TestCountChildrenIgnoresOtherAccounts(t *testing.T) {
 // Zinciri depo kendisi hesaplamıyor: hesap domain'de (ChildPath) ve
 // burada yeniden hesaplanması iki doğruluk kaynağı yaratırdı.
 func TestChainIsStoredAsGivenNotRecomputed(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 
 	// Bilerek "tutarsız" bir zincir yazıyoruz: depo onu değiştirmemeli.
 	id, err := r.Create(context.Background(), domain.Topic{

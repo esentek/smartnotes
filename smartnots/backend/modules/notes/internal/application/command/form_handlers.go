@@ -15,7 +15,7 @@ import (
 )
 
 // aciklamaBul, notun bir açıklamasını döner.
-func aciklamaBul(n domain.Note, annotationID string) (domain.Annotation, bool) {
+func findAnnotation(n domain.Note, annotationID string) (domain.Annotation, bool) {
 	for _, a := range n.Annotations {
 		if a.ID == annotationID {
 			return a, true
@@ -36,15 +36,15 @@ func aciklamaBul(n domain.Note, annotationID string) (domain.Annotation, bool) {
 //
 // AD DA TAŞINIYOR: dil notuna verilen ad kullanıcının kendi işi, dil
 // modeli onu üretmiyor. Taşınmasaydı her yapıştırmada silinirdi.
-func duzeniTasi(yeni domain.Form, a domain.Annotation) domain.Form {
-	mevcut := domain.FormTurn(a)
-	if mevcut == nil || mevcut.Form == nil {
-		return yeni
+func carryLayout(updated domain.Form, a domain.Annotation) domain.Form {
+	current := domain.FormTurn(a)
+	if current == nil || current.Form == nil {
+		return updated
 	}
-	yeni.Label = mevcut.Form.Label
-	yeni.FieldOrder = mevcut.Form.FieldOrder
-	yeni.Groups = mevcut.Form.Groups
-	return yeni
+	updated.Label = current.Form.Label
+	updated.FieldOrder = current.Form.FieldOrder
+	updated.Groups = current.Form.Groups
+	return updated
 }
 
 // --- Yapıştırmadan dil notu ---
@@ -94,12 +94,12 @@ func (h *SetFormHandler) Handle(
 	if err != nil {
 		return nil, err
 	}
-	a, ok := aciklamaBul(n, req.AnnotationID)
+	a, ok := findAnnotation(n, req.AnnotationID)
 	if !ok {
 		return nil, application.ErrAnnotationNotFound()
 	}
 
-	form, err = domain.ValidateForm(duzeniTasi(form, a))
+	form, err = domain.ValidateForm(carryLayout(form, a))
 	if err != nil {
 		return nil, application.FromNoteDomainError(err)
 	}
@@ -155,30 +155,30 @@ func (h *SetFormLayoutHandler) Handle(
 	if err != nil {
 		return nil, err
 	}
-	a, ok := aciklamaBul(n, req.AnnotationID)
+	a, ok := findAnnotation(n, req.AnnotationID)
 	if !ok {
 		return nil, application.ErrAnnotationNotFound()
 	}
 
 	// Yoldaki halka kimliği GERÇEKTEN dil notunun olmalı: başka bir
 	// halkanın kimliğiyle gelen istek sessizce dil notunu değiştirmesin.
-	mevcut := domain.FormTurn(a)
-	if mevcut == nil || mevcut.ID != req.TurnID || mevcut.Form == nil {
+	current := domain.FormTurn(a)
+	if current == nil || current.ID != req.TurnID || current.Form == nil {
 		return nil, application.ErrTurnNotFound()
 	}
 
-	form := *mevcut.Form
+	form := *current.Form
 	form.Label = req.Label
 	form.FieldOrder = req.FieldOrder
 	form.Groups = req.Groups
 
-	temiz, err := domain.ValidateForm(form)
+	clean, err := domain.ValidateForm(form)
 	if err != nil {
 		return nil, application.FromNoteDomainError(err)
 	}
 
 	if _, err := h.notes.SetFormTurn(
-		ctx, userID, req.ID, req.AnnotationID, temiz,
+		ctx, userID, req.ID, req.AnnotationID, clean,
 	); err != nil {
 		return nil, err
 	}
@@ -221,10 +221,10 @@ func (h *SetPartOrderHandler) Handle(
 		return nil, err
 	}
 
-	sira := domain.NormalizePartOrder(req.PartOrder)
+	order := domain.NormalizePartOrder(req.PartOrder)
 
 	if err := h.notes.SetPartOrder(
-		ctx, userID, req.ID, req.AnnotationID, sira,
+		ctx, userID, req.ID, req.AnnotationID, order,
 	); err != nil {
 		return nil, err
 	}

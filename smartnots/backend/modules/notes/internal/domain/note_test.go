@@ -1,7 +1,5 @@
-// ROL:     DOMAIN
-//          Not kurallarının testleri. Saf fonksiyonlar; veritabanı,
-//          context ve ağ yok.
-// KALIP:   -
+// Not kurallarının testleri. Saf fonksiyonlar; veritabanı,
+// context ve ağ yok.
 
 package domain_test
 

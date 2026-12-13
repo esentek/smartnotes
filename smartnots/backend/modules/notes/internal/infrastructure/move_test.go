@@ -1,8 +1,6 @@
-// ROL:     DRIVEN ADAPTER
-//          Taşımanın gerçek MongoDB'ye karşı testleri. Bu grubun en
-//          kritik testleri burada: pipeline'lı güncelleme torunların ata
-//          zincirlerini doğru yeniden yazmak zorunda.
-// KALIP:   -
+// Taşımanın gerçek MongoDB'ye karşı testleri. Bu grubun en
+// kritik testleri burada: pipeline'lı güncelleme torunların ata
+// zincirlerini doğru yeniden yazmak zorunda.
 
 package infrastructure_test
 
@@ -22,11 +20,11 @@ import (
 //	      Aggregate
 //	  Go
 //	Spor
-type mongoAgac struct {
+type mongoTree struct {
 	yazilim, mimari, ddd, agg, golang, spor string
 }
 
-func agacKur(t *testing.T, r *infrastructure.TopicRepository) mongoAgac {
+func setupTree(t *testing.T, r *infrastructure.TopicRepository) mongoTree {
 	t.Helper()
 
 	yazilim := ekle(t, r, kullanici, "", "Yazılım")
@@ -36,7 +34,7 @@ func agacKur(t *testing.T, r *infrastructure.TopicRepository) mongoAgac {
 	golang := ekle(t, r, kullanici, yazilim, "Go", yazilim)
 	spor := ekle(t, r, kullanici, "", "Spor")
 
-	return mongoAgac{yazilim, mimari, ddd, agg, golang, spor}
+	return mongoTree{yazilim, mimari, ddd, agg, golang, spor}
 }
 
 // tasi, taşımayı domain'in hesapladığı yeni zincirle çağırır.
@@ -44,7 +42,7 @@ func agacKur(t *testing.T, r *infrastructure.TopicRepository) mongoAgac {
 // Yeni zinciri testin kendisi uydurmuyor: gerçek akışta onu use case
 // domain.ChildPath ile hesaplıyor ve test aynı yolu izliyor. Uydurulsaydı
 // test geçerdi ama gerçek akış bozuk kalabilirdi.
-func tasi(
+func move(
 	t *testing.T,
 	r *infrastructure.TopicRepository,
 	movedID, newParentID string,
@@ -87,10 +85,10 @@ func tasi(
 // sorgusu onları yanlış yerde gösterir — kullanıcı Go'yu seçtiğinde
 // DDD'nin notları listelenmez.
 func TestMoveOneLevelRewritesDescendantChains(t *testing.T) {
-	r, _ := depo(t)
-	a := agacKur(t, r)
+	r, _ := store(t)
+	a := setupTree(t, r)
 
-	tasi(t, r, a.mimari, a.golang)
+	move(t, r, a.mimari, a.golang)
 
 	wantPath(t, r, kullanici, a.mimari, "Mimari", a.yazilim, a.golang)
 	wantPath(t, r, kullanici, a.ddd, "DDD", a.yazilim, a.golang, a.mimari)
@@ -117,10 +115,10 @@ func TestMoveOneLevelRewritesDescendantChains(t *testing.T) {
 
 // TestMoveToAnotherRootBranch, başka bir kök dalına taşımayı doğrular.
 func TestMoveToAnotherRootBranch(t *testing.T) {
-	r, _ := depo(t)
-	a := agacKur(t, r)
+	r, _ := store(t)
+	a := setupTree(t, r)
 
-	tasi(t, r, a.mimari, a.spor)
+	move(t, r, a.mimari, a.spor)
 
 	wantPath(t, r, kullanici, a.mimari, "Mimari", a.spor)
 	wantPath(t, r, kullanici, a.ddd, "DDD", a.spor, a.mimari)
@@ -132,10 +130,10 @@ func TestMoveToAnotherRootBranch(t *testing.T) {
 //
 // Taşınanın zinciri BOŞALIYOR, torunlarınki taşınandan başlıyor.
 func TestMoveToRootEmptiesTheChain(t *testing.T) {
-	r, _ := depo(t)
-	a := agacKur(t, r)
+	r, _ := store(t)
+	a := setupTree(t, r)
 
-	tasi(t, r, a.mimari, "")
+	move(t, r, a.mimari, "")
 
 	wantPath(t, r, kullanici, a.mimari, "Mimari")
 	wantPath(t, r, kullanici, a.ddd, "DDD", a.mimari)
@@ -153,10 +151,10 @@ func TestMoveToRootEmptiesTheChain(t *testing.T) {
 // TestMoveLeafTouchesNothingElse, yaprak konu başlığının taşınmasının başka
 // kayda dokunmadığını doğrular.
 func TestMoveLeafTouchesNothingElse(t *testing.T) {
-	r, _ := depo(t)
-	a := agacKur(t, r)
+	r, _ := store(t)
+	a := setupTree(t, r)
 
-	tasi(t, r, a.agg, a.spor)
+	move(t, r, a.agg, a.spor)
 
 	wantPath(t, r, kullanici, a.agg, "Aggregate", a.spor)
 
@@ -174,18 +172,18 @@ func TestMoveLeafTouchesNothingElse(t *testing.T) {
 // yazılsaydı (örneğin taşınanın kimliği eksik kalsaydı) tek tek alan
 // kontrolleri geçebilir ama sorgu yine de yanlış sonuç verirdi.
 func TestSubtreeIsCorrectAfterMove(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 	ctx := context.Background()
-	a := agacKur(t, r)
+	a := setupTree(t, r)
 
-	tasi(t, r, a.mimari, a.golang)
+	move(t, r, a.mimari, a.golang)
 
 	// Go'nun alt ağacı artık taşınan dalın tamamını içeriyor.
 	got, err := r.Subtree(ctx, kullanici, a.golang)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
-	wantNames(t, adlar(got), "Aggregate", "DDD", "Go", "Mimari")
+	wantNames(t, names(got), "Aggregate", "DDD", "Go", "Mimari")
 
 	// Yazılım'ın alt ağacı hâlâ hepsini içeriyor — taşıma onun içinde
 	// kaldı.
@@ -193,38 +191,38 @@ func TestSubtreeIsCorrectAfterMove(t *testing.T) {
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
-	wantNames(t, adlar(got), "Aggregate", "DDD", "Go", "Mimari", "Yazılım")
+	wantNames(t, names(got), "Aggregate", "DDD", "Go", "Mimari", "Yazılım")
 
 	// Mimari'nin alt ağacı değişmedi.
 	got, err = r.Subtree(ctx, kullanici, a.mimari)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
-	wantNames(t, adlar(got), "Aggregate", "DDD", "Mimari")
+	wantNames(t, names(got), "Aggregate", "DDD", "Mimari")
 }
 
 // TestSubtreeAfterMoveToRoot, köke taşımadan sonra alt ağaç sorgusunu
 // doğrular.
 func TestSubtreeAfterMoveToRoot(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 	ctx := context.Background()
-	a := agacKur(t, r)
+	a := setupTree(t, r)
 
-	tasi(t, r, a.mimari, "")
+	move(t, r, a.mimari, "")
 
 	// Yazılım'ın altında artık yalnız Go var.
 	got, err := r.Subtree(ctx, kullanici, a.yazilim)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
-	wantNames(t, adlar(got), "Go", "Yazılım")
+	wantNames(t, names(got), "Go", "Yazılım")
 
 	// Mimari dalı eksiksiz duruyor.
 	got, err = r.Subtree(ctx, kullanici, a.mimari)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
-	wantNames(t, adlar(got), "Aggregate", "DDD", "Mimari")
+	wantNames(t, names(got), "Aggregate", "DDD", "Mimari")
 }
 
 // TestTwoConsecutiveMovesStayConsistent, üst üste iki taşımanın
@@ -234,11 +232,11 @@ func TestSubtreeAfterMoveToRoot(t *testing.T) {
 // ikinci taşıma birincinin sonucunu girdi alıyor. Hesap yanlışsa hata
 // ikinci taşımada birikip görünür hâle geliyor.
 func TestTwoConsecutiveMovesStayConsistent(t *testing.T) {
-	r, _ := depo(t)
-	a := agacKur(t, r)
+	r, _ := store(t)
+	a := setupTree(t, r)
 
-	tasi(t, r, a.mimari, a.golang)
-	tasi(t, r, a.mimari, a.spor)
+	move(t, r, a.mimari, a.golang)
+	move(t, r, a.mimari, a.spor)
 
 	wantPath(t, r, kullanici, a.mimari, "Mimari", a.spor)
 	wantPath(t, r, kullanici, a.ddd, "DDD", a.spor, a.mimari)
@@ -252,13 +250,13 @@ func TestTwoConsecutiveMovesStayConsistent(t *testing.T) {
 // kimliğini ata zincirinde taşıyor. Taşıma filtresinde `userId`
 // olmasaydı pipeline o kaydı da güncellerdi.
 func TestMoveNeverTouchesAnotherAccount(t *testing.T) {
-	r, _ := depo(t)
-	a := agacKur(t, r)
+	r, _ := store(t)
+	a := setupTree(t, r)
 
 	// Diğer hesapta, zincirinde a.mimari geçen bir kayıt.
 	tuzak := ekle(t, r, digeri, a.mimari, "Tuzak", a.yazilim, a.mimari)
 
-	tasi(t, r, a.mimari, a.spor)
+	move(t, r, a.mimari, a.spor)
 
 	wantPathFor(t, r, digeri, tuzak, "Tuzak", a.yazilim, a.mimari)
 }
@@ -266,7 +264,7 @@ func TestMoveNeverTouchesAnotherAccount(t *testing.T) {
 // TestMoveOfAnotherAccountIsNotFound, başka hesabın konu başlığının
 // taşınamadığını doğrular.
 func TestMoveOfAnotherAccountIsNotFound(t *testing.T) {
-	r, _ := depo(t)
+	r, _ := store(t)
 	ctx := context.Background()
 
 	baskasinin := ekle(t, r, digeri, "", "Onun")
@@ -290,22 +288,22 @@ func TestMoveOfAnotherAccountIsNotFound(t *testing.T) {
 func wantPathFor(
 	t *testing.T,
 	r *infrastructure.TopicRepository,
-	userID, id, ad string,
+	userID, id, name string,
 	want ...string,
 ) {
 	t.Helper()
 
 	got, err := r.FindByID(context.Background(), userID, id)
 	if err != nil {
-		t.Fatalf("%s okunamadı: %v", ad, err)
+		t.Fatalf("%s okunamadı: %v", name, err)
 	}
 	if len(got.Path) != len(want) {
-		t.Errorf("%s: ata zinciri %v, beklenen %v", ad, got.Path, want)
+		t.Errorf("%s: ata zinciri %v, beklenen %v", name, got.Path, want)
 		return
 	}
 	for i := range want {
 		if got.Path[i] != want[i] {
-			t.Errorf("%s: ata zinciri %v, beklenen %v", ad, got.Path, want)
+			t.Errorf("%s: ata zinciri %v, beklenen %v", name, got.Path, want)
 			return
 		}
 	}

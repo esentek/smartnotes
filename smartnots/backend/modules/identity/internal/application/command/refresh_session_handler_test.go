@@ -1,6 +1,4 @@
-// ROL:     INBOUND PORT
-//          command/refresh_session_handler.go testleri.
-// KALIP:   -
+// command/refresh_session_handler.go testleri.
 
 package command_test
 
@@ -16,19 +14,19 @@ func TestRefreshRotatesTokenAndIssuesNewAccessToken(t *testing.T) {
 	e := newEnv(true)
 	oturum := e.signUp(t, "omer@example.com", "gizlisifre123")
 
-	yeni, err := e.refresh.Handle(context.Background(),
+	updated, err := e.refresh.Handle(context.Background(),
 		&command.RefreshSessionRequest{RefreshToken: oturum.RefreshToken})
 	if err != nil {
 		t.Fatalf("yenileme başarısız: %v", err)
 	}
 
-	if yeni.AccessToken == oturum.AccessToken {
+	if updated.AccessToken == oturum.AccessToken {
 		t.Error("yenileme aynı erişim jetonunu döndürdü")
 	}
-	if yeni.RefreshToken == oturum.RefreshToken {
+	if updated.RefreshToken == oturum.RefreshToken {
 		t.Error("yenileme jetonu DÖNMEDİ — rotasyon çalışmıyor")
 	}
-	if yeni.User.ID != oturum.User.ID {
+	if updated.User.ID != oturum.User.ID {
 		t.Error("yenileme başka kullanıcıya oturum verdi")
 	}
 }
@@ -108,14 +106,14 @@ func TestUsedRecordIsMarkedNotDeleted(t *testing.T) {
 			e.sessions.count())
 	}
 
-	var isaretli int
+	var marked int
 	for _, s := range e.sessions.rows {
 		if s.IsUsed() {
-			isaretli++
+			marked++
 		}
 	}
-	if isaretli != 1 {
-		t.Errorf("işaretli kayıt sayısı %d, beklenen 1", isaretli)
+	if marked != 1 {
+		t.Errorf("işaretli kayıt sayısı %d, beklenen 1", marked)
 	}
 }
 
@@ -175,19 +173,19 @@ func TestRotationKeepsTheSameFamily(t *testing.T) {
 	e := newEnv(true)
 	oturum := e.signUp(t, "omer@example.com", "gizlisifre123")
 
-	ilkAile := e.sessions.rows[hashFor(oturum.RefreshToken)].FamilyID
-	if ilkAile == "" {
+	firstFamily := e.sessions.rows[hashFor(oturum.RefreshToken)].FamilyID
+	if firstFamily == "" {
 		t.Fatal("girişte aile kimliği atanmadı")
 	}
 
-	yeni, err := e.refresh.Handle(context.Background(),
+	updated, err := e.refresh.Handle(context.Background(),
 		&command.RefreshSessionRequest{RefreshToken: oturum.RefreshToken})
 	if err != nil {
 		t.Fatalf("yenileme: %v", err)
 	}
 
-	if got := e.sessions.rows[hashFor(yeni.RefreshToken)].FamilyID; got != ilkAile {
-		t.Errorf("rotasyon aile kimliğini değiştirdi: %q -> %q", ilkAile, got)
+	if got := e.sessions.rows[hashFor(updated.RefreshToken)].FamilyID; got != firstFamily {
+		t.Errorf("rotasyon aile kimliğini değiştirdi: %q -> %q", firstFamily, got)
 	}
 }
 

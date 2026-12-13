@@ -1,6 +1,4 @@
-// ROL:     DOMAIN
-//          domain/session.go testleri.
-// KALIP:   -
+// domain/session.go testleri.
 
 package domain_test
 
@@ -76,10 +74,10 @@ func TestUsedAndExpiredAreSeparateQuestions(t *testing.T) {
 	// ise hırsızlık işareti ve bütün oturumları düşürüyor (ADR-0029). İki
 	// durumun aynı cevaba karışması, hırsızlığı sıradan sönme gibi
 	// göstermek demek olurdu.
-	sureGecmis := aktifOturum()
-	sonra := sureGecmis.ExpiresAt.Add(time.Minute)
+	expired := aktifOturum()
+	sonra := expired.ExpiresAt.Add(time.Minute)
 
-	if sureGecmis.IsUsed() {
+	if expired.IsUsed() {
 		t.Error("yalnız süresi geçmiş oturum kullanılmış sayıldı")
 	}
 
@@ -92,7 +90,7 @@ func TestUsedAndExpiredAreSeparateQuestions(t *testing.T) {
 	}
 
 	// İkisi de kullanılamaz, ama farklı sebeplerle.
-	if sureGecmis.IsUsable(sonra) || kullanilmis.IsUsable(simdi) {
+	if expired.IsUsable(sonra) || kullanilmis.IsUsable(simdi) {
 		t.Error("iki durumdan biri kullanılabilir sayıldı")
 	}
 }

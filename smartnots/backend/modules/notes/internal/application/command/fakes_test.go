@@ -1,8 +1,6 @@
-// ROL:     INBOUND PORT
-//          Handler testlerinin bellek içi depoları. Gerçek MongoDB
-//          uyarlamasının testleri infrastructure/ altında; burada iş
-//          kuralının kendisi deneniyor (ADR-0019).
-// KALIP:   Test Double (Fake)
+// Handler testlerinin bellek içi depoları. Gerçek MongoDB
+// uyarlamasının testleri infrastructure/ altında; burada iş
+// kuralının kendisi deneniyor (ADR-0019).
 
 package command_test
 
@@ -30,28 +28,28 @@ const (
 // ediyor. Uygulamasaydı testler sahiplik hatalarını hiç yakalamazdı ve
 // yeşil kalırdı.
 type fakeTopics struct {
-	rows    map[string]domain.Topic
-	sayac   int
-	hatalar map[string]error
+	rows   map[string]domain.Topic
+	count  int
+	errors map[string]error
 }
 
 func newFakeTopics() *fakeTopics {
 	return &fakeTopics{
-		rows:    map[string]domain.Topic{},
-		hatalar: map[string]error{},
+		rows:   map[string]domain.Topic{},
+		errors: map[string]error{},
 	}
 }
 
 // hataVer, belirli bir metodun hata döndürmesini sağlar. Veritabanı
 // kaynaklı durumları (çift kayıt gibi) taklit etmek için.
-func (f *fakeTopics) hataVer(metot string, err error) {
-	f.hatalar[metot] = err
+func (f *fakeTopics) failWith(metot string, err error) {
+	f.errors[metot] = err
 }
 
 func (f *fakeTopics) Create(
 	ctx context.Context, h domain.Topic,
 ) (string, error) {
-	if err := f.hatalar["Create"]; err != nil {
+	if err := f.errors["Create"]; err != nil {
 		return "", err
 	}
 
@@ -65,8 +63,8 @@ func (f *fakeTopics) Create(
 		}
 	}
 
-	f.sayac++
-	id := fmt.Sprintf("h%d", f.sayac)
+	f.count++
+	id := fmt.Sprintf("h%d", f.count)
 	h.ID = id
 	f.rows[id] = h
 	return id, nil
@@ -75,7 +73,7 @@ func (f *fakeTopics) Create(
 func (f *fakeTopics) FindByID(
 	ctx context.Context, userID, id string,
 ) (domain.Topic, error) {
-	if err := f.hatalar["FindByID"]; err != nil {
+	if err := f.errors["FindByID"]; err != nil {
 		return domain.Topic{}, err
 	}
 
@@ -91,7 +89,7 @@ func (f *fakeTopics) FindByID(
 func (f *fakeTopics) ListByUser(
 	ctx context.Context, userID string,
 ) ([]domain.Topic, error) {
-	if err := f.hatalar["ListByUser"]; err != nil {
+	if err := f.errors["ListByUser"]; err != nil {
 		return nil, err
 	}
 
@@ -107,16 +105,16 @@ func (f *fakeTopics) ListByUser(
 func (f *fakeTopics) Subtree(
 	ctx context.Context, userID, id string,
 ) ([]domain.Topic, error) {
-	if err := f.hatalar["Subtree"]; err != nil {
+	if err := f.errors["Subtree"]; err != nil {
 		return nil, err
 	}
 
-	kok, err := f.FindByID(ctx, userID, id)
+	root, err := f.FindByID(ctx, userID, id)
 	if err != nil {
 		return nil, err
 	}
 
-	out := []domain.Topic{kok}
+	out := []domain.Topic{root}
 	for _, row := range f.rows {
 		if row.UserID != userID {
 			continue
@@ -134,7 +132,7 @@ func (f *fakeTopics) Subtree(
 func (f *fakeTopics) Rename(
 	ctx context.Context, userID, id, name string,
 ) error {
-	if err := f.hatalar["Rename"]; err != nil {
+	if err := f.errors["Rename"]; err != nil {
 		return err
 	}
 
@@ -166,7 +164,7 @@ func (f *fakeTopics) Move(
 	newParentID string,
 	newPath []string,
 ) error {
-	if err := f.hatalar["Move"]; err != nil {
+	if err := f.errors["Move"]; err != nil {
 		return err
 	}
 
@@ -186,30 +184,30 @@ func (f *fakeTopics) Move(
 		if id == moved.ID || other.UserID != userID {
 			continue
 		}
-		konum := -1
+		pos := -1
 		for i, ata := range other.Path {
 			if ata == moved.ID {
-				konum = i
+				pos = i
 				break
 			}
 		}
-		if konum < 0 {
+		if pos < 0 {
 			continue
 		}
 
-		yeni := make([]string, 0, len(newPath)+1+len(other.Path)-konum-1)
-		yeni = append(yeni, newPath...)
-		yeni = append(yeni, moved.ID)
-		yeni = append(yeni, other.Path[konum+1:]...)
+		updated := make([]string, 0, len(newPath)+1+len(other.Path)-pos-1)
+		updated = append(updated, newPath...)
+		updated = append(updated, moved.ID)
+		updated = append(updated, other.Path[pos+1:]...)
 
-		other.Path = yeni
+		other.Path = updated
 		f.rows[id] = other
 	}
 	return nil
 }
 
 func (f *fakeTopics) Delete(ctx context.Context, userID, id string) error {
-	if err := f.hatalar["Delete"]; err != nil {
+	if err := f.errors["Delete"]; err != nil {
 		return err
 	}
 
@@ -224,7 +222,7 @@ func (f *fakeTopics) Delete(ctx context.Context, userID, id string) error {
 func (f *fakeTopics) CountChildren(
 	ctx context.Context, userID, parentID string,
 ) (int, error) {
-	if err := f.hatalar["CountChildren"]; err != nil {
+	if err := f.errors["CountChildren"]; err != nil {
 		return 0, err
 	}
 
@@ -239,21 +237,21 @@ func (f *fakeTopics) CountChildren(
 
 // fakeNotes, not sayacının bellek içi karşılığı.
 type fakeNotes struct {
-	sayilar map[string]int
-	hata    error
+	counts map[string]int
+	err    error
 }
 
 func newFakeNotes() *fakeNotes {
-	return &fakeNotes{sayilar: map[string]int{}}
+	return &fakeNotes{counts: map[string]int{}}
 }
 
 func (f *fakeNotes) CountByTopic(
 	ctx context.Context, userID, topicID string,
 ) (int, error) {
-	if f.hata != nil {
-		return 0, f.hata
+	if f.err != nil {
+		return 0, f.err
 	}
-	return f.sayilar[userID+"/"+topicID], nil
+	return f.counts[userID+"/"+topicID], nil
 }
 
 // --- test ortamı -------------------------------------------------------
@@ -289,7 +287,7 @@ func oturum(userID string) context.Context {
 }
 
 // baslikEkle, test kurgusu için doğrudan depoya konu başlığı yazar.
-func (e *ortam) baslikEkle(
+func (e *ortam) addTopic(
 	t *testing.T, userID, parentID, name string, path ...string,
 ) string {
 	t.Helper()

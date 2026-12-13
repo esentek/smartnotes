@@ -1,8 +1,6 @@
-// ROL:     INBOUND PORT
-//          command/ testlerinin paylaştığı kurulum. Sahteler
-//          application paketinin testlerinde değil burada kuruluyor, çünkü
-//          test edilen taraf bu paket.
-// KALIP:   Test Double (Meszaros)
+// command/ testlerinin paylaştığı kurulum. Sahteler
+// application paketinin testlerinde değil burada kuruluyor, çünkü
+// test edilen taraf bu paket.
 
 package command_test
 
@@ -105,6 +103,32 @@ func (r *userRepo) FindByID(_ context.Context, id string) (domain.User, error) {
 	return u, nil
 }
 
+// UpdatePassword, hesabın şifre özütünü değiştirir.
+// UpdateDisplayName, hesabın görünen adını değiştirir.
+func (r *userRepo) UpdateDisplayName(_ context.Context, userID, name string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	u, ok := r.byID[userID]
+	if !ok {
+		return apperr.NotFound("user.not_found", "yok")
+	}
+	u.DisplayName = name
+	r.byID[userID] = u
+	return nil
+}
+
+func (r *userRepo) UpdatePassword(_ context.Context, userID, hash string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	u, ok := r.byID[userID]
+	if !ok {
+		return apperr.NotFound("user.not_found", "yok")
+	}
+	u.PasswordHash = hash
+	r.byID[userID] = u
+	return nil
+}
+
 func (r *userRepo) count() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -200,41 +224,46 @@ func newVerificationRepo() *verificationRepo {
 	return &verificationRepo{rows: map[string]domain.Verification{}}
 }
 
-// Upsert, aynı adrese ait kaydın ÜZERİNE yazar: yeni kod eskisini geçersiz
-// kılıyor (ADR-0030).
+// Upsert, aynı adres VE AMACA ait kaydın ÜZERİNE yazar: yeni kod o amaca
+// ait eskisini geçersiz kılıyor, ötekini etkilemiyor (ADR-0030).
 func (r *verificationRepo) Upsert(_ context.Context, v domain.Verification) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.rows[v.Email] = v
+	r.rows[v.Purpose+":"+v.Email] = v
 	return nil
 }
 
-func (r *verificationRepo) FindByEmail(_ context.Context, email string) (domain.Verification, error) {
+func (r *verificationRepo) Find(
+	_ context.Context, email, purpose string,
+) (domain.Verification, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	v, ok := r.rows[email]
+	v, ok := r.rows[purpose+":"+email]
 	if !ok {
 		return domain.Verification{}, apperr.NotFound("verification.not_found", "yok")
 	}
 	return v, nil
 }
 
-func (r *verificationRepo) IncrementAttempts(_ context.Context, email string) error {
+func (r *verificationRepo) IncrementAttempts(
+	_ context.Context, email, purpose string,
+) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	v, ok := r.rows[email]
+	key := purpose + ":" + email
+	v, ok := r.rows[key]
 	if !ok {
 		return apperr.NotFound("verification.not_found", "yok")
 	}
 	v.Attempts++
-	r.rows[email] = v
+	r.rows[key] = v
 	return nil
 }
 
-func (r *verificationRepo) Delete(_ context.Context, email string) error {
+func (r *verificationRepo) Delete(_ context.Context, email, purpose string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	delete(r.rows, email)
+	delete(r.rows, purpose+":"+email)
 	return nil
 }
 
@@ -270,9 +299,9 @@ func (i *issuer) Issue(userID string, now time.Time) (string, time.Time, error) 
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	i.seq++
-	tok := "erisim:" + userID + ":" + itoa(i.seq)
-	i.tokens[tok] = userID
-	return tok, now.Add(testAccessTTL), nil
+	token := "erisim:" + userID + ":" + itoa(i.seq)
+	i.tokens[token] = userID
+	return token, now.Add(testAccessTTL), nil
 }
 
 func (i *issuer) Verify(token string) (string, error) {
@@ -334,11 +363,15 @@ type env struct {
 	sender        *sender
 	clock         *clock
 
-	requestCode *command.RequestVerificationCodeHandler
-	register    *command.RegisterHandler
-	login       *command.LoginHandler
-	refresh     *command.RefreshSessionHandler
-	logout      *command.LogoutHandler
+	requestCode  *command.RequestVerificationCodeHandler
+	requestReset *command.RequestPasswordResetHandler
+	resetPass    *command.ResetPasswordHandler
+	register     *command.RegisterHandler
+	login        *command.LoginHandler
+	refresh      *command.RefreshSessionHandler
+	logout       *command.LogoutHandler
+	changePass   *command.ChangePasswordHandler
+	changeName   *command.ChangeDisplayNameHandler
 }
 
 func newEnv(devMode bool) *env {
@@ -362,7 +395,27 @@ func newEnv(devMode bool) *env {
 	e.refresh = command.NewRefreshSessionHandler(
 		e.users, e.sessions, e.issuer, e.clock, testRefreshTTL)
 	e.logout = command.NewLogoutHandler(e.sessions)
+	e.changePass = command.NewChangePasswordHandler(
+		e.users, e.sessions, h, e.issuer, e.clock, testRefreshTTL)
+	e.changeName = command.NewChangeDisplayNameHandler(e.users)
+
+	// ŞİFREMİ UNUTTUM: devMode bayrağı akışı kapatıyor.
+	e.requestReset = command.NewRequestPasswordResetHandler(
+		e.users, e.verifications, h, e.sender, e.clock, testCodeTTL, devMode)
+	e.resetPass = command.NewResetPasswordHandler(
+		e.users, e.verifications, e.sessions, h, e.clock,
+		testMaxAttempts, devMode)
 	return e
+}
+
+// askResetCode, şifre sıfırlama kodu ister ve gönderilen kodu döner.
+func (e *env) askResetCode(t *testing.T, email string) string {
+	t.Helper()
+	if _, err := e.requestReset.Handle(context.Background(),
+		&command.RequestPasswordResetRequest{Email: email}); err != nil {
+		t.Fatalf("sıfırlama kodu istenemedi: %v", err)
+	}
+	return e.sender.code(domain.NormalizeEmail(email))
 }
 
 // askCode, adres için kod ister ve gönderilen kodu döner.

@@ -1,6 +1,4 @@
-// ROL:     DOMAIN
-//          Resim kurallarının testleri.
-// KALIP:   -
+// Resim kurallarının testleri.
 
 package domain_test
 
@@ -17,8 +15,8 @@ import (
 // gönderilip diske yazılabilirdi.
 func TestSniffReadsTypeFromContent(t *testing.T) {
 	durumlar := []struct {
-		ad      string
-		bas     []byte
+		name    string
+		head    []byte
 		beklgen string
 	}{
 		{"png", []byte{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0}, domain.MimePNG},
@@ -39,8 +37,8 @@ func TestSniffReadsTypeFromContent(t *testing.T) {
 	}
 
 	for _, d := range durumlar {
-		t.Run(d.ad, func(t *testing.T) {
-			if got := domain.SniffImageMime(d.bas); got != d.beklgen {
+		t.Run(d.name, func(t *testing.T) {
+			if got := domain.SniffImageMime(d.head); got != d.beklgen {
 				t.Errorf("tip %q, beklenen %q", got, d.beklgen)
 			}
 		})
@@ -100,19 +98,19 @@ func TestSanitizeDropsForeignImage(t *testing.T) {
 		},
 	}
 
-	temiz, err := domain.SanitizeDocument(d)
+	clean, err := domain.SanitizeDocument(d)
 	if err != nil {
 		t.Fatalf("temizlenemedi: %v", err)
 	}
 
-	if len(temiz.Content) != 1 {
-		t.Fatalf("%d düğüm kaldı, beklenen 1", len(temiz.Content))
+	if len(clean.Content) != 1 {
+		t.Fatalf("%d düğüm kaldı, beklenen 1", len(clean.Content))
 	}
-	if temiz.Content[0].Attrs.Src != bizim {
-		t.Errorf("kalan adres %q, beklenen %q", temiz.Content[0].Attrs.Src, bizim)
+	if clean.Content[0].Attrs.Src != bizim {
+		t.Errorf("kalan adres %q, beklenen %q", clean.Content[0].Attrs.Src, bizim)
 	}
-	if temiz.Content[0].Attrs.Alt != "şema" {
-		t.Errorf("alt metin kayboldu: %q", temiz.Content[0].Attrs.Alt)
+	if clean.Content[0].Attrs.Alt != "şema" {
+		t.Errorf("alt metin kayboldu: %q", clean.Content[0].Attrs.Alt)
 	}
 }
 
@@ -137,7 +135,7 @@ func TestImageWidthIsValidated(t *testing.T) {
 	bizim := domain.FileSrc("6512a1b2c3d4e5f6a7b8c9d0")
 
 	durumlar := []struct {
-		ad      string
+		name    string
 		genis   int
 		beklgen int
 	}{
@@ -153,8 +151,8 @@ func TestImageWidthIsValidated(t *testing.T) {
 	}
 
 	for _, d := range durumlar {
-		t.Run(d.ad, func(t *testing.T) {
-			temiz, err := domain.SanitizeDocument(domain.Document{
+		t.Run(d.name, func(t *testing.T) {
+			clean, err := domain.SanitizeDocument(domain.Document{
 				Type: "doc",
 				Content: []domain.Node{{
 					Type:  "image",
@@ -164,13 +162,13 @@ func TestImageWidthIsValidated(t *testing.T) {
 			if err != nil {
 				t.Fatalf("temizlenemedi: %v", err)
 			}
-			if len(temiz.Content) != 1 {
+			if len(clean.Content) != 1 {
 				t.Fatalf("resim düştü")
 			}
 
 			got := 0
-			if temiz.Content[0].Attrs != nil {
-				got = temiz.Content[0].Attrs.Width
+			if clean.Content[0].Attrs != nil {
+				got = clean.Content[0].Attrs.Width
 			}
 			if got != d.beklgen {
 				t.Errorf("genişlik %d, beklenen %d", got, d.beklgen)
@@ -186,32 +184,32 @@ func TestImageWidthIsValidated(t *testing.T) {
 func TestImageAlignmentSurvives(t *testing.T) {
 	bizim := domain.FileSrc("6512a1b2c3d4e5f6a7b8c9d0")
 
-	for _, hiza := range []string{"left", "center", "right"} {
-		temiz, err := domain.SanitizeDocument(domain.Document{
+	for _, align := range []string{"left", "center", "right"} {
+		clean, err := domain.SanitizeDocument(domain.Document{
 			Type: "doc",
 			Content: []domain.Node{{
 				Type:  "image",
-				Attrs: &domain.NodeAttrs{Src: bizim, TextAlign: hiza},
+				Attrs: &domain.NodeAttrs{Src: bizim, TextAlign: align},
 			}},
 		})
 		if err != nil {
 			t.Fatalf("temizlenemedi: %v", err)
 		}
-		if temiz.Content[0].Attrs.TextAlign != hiza {
+		if clean.Content[0].Attrs.TextAlign != align {
 			t.Errorf("hiza %q, beklenen %q",
-				temiz.Content[0].Attrs.TextAlign, hiza)
+				clean.Content[0].Attrs.TextAlign, align)
 		}
 	}
 
 	// Tanınmayan hiza DÜŞÜYOR.
-	temiz, _ := domain.SanitizeDocument(domain.Document{
+	clean, _ := domain.SanitizeDocument(domain.Document{
 		Type: "doc",
 		Content: []domain.Node{{
 			Type:  "image",
 			Attrs: &domain.NodeAttrs{Src: bizim, TextAlign: "float:left"},
 		}},
 	})
-	if temiz.Content[0].Attrs.TextAlign != "" {
+	if clean.Content[0].Attrs.TextAlign != "" {
 		t.Error("tanınmayan hiza kabul edildi")
 	}
 }

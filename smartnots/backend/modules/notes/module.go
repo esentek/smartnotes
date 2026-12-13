@@ -185,7 +185,9 @@ func New(opts Options) (*Module, error) {
 			ListNotes:  query.NewListNotesHandler(notes, topics),
 			GetNote:    query.NewGetNoteHandler(notes),
 			CountNotes: query.NewCountNotesHandler(notes),
-			GetFile:    query.NewGetFileHandler(files, store),
+			GetDeskSummary: query.NewGetDeskSummaryHandler(
+				infrastructure.NewDeskSummary(opts.DB)),
+			GetFile: query.NewGetFileHandler(files, store),
 
 			// Etiket okuması AYRI bir adaptör alıyor: toplama yapan,
 			// yalnız okuyan bir sorgu — NoteCounter ile aynı sebeple.

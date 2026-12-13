@@ -14,15 +14,45 @@ import "time"
 // (ADR-0030).
 const CodeDigits = 6
 
+// Doğrulama kodunun AMACI.
+//
+// Tek bir kod havuzu olsaydı kayıt için istenen bir kod şifre sıfırlamada
+// kullanılabilirdi. Pratikte saldırganın yine posta kutusuna erişmesi
+// gerekiyor — yani açık değil. Ama iki akışın kodları birbirinin yerine
+// geçiyorsa, ileride birinin kuralı değişince (ömür, deneme sayısı, hız
+// sınırı) ötekinin ne olacağı belirsiz kalır. Alan bir satır, belirsizlik
+// kalıcı.
+const (
+	// PurposeRegister, hesap açmak için istenen kod.
+	PurposeRegister = "register"
+
+	// PurposePasswordReset, şifre sıfırlamak için istenen kod.
+	PurposePasswordReset = "password-reset"
+)
+
+// ValidPurpose, amacın tanınıp tanınmadığı.
+func ValidPurpose(s string) bool {
+	return s == PurposeRegister || s == PurposePasswordReset
+}
+
 // Verification, bir e-posta adresi için açılmış doğrulama kaydı.
 //
 // HESAP DEĞİL: hesap kod doğrulandıktan sonra açılıyor. Böylece hiç
 // doğrulanmamış adreslerden kullanıcı kaydı birikmiyor ve kimse başkasının
 // adresini "rezerve" edemiyor (ADR-0027 kural 38).
 type Verification struct {
-	// Email, normalize edilmiş adres. Aynı zamanda kaydın kimliği: adres
-	// başına tek açık kod kuralı veri modeliyle zorlanıyor, kodla değil.
+	// Email, normalize edilmiş adres.
 	Email string
+
+	// Purpose, kodun ne için istendiği: kayıt ya da şifre sıfırlama.
+	//
+	// EMAIL İLE BİRLİKTE kaydın kimliğini kuruyor: "adres başına tek açık
+	// kod" kuralı "adres ve amaç başına tek açık kod"a dönüştü ve yine
+	// veri modeliyle zorlanıyor, kodla değil.
+	//
+	// Pratikteki sonucu şu: kayıt kodu istemek, duran bir şifre sıfırlama
+	// kodunu öldürmüyor.
+	Purpose string
 
 	// CodeHash, kodun bcrypt özütü. Kod açık saklanmıyor
 	// (ADR-0027 kural 36).

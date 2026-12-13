@@ -46,3 +46,12 @@ type VerificationResponse struct {
 	// sayesinde alan yanıta hiç girmiyor (ADR-0030).
 	DevCode string `json:"devCode,omitempty"`
 }
+
+// OKResponse, gövdesinde taşınacak veri OLMAYAN işlemlerin yanıtı.
+//
+// BOŞ GÖVDE DÖNMÜYORUZ: `httpserver.Serve` jenerik bir yanıt tipi bekliyor
+// ve istemci de "işlem oldu" bilgisini gövdeden okuyor. Şifre değişikliği
+// gibi işlemlerden dönecek bir kaynak yok.
+type OKResponse struct {
+	OK bool `json:"ok"`
+}

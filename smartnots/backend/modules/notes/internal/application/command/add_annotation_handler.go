@@ -49,14 +49,14 @@ func (h *AddAnnotationHandler) Handle(
 		return nil, err
 	}
 
-	metin, err := domain.ValidateSelectedText(req.SelectedText)
+	text, err := domain.ValidateSelectedText(req.SelectedText)
 	if err != nil {
 		return nil, application.FromNoteDomainError(err)
 	}
 
 	// Depo sahipliği de sınırı da kendi sorgusunda kontrol ediyor; o
 	// yüzden burada ayrıca okumuyoruz.
-	if _, err := h.notes.AddAnnotation(ctx, userID, req.ID, metin); err != nil {
+	if _, err := h.notes.AddAnnotation(ctx, userID, req.ID, text); err != nil {
 		return nil, err
 	}
 

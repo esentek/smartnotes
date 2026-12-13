@@ -1,6 +1,4 @@
-// ROL:     DOMAIN
-//          domain/verification.go testleri.
-// KALIP:   -
+// domain/verification.go testleri.
 
 package domain_test
 
@@ -13,7 +11,7 @@ import (
 
 const maxDeneme = 5
 
-func acikKayit() domain.Verification {
+func openRecord() domain.Verification {
 	return domain.Verification{
 		Email:     "omer@example.com",
 		CodeHash:  "ozut",
@@ -23,13 +21,13 @@ func acikKayit() domain.Verification {
 }
 
 func TestFreshVerificationAcceptsAttempt(t *testing.T) {
-	if !acikKayit().CanAttempt(simdi, maxDeneme) {
+	if !openRecord().CanAttempt(simdi, maxDeneme) {
 		t.Error("yeni kayıt deneme kabul etmedi")
 	}
 }
 
 func TestExpiredVerificationRejectsAttempt(t *testing.T) {
-	v := acikKayit()
+	v := openRecord()
 	sonra := simdi.Add(11 * time.Minute)
 
 	if !v.IsExpired(sonra) {
@@ -41,7 +39,7 @@ func TestExpiredVerificationRejectsAttempt(t *testing.T) {
 }
 
 func TestVerificationRejectsAttemptAfterLimit(t *testing.T) {
-	v := acikKayit()
+	v := openRecord()
 
 	// Sınırın bir altı hâlâ kabul ediyor.
 	v.Attempts = maxDeneme - 1
@@ -60,7 +58,7 @@ func TestVerificationRejectsAttemptAfterLimit(t *testing.T) {
 
 func TestAttemptLimitComesFromConfigurationNotDomain(t *testing.T) {
 	// Domain sabit bir sayı dayatmıyor; sınır yapılandırmadan geliyor.
-	v := acikKayit()
+	v := openRecord()
 	v.Attempts = 2
 
 	if v.CanAttempt(simdi, 2) {

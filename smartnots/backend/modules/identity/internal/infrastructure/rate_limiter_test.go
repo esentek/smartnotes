@@ -1,6 +1,4 @@
-// ROL:     DRIVEN ADAPTER
-//          infrastructure/rate_limiter.go testleri.
-// KALIP:   -
+// infrastructure/rate_limiter.go testleri.
 
 package infrastructure_test
 

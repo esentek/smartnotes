@@ -1,8 +1,6 @@
-// ROL:     DRIVEN ADAPTER
-//          Depo testlerinin paylaştığı MongoDB kurulumu. GERÇEK bir
-//          veritabanına karşı koşuyor: tekil index, TTL ve atomik güncelleme
-//          sahte bir depoda sınanamaz (ADR-0019).
-// KALIP:   -
+// Depo testlerinin paylaştığı MongoDB kurulumu. GERÇEK bir
+// veritabanına karşı koşuyor: tekil index, TTL ve atomik güncelleme
+// sahte bir depoda sınanamaz (ADR-0019).
 
 package infrastructure_test
 
@@ -106,8 +104,8 @@ func mongoKaldir() (testcontainers.Container, string) {
 
 // uyar, depo testlerinin neden atlandığını stderr'e yazar. Sessiz atlama
 // kötü: testler koşmadığı hâlde "ok" görünür.
-func uyar(mesaj string, err error) {
-	fmt.Fprintf(os.Stderr, "depo testleri: %s: %v\n", mesaj, err)
+func uyar(message string, err error) {
+	fmt.Fprintf(os.Stderr, "depo testleri: %s: %v\n", message, err)
 }
 
 // veritabani, testin kullanacağı temiz veritabanını döner.
@@ -122,9 +120,9 @@ func veritabani(t *testing.T) *mongo.Database {
 	}
 
 	ctx := context.Background()
-	for _, ad := range []string{"users", "sessions", "email_verifications"} {
-		if err := paylasilanDB.Collection(ad).Drop(ctx); err != nil {
-			t.Fatalf("%q düşürülemedi: %v", ad, err)
+	for _, name := range []string{"users", "sessions", "email_verifications"} {
+		if err := paylasilanDB.Collection(name).Drop(ctx); err != nil {
+			t.Fatalf("%q düşürülemedi: %v", name, err)
 		}
 	}
 	return paylasilanDB

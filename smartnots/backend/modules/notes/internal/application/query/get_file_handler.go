@@ -54,15 +54,15 @@ func (h *GetFileHandler) Handle(
 		return nil, "", 0, application.ErrFileStoreUnavailable()
 	}
 
-	kunye, err := h.files.FindByID(ctx, userID, req.ID)
+	meta, err := h.files.FindByID(ctx, userID, req.ID)
 	if err != nil {
 		return nil, "", 0, application.FromNoteDomainError(err)
 	}
 
-	r, err := h.store.Open(ctx, userID, kunye.ID, domain.ExtensionFor(kunye.Mime))
+	r, err := h.store.Open(ctx, userID, meta.ID, domain.ExtensionFor(meta.Mime))
 	if err != nil {
 		return nil, "", 0, application.FromNoteDomainError(err)
 	}
 
-	return r, kunye.Mime, kunye.Size, nil
+	return r, meta.Mime, meta.Size, nil
 }

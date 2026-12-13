@@ -1,7 +1,5 @@
-// ROL:     COMPOSITION
-//          notes modülünün uçlarının koruma tablosu tarafından gerçekten
-//          korunduğunu doğrular (ADR-0027 kural 4).
-// KALIP:   -
+// notes modülünün uçlarının koruma tablosu tarafından gerçekten
+// korunduğunu doğrular (ADR-0027 kural 4).
 
 package main
 

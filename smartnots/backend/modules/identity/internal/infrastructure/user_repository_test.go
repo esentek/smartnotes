@@ -1,7 +1,5 @@
-// ROL:     DRIVEN ADAPTER
-//          infrastructure/user_repository.go testleri. Gerçek MongoDB'ye
-//          karşı koşuyor.
-// KALIP:   -
+// infrastructure/user_repository.go testleri. Gerçek MongoDB'ye
+// karşı koşuyor.
 
 package infrastructure_test
 
@@ -100,16 +98,16 @@ func TestUserIndexIsActuallyCreated(t *testing.T) {
 	if err != nil {
 		t.Fatalf("index listesi okunamadı: %v", err)
 	}
-	var kayitlar []struct {
+	var entries []struct {
 		Name   string `bson:"name"`
 		Unique bool   `bson:"unique"`
 	}
-	if err := cur.All(context.Background(), &kayitlar); err != nil {
+	if err := cur.All(context.Background(), &entries); err != nil {
 		t.Fatalf("index listesi çözülemedi: %v", err)
 	}
 
 	var bulundu bool
-	for _, k := range kayitlar {
+	for _, k := range entries {
 		if k.Name == "email_unique" {
 			bulundu = true
 			if !k.Unique {
@@ -118,7 +116,7 @@ func TestUserIndexIsActuallyCreated(t *testing.T) {
 		}
 	}
 	if !bulundu {
-		t.Errorf("email_unique index'i kurulmadı: %+v", kayitlar)
+		t.Errorf("email_unique index'i kurulmadı: %+v", entries)
 	}
 }
 

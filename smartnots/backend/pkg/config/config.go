@@ -44,8 +44,9 @@ const EnvironmentDevelopment = "development"
 // Üretimde yasak (ADR-0030).
 const VerificationModeDev = "dev"
 
-// VerificationModeSMTP, gerçek e-posta gönderen mod. Gövdesi henüz yazılmadı;
-// seçilirse uygulama açılmıyor (ADR-0030).
+// VerificationModeSMTP, gerçek e-posta gönderen mod. Posta yapılandırmadan
+// gelen TEK sunucuya gidiyor; sunucuya açılışta bağlanılıyor ve
+// kurulamıyorsa uygulama açılmıyor (ADR-0037).
 const VerificationModeSMTP = "smtp"
 
 // minJWTSecretLength, imza anahtarının en az uzunluğu (bayt).
@@ -150,6 +151,16 @@ type Auth struct {
 	// BcryptCost, şifre özütünün maliyeti. Testlerde düşük tutuluyor; yoksa
 	// test paketi dakikalarca sürer.
 	BcryptCost int `mapstructure:"bcrypt_cost"`
+
+	// SMTPHost ve SMTPPort, postanın gönderileceği TEK sunucu.
+	//
+	// Yapılandırmadan geliyor ve istekten gelen hiçbir değer burayı
+	// etkilemiyor — ADR-0037'nin "tek hedef" sınırı bu iki alanda yaşıyor.
+	SMTPHost string `mapstructure:"smtp_host"`
+	SMTPPort int    `mapstructure:"smtp_port"`
+
+	// SMTPFrom, gönderen adresi. Sır değil; sağlayıcıda doğrulanmış adres.
+	SMTPFrom string `mapstructure:"smtp_from"`
 }
 
 // Secrets, sızdığında zarar veren ayarlar.
@@ -180,6 +191,13 @@ type Secrets struct {
 	// JWTSecret, erişim jetonunun imza anahtarı. Sızarsa herkesin adına
 	// jeton üretilebilir (ADR-0027 kural 33).
 	JWTSecret string
+
+	// SMTPUsername ve SMTPPassword, posta sunucusunun kimlik bilgisi.
+	//
+	// Sır: sızarsa gönderim hakkı başkasının eline geçer. Log'a yazılmaz,
+	// hata mesajında geçmez (ADR-0037).
+	SMTPUsername string
+	SMTPPassword string
 }
 
 // Ayar anahtarları. Tek yerde durmaları, config.yaml ve .env.example ile
@@ -205,6 +223,9 @@ const (
 	keyAuthDevCode                 = "auth.dev_code"
 	keyAuthCookieSecure            = "auth.cookie_secure"
 	keyAuthBcryptCost              = "auth.bcrypt_cost"
+	keyAuthSMTPHost                = "auth.smtp_host"
+	keyAuthSMTPPort                = "auth.smtp_port"
+	keyAuthSMTPFrom                = "auth.smtp_from"
 
 	keyFilesRoot     = "files.root"
 	keyFilesMaxBytes = "files.max_bytes"
@@ -215,6 +236,11 @@ const (
 	envMongoURI         = "MONGO_URI"
 	keySecretsJWTSecret = "secrets.auth_jwt_secret"
 	envJWTSecret        = "AUTH_JWT_SECRET"
+
+	keySecretsSMTPUsername = "secrets.auth_smtp_username"
+	envSMTPUsername        = "AUTH_SMTP_USERNAME"
+	keySecretsSMTPPassword = "secrets.auth_smtp_password"
+	envSMTPPassword        = "AUTH_SMTP_PASSWORD"
 
 	// envConfigDir, config.yaml'ın arandığı klasör.
 	envConfigDir = "CONFIG_DIR"
@@ -233,7 +259,7 @@ const (
 // yakalıyor. Buradan bir anahtar eksik kalırsa karşılığı olan ortam değişkeni
 // çalışmaz hâle gelir.
 func setDefaults(v *viper.Viper) {
-	v.SetDefault(keyAppVersion, "0.3.0")
+	v.SetDefault(keyAppVersion, "1.0.0")
 	v.SetDefault(keyAppEnvironment, EnvironmentDevelopment)
 	v.SetDefault(keyServerAddr, ":8080")
 	v.SetDefault(keyServerRequestTimeout, 10*time.Second)
@@ -249,6 +275,12 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault(keyAuthDevCode, "")
 	v.SetDefault(keyAuthCookieSecure, false)
 	v.SetDefault(keyAuthBcryptCost, 10)
+
+	// Değer değil, yalnız anahtar kaydı — yukarıdaki viper tuzağı.
+	// Varsayılan port 587: STARTTLS'in standart portu.
+	v.SetDefault(keyAuthSMTPHost, "")
+	v.SetDefault(keyAuthSMTPPort, 587)
+	v.SetDefault(keyAuthSMTPFrom, "")
 
 	// Kök BOŞ DİZGE ile kaydediliyor: değer vermiyor, yalnız anahtarı
 	// viper'a tanıtıyor (yukarıdaki tuzak).
@@ -290,8 +322,10 @@ func Load(dir string) (Config, error) {
 	// Sırlar açıkça bağlanıyor: config.yaml'da karşılıkları olmadığı için
 	// AutomaticEnv onları görmüyor.
 	for key, env := range map[string]string{
-		keySecretsMongoURI:  envMongoURI,
-		keySecretsJWTSecret: envJWTSecret,
+		keySecretsMongoURI:     envMongoURI,
+		keySecretsJWTSecret:    envJWTSecret,
+		keySecretsSMTPUsername: envSMTPUsername,
+		keySecretsSMTPPassword: envSMTPPassword,
 	} {
 		if err := v.BindEnv(key, env); err != nil {
 			return Config{}, fmt.Errorf("%w: %s bağlanamadı: %w",
@@ -322,8 +356,14 @@ func Load(dir string) (Config, error) {
 	// Sırlar struct'a elle yazılıyor: Secrets alanı mapstructure:"-" taşıdığı
 	// için Unmarshal ona dokunmuyor — tam olarak istediğimiz şey.
 	cfg.Secrets = Secrets{
-		MongoURI:  strings.TrimSpace(v.GetString(keySecretsMongoURI)),
-		JWTSecret: strings.TrimSpace(v.GetString(keySecretsJWTSecret)),
+		MongoURI:     strings.TrimSpace(v.GetString(keySecretsMongoURI)),
+		JWTSecret:    strings.TrimSpace(v.GetString(keySecretsJWTSecret)),
+		SMTPUsername: strings.TrimSpace(v.GetString(keySecretsSMTPUsername)),
+
+		// ŞİFRE KIRPILMIYOR. Uygulama şifreleri boşluk taşıyabiliyor
+		// (Gmail onaltı haneli kodu dörderli gruplar hâlinde gösteriyor)
+		// ve kırpmak sessizce yanlış şifre üretirdi.
+		SMTPPassword: v.GetString(keySecretsSMTPPassword),
 	}
 
 	// Viper değerleri okuyor; "zorunlu mu", "aralıkta mı" sorularını biz
@@ -449,8 +489,32 @@ func (c Config) validateAuth() []error {
 				keyAuthVerificationMode, VerificationModeDev))
 		}
 	case VerificationModeSMTP:
-		// Gövdesi yazılmadı; engeli module.go koyuyor. Burada geçerli bir
-		// değer sayılıyor ki hata mesajı "yazılmadı" olsun, "geçersiz" değil.
+		// Beş alanın hepsi zorunlu. Eksik biri, kodun hiç gitmemesi
+		// demek — ve bu ancak kullanıcı kod beklerken anlaşılırdı
+		// (ADR-0037).
+		//
+		// KİMLİK BİLGİSİNİN KENDİSİ hata mesajına YAZILMIYOR, yalnız
+		// hangi ayarın eksik olduğu söyleniyor (ADR-0027 kural 22).
+		for _, missing := range []struct {
+			name  string
+			value string
+		}{
+			{keyAuthSMTPHost, c.Auth.SMTPHost},
+			{keyAuthSMTPFrom, c.Auth.SMTPFrom},
+			{envSMTPUsername, c.Secrets.SMTPUsername},
+			{envSMTPPassword, c.Secrets.SMTPPassword},
+		} {
+			if strings.TrimSpace(missing.value) == "" {
+				problems = append(problems, fmt.Errorf(
+					"%s zorunlu: %s kipinde posta gönderimi bunsuz çalışmaz",
+					missing.name, VerificationModeSMTP))
+			}
+		}
+		if c.Auth.SMTPPort <= 0 || c.Auth.SMTPPort > 65535 {
+			problems = append(problems, fmt.Errorf(
+				"%s geçersiz: %d (1-65535 arası olmalı)",
+				keyAuthSMTPPort, c.Auth.SMTPPort))
+		}
 	default:
 		problems = append(problems, fmt.Errorf(
 			"%s geçersiz: %q (%s, %s olabilir)",

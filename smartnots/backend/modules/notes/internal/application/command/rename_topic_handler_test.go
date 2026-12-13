@@ -1,6 +1,4 @@
-// ROL:     INBOUND PORT
-//          Yeniden adlandırma use case'inin testleri.
-// KALIP:   -
+// Yeniden adlandırma use case'inin testleri.
 
 package command_test
 
@@ -16,9 +14,9 @@ import (
 func TestRenameChangesOnlyTheName(t *testing.T) {
 	e := kur()
 
-	yazilim := e.baslikEkle(t, kullanici, "", "Yazılım")
-	mimari := e.baslikEkle(t, kullanici, yazilim, "Mimari", yazilim)
-	ddd := e.baslikEkle(t, kullanici, mimari, "DDD", yazilim, mimari)
+	yazilim := e.addTopic(t, kullanici, "", "Yazılım")
+	mimari := e.addTopic(t, kullanici, yazilim, "Mimari", yazilim)
+	ddd := e.addTopic(t, kullanici, mimari, "DDD", yazilim, mimari)
 
 	got, err := e.rename.Handle(oturum(kullanici), &command.RenameTopicRequest{
 		ID:   mimari,
@@ -57,7 +55,7 @@ func TestRenameChangesOnlyTheName(t *testing.T) {
 func TestRenameTrimsTheName(t *testing.T) {
 	e := kur()
 
-	id := e.baslikEkle(t, kullanici, "", "Yazılım")
+	id := e.addTopic(t, kullanici, "", "Yazılım")
 
 	got, err := e.rename.Handle(oturum(kullanici), &command.RenameTopicRequest{
 		ID:   id,
@@ -76,7 +74,7 @@ func TestRenameTrimsTheName(t *testing.T) {
 func TestRenameRejectsInvalidName(t *testing.T) {
 	e := kur()
 
-	id := e.baslikEkle(t, kullanici, "", "Yazılım")
+	id := e.addTopic(t, kullanici, "", "Yazılım")
 
 	_, err := e.rename.Handle(oturum(kullanici), &command.RenameTopicRequest{
 		ID:   id,
@@ -94,9 +92,9 @@ func TestRenameRejectsInvalidName(t *testing.T) {
 func TestRenameToASiblingNameIsRejected(t *testing.T) {
 	e := kur()
 
-	yazilim := e.baslikEkle(t, kullanici, "", "Yazılım")
-	e.baslikEkle(t, kullanici, yazilim, "Mimari", yazilim)
-	go_ := e.baslikEkle(t, kullanici, yazilim, "Go", yazilim)
+	yazilim := e.addTopic(t, kullanici, "", "Yazılım")
+	e.addTopic(t, kullanici, yazilim, "Mimari", yazilim)
+	go_ := e.addTopic(t, kullanici, yazilim, "Go", yazilim)
 
 	_, err := e.rename.Handle(oturum(kullanici), &command.RenameTopicRequest{
 		ID:   go_,
@@ -117,7 +115,7 @@ func TestRenameToASiblingNameIsRejected(t *testing.T) {
 func TestRenameToItsOwnNameIsAllowed(t *testing.T) {
 	e := kur()
 
-	id := e.baslikEkle(t, kullanici, "", "Yazılım")
+	id := e.addTopic(t, kullanici, "", "Yazılım")
 
 	if _, err := e.rename.Handle(oturum(kullanici),
 		&command.RenameTopicRequest{ID: id, Name: "Yazılım"}); err != nil {
@@ -130,7 +128,7 @@ func TestRenameToItsOwnNameIsAllowed(t *testing.T) {
 func TestRenameOfAnotherAccountIsRejected(t *testing.T) {
 	e := kur()
 
-	baskasinin := e.baslikEkle(t, digeri, "", "Yazılım")
+	baskasinin := e.addTopic(t, digeri, "", "Yazılım")
 
 	_, err := e.rename.Handle(oturum(kullanici), &command.RenameTopicRequest{
 		ID:   baskasinin,
@@ -161,7 +159,7 @@ func TestRenameOfMissingTopicIsRejected(t *testing.T) {
 func TestRenameWithoutSessionIsRejected(t *testing.T) {
 	e := kur()
 
-	id := e.baslikEkle(t, kullanici, "", "Yazılım")
+	id := e.addTopic(t, kullanici, "", "Yazılım")
 
 	_, err := e.rename.Handle(context.Background(),
 		&command.RenameTopicRequest{ID: id, Name: "Yeni"})

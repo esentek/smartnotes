@@ -1,7 +1,5 @@
-// ROL:     COMPOSITION
-//          Açılış kurulumunun testleri: modül kurulumu, index listesi ve
-//          koruma tablosu.
-// KALIP:   -
+// Açılış kurulumunun testleri: modül kurulumu, index listesi ve
+// koruma tablosu.
 
 // Bu testler main() çağırmıyor — o süreci dinlemeye alıyor ve sinyal
 // bekliyor. Bunun yerine main.go'nun KURDUĞU şeyi aynı parçalarla yeniden
@@ -108,7 +106,7 @@ func TestModuleProvidesIndexSets(t *testing.T) {
 		"sessions":            false,
 		"email_verifications": false,
 	}
-	toplam := 0
+	total := 0
 	for _, set := range m.Indexes {
 		if _, ok := beklenen[set.Collection]; !ok {
 			t.Errorf("beklenmeyen koleksiyon: %q", set.Collection)
@@ -118,17 +116,17 @@ func TestModuleProvidesIndexSets(t *testing.T) {
 		if len(set.Models) == 0 {
 			t.Errorf("%q koleksiyonunun index listesi boş", set.Collection)
 		}
-		toplam += len(set.Models)
+		total += len(set.Models)
 	}
-	for ad, bulundu := range beklenen {
+	for name, bulundu := range beklenen {
 		if !bulundu {
-			t.Errorf("%q koleksiyonunun index seti yok", ad)
+			t.Errorf("%q koleksiyonunun index seti yok", name)
 		}
 	}
-	if toplam == 0 {
+	if total == 0 {
 		t.Error("kurulacak index sayısı sıfır")
 	}
-	t.Logf("%d koleksiyon, %d index", len(m.Indexes), toplam)
+	t.Logf("%d koleksiyon, %d index", len(m.Indexes), total)
 }
 
 func TestProtectedPrefixRequiresASession(t *testing.T) {
@@ -145,6 +143,29 @@ func TestProtectedPrefixRequiresASession(t *testing.T) {
 	}
 }
 
+func TestAccountPrefixIsProtected(t *testing.T) {
+	// Şifre değiştirme /auth altında DEĞİL: o önek komple serbest ve ucun
+	// oraya konması, tabloya bakan bir sonraki okuyanı yanıltırdı. Bu
+	// test ucun gerçekten korumalı dala düştüğünü sabitliyor.
+	_, app := newTestModule(t, defaultOptions())
+
+	r := httptest.NewRequest(http.MethodPost, "/api/v1/account/password", nil)
+	res, err := app.Test(r)
+	if err != nil {
+		t.Fatalf("istek başarısız: %v", err)
+	}
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("durum %d, beklenen 401", res.StatusCode)
+	}
+
+	body := make([]byte, 256)
+	n, _ := res.Body.Read(body)
+	_ = res.Body.Close()
+	if !strings.Contains(string(body[:n]), "auth.no_session") {
+		t.Error("401 koruma tablosundan gelmiyor")
+	}
+}
+
 func TestAuthPrefixIsOpen(t *testing.T) {
 	// /api/v1/auth serbest: giriş yapmak için giriş yapmış olmak
 	// gerekmiyor.
@@ -157,10 +178,10 @@ func TestAuthPrefixIsOpen(t *testing.T) {
 	}
 	// Yenileme jetonu yok, dolayısıyla 401 bekleniyor — ama KORUMA
 	// yüzünden değil, jeton yokluğundan. Ayrımı hata kodu söylüyor.
-	govde := make([]byte, 256)
-	n, _ := res.Body.Read(govde)
+	body := make([]byte, 256)
+	n, _ := res.Body.Read(body)
 	_ = res.Body.Close()
-	if strings.Contains(string(govde[:n]), "auth.no_session") {
+	if strings.Contains(string(body[:n]), "auth.no_session") {
 		t.Error("yenileme ucu koruma tablosuna takıldı")
 	}
 }
@@ -178,11 +199,15 @@ func TestUnknownVerificationModeRefusesToStart(t *testing.T) {
 	}
 }
 
-func TestSMTPModeRefusesToStart(t *testing.T) {
-	// "Henüz yazılmadı" durumu AÇILIŞTA patlıyor, ilk kullanıcı kayıt
-	// olmaya çalıştığında değil (ADR-0030).
+func TestSMTPModeRefusesToStartWithoutItsSettings(t *testing.T) {
+	// ESKİDEN bu test "henüz yazılmadı" durumunu sınıyordu. Kip yazıldı;
+	// şimdi sınanan şey ayarların eksikliği.
+	//
+	// Sebep değişmedi: eksik ayar kodun hiç gitmemesi demek ve bu ancak
+	// kullanıcı kod beklerken anlaşılırdı. Açılışta patlıyor (ADR-0037).
 	opts := defaultOptions()
 	opts.VerificationMode = identity.VerificationModeSMTP
+	// Posta ayarları verilmedi.
 
 	app := fiber.New()
 	opts.Router = app.Group(httpserver.APIBasePath)
@@ -190,10 +215,10 @@ func TestSMTPModeRefusesToStart(t *testing.T) {
 
 	_, err := identity.New(opts)
 	if err == nil {
-		t.Fatal("smtp moduyla modül kuruldu")
+		t.Fatal("ayarsız smtp kipiyle modül kuruldu")
 	}
-	if !strings.Contains(err.Error(), "smtp") {
-		t.Errorf("hata smtp'den söz etmiyor: %v", err)
+	if !strings.Contains(err.Error(), "posta") {
+		t.Errorf("hata posta ayarlarından söz etmiyor: %v", err)
 	}
 }
 
@@ -244,14 +269,14 @@ func TestMainDoesNotLogTheSecret(t *testing.T) {
 	if err != nil {
 		t.Fatalf("main.go okunamadı: %v", err)
 	}
-	for _, satir := range strings.Split(string(raw), "\n") {
-		if !strings.Contains(satir, "JWTSecret") &&
-			!strings.Contains(satir, "MongoURI") {
+	for _, line := range strings.Split(string(raw), "\n") {
+		if !strings.Contains(line, "JWTSecret") &&
+			!strings.Contains(line, "MongoURI") {
 			continue
 		}
-		if strings.Contains(satir, "lg.Info") || strings.Contains(satir, "lg.Error") ||
-			strings.Contains(satir, "zap.String") {
-			t.Errorf("sır log'a yazılıyor olabilir: %s", strings.TrimSpace(satir))
+		if strings.Contains(line, "lg.Info") || strings.Contains(line, "lg.Error") ||
+			strings.Contains(line, "zap.String") {
+			t.Errorf("sır log'a yazılıyor olabilir: %s", strings.TrimSpace(line))
 		}
 	}
 }
@@ -297,13 +322,13 @@ func TestGuardTableActuallyRunsBeforeTheRoute(t *testing.T) {
 		t.Fatalf("istek başarısız: %v", err)
 	}
 
-	govde := make([]byte, 512)
-	n, _ := res.Body.Read(govde)
+	body := make([]byte, 512)
+	n, _ := res.Body.Read(body)
 	_ = res.Body.Close()
-	cevap := string(govde[:n])
+	answer := string(body[:n])
 
-	if !strings.Contains(cevap, "auth.session_expired") {
-		t.Errorf("koruma tablosu çalışmadı — yanıt: %s", cevap)
+	if !strings.Contains(answer, "auth.session_expired") {
+		t.Errorf("koruma tablosu çalışmadı — yanıt: %s", answer)
 	}
 }
 
@@ -315,11 +340,11 @@ func TestGuardTableActuallyRunsBeforeTheRoute(t *testing.T) {
 func expiredToken(t *testing.T) string {
 	t.Helper()
 
-	gecmis := time.Now().Add(-time.Hour)
+	past := time.Now().Add(-time.Hour)
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{
 		Subject:   "kullanici-1",
-		IssuedAt:  jwt.NewNumericDate(gecmis),
-		ExpiresAt: jwt.NewNumericDate(gecmis.Add(time.Minute)),
+		IssuedAt:  jwt.NewNumericDate(past),
+		ExpiresAt: jwt.NewNumericDate(past.Add(time.Minute)),
 	})
 
 	signed, err := token.SignedString([]byte(testJWTSecret))
@@ -351,13 +376,13 @@ func TestSearchEndpointIsBehindTheGuard(t *testing.T) {
 		t.Fatalf("istek başarısız: %v", err)
 	}
 
-	govde := make([]byte, 512)
-	n, _ := res.Body.Read(govde)
+	body := make([]byte, 512)
+	n, _ := res.Body.Read(body)
 	_ = res.Body.Close()
-	cevap := string(govde[:n])
+	answer := string(body[:n])
 
-	if !strings.Contains(cevap, "auth.session_expired") {
-		t.Errorf("arama ucu korumanın dışında — yanıt: %s", cevap)
+	if !strings.Contains(answer, "auth.session_expired") {
+		t.Errorf("arama ucu korumanın dışında — yanıt: %s", answer)
 	}
 }
 
@@ -371,5 +396,45 @@ func TestSearchWithoutASessionIsRefused(t *testing.T) {
 	}
 	if res.StatusCode != http.StatusUnauthorized {
 		t.Errorf("arama oturumsuz %d döndü, beklenen 401", res.StatusCode)
+	}
+}
+
+func TestSummaryEndpointIsBehindTheGuard(t *testing.T) {
+	// Özet ucu defterin BÜTÜN kayıtlarını sayıyor. Korumasız kalsaydı
+	// jetonsuz biri bir hesabın kaç notu olduğunu öğrenebilirdi — içeriği
+	// değil ama büyüklüğü de bilgidir (ADR-0012).
+	//
+	// Ayırt edici işaret auth.session_expired: bu kodu YALNIZCA middleware
+	// üretebiliyor, handler jetona hiç bakmıyor.
+	_, app := newTestModule(t, defaultOptions())
+
+	r := httptest.NewRequest(http.MethodGet, "/api/v1/notes/summary", nil)
+	r.AddCookie(&http.Cookie{Name: "snt_access", Value: expiredToken(t)})
+
+	res, err := app.Test(r)
+	if err != nil {
+		t.Fatalf("istek başarısız: %v", err)
+	}
+
+	body := make([]byte, 512)
+	n, _ := res.Body.Read(body)
+	_ = res.Body.Close()
+	answer := string(body[:n])
+
+	if !strings.Contains(answer, "auth.session_expired") {
+		t.Errorf("özet ucu korumanın dışında — yanıt: %s", answer)
+	}
+}
+
+func TestSummaryWithoutASessionIsRefused(t *testing.T) {
+	_, app := newTestModule(t, defaultOptions())
+
+	res, err := app.Test(httptest.NewRequest(http.MethodGet,
+		"/api/v1/notes/summary", nil))
+	if err != nil {
+		t.Fatalf("istek başarısız: %v", err)
+	}
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("özet oturumsuz %d döndü, beklenen 401", res.StatusCode)
 	}
 }

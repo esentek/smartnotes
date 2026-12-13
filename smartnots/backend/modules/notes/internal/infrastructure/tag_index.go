@@ -40,7 +40,7 @@ func NewTagIndex(db *mongo.Database) *TagIndex {
 func (x *TagIndex) ListTags(
 	ctx context.Context, userID string,
 ) ([]application.TagCount, error) {
-	boru := mongo.Pipeline{
+	pipeline := mongo.Pipeline{
 		// SÜZGEÇ İLK ADIMDA: index'ten yararlanmanın tek yolu bu ve
 		// başka hesabın notlarına hiç dokunulmuyor (ADR-0012).
 		{{Key: "$match", Value: bson.D{{Key: "userId", Value: userID}}}},
@@ -99,22 +99,22 @@ func (x *TagIndex) ListTags(
 		}}},
 	}
 
-	cur, err := x.col.Aggregate(ctx, boru)
+	cur, err := x.col.Aggregate(ctx, pipeline)
 	if err != nil {
 		return nil, apperr.Unknown(fmt.Errorf("etiketler toplanamadı: %w", err))
 	}
 	defer func() { _ = cur.Close(ctx) }()
 
-	var satirlar []struct {
+	var lines []struct {
 		Tag   string `bson:"_id"`
 		Count int    `bson:"count"`
 	}
-	if err := cur.All(ctx, &satirlar); err != nil {
+	if err := cur.All(ctx, &lines); err != nil {
 		return nil, apperr.Unknown(fmt.Errorf("etiketler okunamadı: %w", err))
 	}
 
-	out := make([]application.TagCount, 0, len(satirlar))
-	for _, s := range satirlar {
+	out := make([]application.TagCount, 0, len(lines))
+	for _, s := range lines {
 		out = append(out, application.TagCount{Tag: s.Tag, Count: s.Count})
 	}
 	return out, nil
@@ -134,7 +134,7 @@ func (x *TagIndex) FindByTag(
 	// şekle sahip, dolayısıyla süzgeç tek yerde yazılıp iki yerde
 	// kullanılıyor. İki kere yazılsaydı biri değiştiğinde öteki sessizce
 	// eski kalırdı.
-	suzgec := bson.D{
+	filter := bson.D{
 		{Key: "$filter", Value: bson.D{
 			{Key: "input", Value: "$annotations"},
 			{Key: "as", Value: "a"},
@@ -151,7 +151,7 @@ func (x *TagIndex) FindByTag(
 		}},
 	}
 
-	boru := mongo.Pipeline{
+	pipeline := mongo.Pipeline{
 		{{Key: "$match", Value: bson.D{
 			{Key: "userId", Value: userID},
 			{Key: "annotations.tags", Value: tag},
@@ -166,7 +166,7 @@ func (x *TagIndex) FindByTag(
 			{Key: "sectionId", Value: ""},
 			{Key: "sectionTitle", Value: ""},
 
-			{Key: "annotations", Value: suzgec},
+			{Key: "annotations", Value: filter},
 		}}},
 
 		// BÖLÜMLERİN EŞLEŞMELERİ DE GELİYOR (10 design → karar 11).
@@ -214,7 +214,7 @@ func (x *TagIndex) FindByTag(
 						{Key: "$toString", Value: "$_id"},
 					}},
 					{Key: "sectionTitle", Value: "$title"},
-					{Key: "annotations", Value: suzgec},
+					{Key: "annotations", Value: filter},
 				}}},
 			}},
 		}}},
@@ -225,27 +225,27 @@ func (x *TagIndex) FindByTag(
 		{{Key: "$sort", Value: bson.D{{Key: "updatedAt", Value: -1}}}},
 	}
 
-	cur, err := x.col.Aggregate(ctx, boru)
+	cur, err := x.col.Aggregate(ctx, pipeline)
 	if err != nil {
 		return nil, apperr.Unknown(fmt.Errorf("eşleşmeler aranamadı: %w", err))
 	}
 	defer func() { _ = cur.Close(ctx) }()
 
-	var satirlar []struct {
+	var lines []struct {
 		NoteID       bson.ObjectID       `bson:"noteId"`
 		NoteTitle    string              `bson:"noteTitle"`
 		SectionID    string              `bson:"sectionId"`
 		SectionTitle string              `bson:"sectionTitle"`
 		Annotations  []domain.Annotation `bson:"annotations"`
 	}
-	if err := cur.All(ctx, &satirlar); err != nil {
+	if err := cur.All(ctx, &lines); err != nil {
 		return nil, apperr.Unknown(fmt.Errorf("eşleşmeler okunamadı: %w", err))
 	}
 
 	// DÜZLEŞTİRİLİYOR: bir notta aynı etiketli iki cümle varsa ikisi de
 	// ayrı eşleşme. Kullanıcının gördüğü birim CÜMLE, not değil.
-	out := make([]application.TagMatch, 0, len(satirlar))
-	for _, s := range satirlar {
+	out := make([]application.TagMatch, 0, len(lines))
+	for _, s := range lines {
 		for _, a := range s.Annotations {
 			out = append(out, application.TagMatch{
 				NoteID:       s.NoteID.Hex(),

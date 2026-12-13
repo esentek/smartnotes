@@ -1,6 +1,4 @@
-// ROL:     COMPOSITION
-//          pkg/logger testleri.
-// KALIP:   -
+// pkg/logger testleri.
 
 package logger_test
 

@@ -1,7 +1,5 @@
-// ROL:     DOMAIN
-//          Arama satırının kurallarını doğrular: üç tür sabit, sahipsiz
-//          ve boş satır yazılamıyor, metnin harfleri değişmiyor.
-// KALIP:   -
+// Arama satırının kurallarını doğrular: üç tür sabit, sahipsiz
+// ve boş satır yazılamıyor, metnin harfleri değişmiyor.
 
 package domain_test
 
@@ -111,9 +109,9 @@ func TestSearchRowNeedsAnOwner(t *testing.T) {
 		"açıklama kimliksiz": {UserID: "u1", NoteID: "n1", Kind: domain.SearchKindAnnotation, Text: "metin"},
 	}
 
-	for ad, r := range cases {
+	for name, r := range cases {
 		if _, err := domain.ValidateSearchRow(r); !errors.Is(err, domain.ErrSearchRowOwnerless) {
-			t.Errorf("%s: hata %v, beklenen ErrSearchRowOwnerless", ad, err)
+			t.Errorf("%s: hata %v, beklenen ErrSearchRowOwnerless", name, err)
 		}
 	}
 }
@@ -121,15 +119,15 @@ func TestSearchRowNeedsAnOwner(t *testing.T) {
 // TestSearchRowNeedsText, boş metinli satırın yazılamadığını doğrular.
 // Yalnız boşluktan oluşan bir metin aranabilir bir şey değil.
 func TestSearchRowNeedsText(t *testing.T) {
-	for _, metin := range []string{"", "   ", "\n\t "} {
+	for _, text := range []string{"", "   ", "\n\t "} {
 		_, err := domain.ValidateSearchRow(domain.SearchRow{
 			UserID: "u1",
 			NoteID: "n1",
 			Kind:   domain.SearchKindBody,
-			Text:   metin,
+			Text:   text,
 		})
 		if !errors.Is(err, domain.ErrSearchRowEmpty) {
-			t.Errorf("%q: hata %v, beklenen ErrSearchRowEmpty", metin, err)
+			t.Errorf("%q: hata %v, beklenen ErrSearchRowEmpty", text, err)
 		}
 	}
 }

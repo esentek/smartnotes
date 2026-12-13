@@ -1,6 +1,4 @@
-// ROL:     DOMAIN
-//          Okuma statülerinin sabitliğini doğrular.
-// KALIP:   -
+// Okuma statülerinin sabitliğini doğrular.
 
 package domain_test
 

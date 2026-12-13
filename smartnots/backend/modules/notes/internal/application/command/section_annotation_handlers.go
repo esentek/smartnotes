@@ -85,7 +85,7 @@ func (h *AddSectionAnnotationHandler) Handle(
 		return nil, err
 	}
 
-	metin, err := domain.ValidateSelectedText(req.SelectedText)
+	text, err := domain.ValidateSelectedText(req.SelectedText)
 	if err != nil {
 		return nil, application.FromSectionDomainError(err)
 	}
@@ -93,7 +93,7 @@ func (h *AddSectionAnnotationHandler) Handle(
 	// Depo sahipliği de sınırı da kendi sorgusunda kontrol ediyor; o
 	// yüzden burada ayrıca okumuyoruz.
 	if _, err := h.writes.AddAnnotation(
-		ctx, userID, req.NoteID, req.SectionID, metin); err != nil {
+		ctx, userID, req.NoteID, req.SectionID, text); err != nil {
 		return nil, err
 	}
 	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
@@ -136,7 +136,7 @@ func (h *AddSectionTurnHandler) Handle(
 	// Kind BURADA veriliyor, istekten DEĞİL: istemciye halka türü
 	// seçtirmek, ayrıştırıcısı olmayan bir türü kabul etmeye açık kapı
 	// bırakmak olurdu. Not tarafı da aynısını yapıyor.
-	temiz, err := domain.ValidateTurn(domain.Turn{
+	clean, err := domain.ValidateTurn(domain.Turn{
 		Kind:    domain.TurnKindFree,
 		Payload: req.Payload,
 	})
@@ -145,7 +145,7 @@ func (h *AddSectionTurnHandler) Handle(
 	}
 
 	if _, err := h.writes.AddTurn(ctx, userID, req.NoteID, req.SectionID,
-		req.AnnotationID, temiz.Payload); err != nil {
+		req.AnnotationID, clean.Payload); err != nil {
 		return nil, err
 	}
 	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
@@ -186,7 +186,7 @@ func (h *UpdateSectionTurnHandler) Handle(
 	// Kind BURADA veriliyor, istekten DEĞİL: istemciye halka türü
 	// seçtirmek, ayrıştırıcısı olmayan bir türü kabul etmeye açık kapı
 	// bırakmak olurdu. Not tarafı da aynısını yapıyor.
-	temiz, err := domain.ValidateTurn(domain.Turn{
+	clean, err := domain.ValidateTurn(domain.Turn{
 		Kind:    domain.TurnKindFree,
 		Payload: req.Payload,
 	})
@@ -195,7 +195,7 @@ func (h *UpdateSectionTurnHandler) Handle(
 	}
 
 	if err := h.writes.UpdateTurn(ctx, userID, req.NoteID, req.SectionID,
-		req.AnnotationID, req.TurnID, temiz.Payload); err != nil {
+		req.AnnotationID, req.TurnID, clean.Payload); err != nil {
 		return nil, err
 	}
 	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
@@ -273,13 +273,13 @@ func (h *AddSectionTagHandler) Handle(
 	// Etiket adı NOTUNKİYLE aynı doğrulamadan geçiyor: `#` işareti
 	// saklanan ada girmiyor, aynı yazımdaki ad tek etiket sayılıyor
 	// (ADR-0011, `tag-index` spec'i).
-	ad, err := domain.ValidateTag(req.Tag)
+	name, err := domain.ValidateTag(req.Tag)
 	if err != nil {
 		return nil, application.FromSectionDomainError(err)
 	}
 
 	if err := h.writes.AddTag(ctx, userID, req.NoteID, req.SectionID,
-		req.AnnotationID, ad); err != nil {
+		req.AnnotationID, name); err != nil {
 		return nil, err
 	}
 	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
@@ -320,13 +320,13 @@ func (h *RemoveSectionTagHandler) Handle(
 	// Çıkarılacak ad da DOĞRULANIYOR: doğrulanmazsa biçimi bozuk bir ad
 	// sessizce hiçbir şeyi silmez ve kullanıcı etiketin kaldığını
 	// görür.
-	ad, err := domain.ValidateTag(req.Tag)
+	name, err := domain.ValidateTag(req.Tag)
 	if err != nil {
 		return nil, application.FromSectionDomainError(err)
 	}
 
 	if err := h.writes.RemoveTag(ctx, userID, req.NoteID, req.SectionID,
-		req.AnnotationID, ad); err != nil {
+		req.AnnotationID, name); err != nil {
 		return nil, err
 	}
 	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
@@ -338,7 +338,7 @@ func (h *RemoveSectionTagHandler) Handle(
 // kimliğini de taşıması ve yanıtın BÖLÜMÜN güncel hâli olması.
 
 // bolumAciklamasiniBul, bölümün bir açıklamasını döner.
-func (d sectionAnnotationDeps) bolumAciklamasiniBul(
+func (d sectionAnnotationDeps) findSectionAnnotation(
 	ctx context.Context, userID, noteID, sectionID, annotationID string,
 ) (domain.Annotation, error) {
 	s, err := d.reads.FindByID(ctx, userID, noteID, sectionID)
@@ -389,13 +389,13 @@ func (h *SetSectionFormHandler) Handle(
 		return nil, application.FromSectionDomainError(err)
 	}
 
-	a, err := h.bolumAciklamasiniBul(
+	a, err := h.findSectionAnnotation(
 		ctx, userID, req.NoteID, req.SectionID, req.AnnotationID)
 	if err != nil {
 		return nil, err
 	}
 
-	form, err = domain.ValidateForm(duzeniTasi(form, a))
+	form, err = domain.ValidateForm(carryLayout(form, a))
 	if err != nil {
 		return nil, application.FromSectionDomainError(err)
 	}
@@ -441,29 +441,29 @@ func (h *SetSectionFormLayoutHandler) Handle(
 		return nil, err
 	}
 
-	a, err := h.bolumAciklamasiniBul(
+	a, err := h.findSectionAnnotation(
 		ctx, userID, req.NoteID, req.SectionID, req.AnnotationID)
 	if err != nil {
 		return nil, err
 	}
 
-	mevcut := domain.FormTurn(a)
-	if mevcut == nil || mevcut.ID != req.TurnID || mevcut.Form == nil {
+	current := domain.FormTurn(a)
+	if current == nil || current.ID != req.TurnID || current.Form == nil {
 		return nil, application.ErrTurnNotFound()
 	}
 
-	form := *mevcut.Form
+	form := *current.Form
 	form.Label = req.Label
 	form.FieldOrder = req.FieldOrder
 	form.Groups = req.Groups
 
-	temiz, err := domain.ValidateForm(form)
+	clean, err := domain.ValidateForm(form)
 	if err != nil {
 		return nil, application.FromSectionDomainError(err)
 	}
 
 	if _, err := h.writes.SetFormTurn(ctx, userID, req.NoteID, req.SectionID,
-		req.AnnotationID, temiz); err != nil {
+		req.AnnotationID, clean); err != nil {
 		return nil, err
 	}
 	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
@@ -499,10 +499,10 @@ func (h *SetSectionPartOrderHandler) Handle(
 		return nil, err
 	}
 
-	sira := domain.NormalizePartOrder(req.PartOrder)
+	order := domain.NormalizePartOrder(req.PartOrder)
 
 	if err := h.writes.SetPartOrder(ctx, userID, req.NoteID, req.SectionID,
-		req.AnnotationID, sira); err != nil {
+		req.AnnotationID, order); err != nil {
 		return nil, err
 	}
 	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)

@@ -1,7 +1,5 @@
-// ROL:     OUTBOUND PORT
-//          Application testlerinin kullandığı SAHTE port karşılayıcıları ve
-//          ileri sarılabilen sahte saat.
-// KALIP:   Test Double (Meszaros)
+// Application testlerinin kullandığı SAHTE port karşılayıcıları ve
+// ileri sarılabilen sahte saat.
 
 // Sahteler ELLE yazılıyor, bir sahte (mock) kütüphanesiyle üretilmiyor
 // (ADR-0019). Sebebi: üretilen sahteler "şu metot şu kadar kez çağrıldı"

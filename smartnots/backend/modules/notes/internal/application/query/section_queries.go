@@ -55,11 +55,11 @@ func (h *ListSectionsHandler) Handle(
 		return nil, err
 	}
 
-	liste, err := h.sections.ListByNote(ctx, userID, req.NoteID)
+	rows, err := h.sections.ListByNote(ctx, userID, req.NoteID)
 	if err != nil {
 		return nil, err
 	}
-	return application.ToSectionListResponse(liste), nil
+	return application.ToSectionListResponse(rows), nil
 }
 
 // --- Tek bölüm ---
@@ -147,10 +147,10 @@ func (h *ListSectionReferrersHandler) Handle(
 		return nil, err
 	}
 
-	liste, err := h.sections.FindReferrers(
+	rows, err := h.sections.FindReferrers(
 		ctx, userID, req.NoteID, req.ID)
 	if err != nil {
 		return nil, err
 	}
-	return application.ToSectionReferrerListResponse(liste), nil
+	return application.ToSectionReferrerListResponse(rows), nil
 }

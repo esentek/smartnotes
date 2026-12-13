@@ -1,7 +1,5 @@
-// ROL:     INBOUND PORT
-//          Okuma use case'lerinin testleri ve bellek içi depoları
-//          (ADR-0019).
-// KALIP:   Test Double (Fake)
+// Okuma use case'lerinin testleri ve bellek içi depoları
+// (ADR-0019).
 
 package query_test
 
@@ -30,8 +28,8 @@ const (
 // testleri hiçbir şey yakalamadan yeşil kalırdı.
 type fakeTopics struct {
 	rows  map[string]domain.Topic
-	sayac int
-	hata  error
+	count int
+	err   error
 }
 
 func newFakeTopics() *fakeTopics {
@@ -41,8 +39,8 @@ func newFakeTopics() *fakeTopics {
 func (f *fakeTopics) ekle(
 	userID, parentID, name string, path ...string,
 ) string {
-	f.sayac++
-	id := fmt.Sprintf("h%d", f.sayac)
+	f.count++
+	id := fmt.Sprintf("h%d", f.count)
 	if path == nil {
 		path = []string{}
 	}
@@ -55,8 +53,8 @@ func (f *fakeTopics) ekle(
 func (f *fakeTopics) ListByUser(
 	ctx context.Context, userID string,
 ) ([]domain.Topic, error) {
-	if f.hata != nil {
-		return nil, f.hata
+	if f.err != nil {
+		return nil, f.err
 	}
 
 	out := []domain.Topic{}
@@ -74,16 +72,16 @@ func (f *fakeTopics) ListByUser(
 func (f *fakeTopics) Subtree(
 	ctx context.Context, userID, id string,
 ) ([]domain.Topic, error) {
-	if f.hata != nil {
-		return nil, f.hata
+	if f.err != nil {
+		return nil, f.err
 	}
 
-	kok, ok := f.rows[id]
-	if !ok || kok.UserID != userID {
+	root, ok := f.rows[id]
+	if !ok || root.UserID != userID {
 		return nil, application.ErrTopicNotFound()
 	}
 
-	out := []domain.Topic{kok}
+	out := []domain.Topic{root}
 	for _, row := range f.rows {
 		if row.UserID != userID || row.ID == id {
 			continue
@@ -176,7 +174,7 @@ func wantCode(t *testing.T, err error, code string) {
 }
 
 // adlar, yanıttaki konu başlığı adlarını döner.
-func adlar(resp *application.TopicListResponse) []string {
+func names(resp *application.TopicListResponse) []string {
 	out := make([]string, 0, len(resp.Topics))
 	for _, h := range resp.Topics {
 		out = append(out, h.Name)
@@ -235,7 +233,7 @@ func TestWholeTreeComesInOneResponse(t *testing.T) {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
 
-	wantNames(t, adlar(got), "DDD", "Mimari", "Yazılım")
+	wantNames(t, names(got), "DDD", "Mimari", "Yazılım")
 
 	// Her kayıt üst başlığıni taşımalı — istemci ağacı ondan kuruyor.
 	for _, h := range got.Topics {
@@ -272,7 +270,7 @@ func TestTreeContainsOnlyOwnTopics(t *testing.T) {
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
-	wantNames(t, adlar(got), "Benim")
+	wantNames(t, names(got), "Benim")
 }
 
 // TestListWithoutSessionIsRejected, oturumsuz isteğin reddedildiğini
@@ -292,7 +290,7 @@ func TestListWithoutSessionIsRejected(t *testing.T) {
 // konu başlıklarını kaybettiğini sanardı.
 func TestStoreFailureIsNotSwallowed(t *testing.T) {
 	e := kur()
-	e.topics.hata = errors.New("veritabanı yanıt vermiyor")
+	e.topics.err = errors.New("veritabanı yanıt vermiyor")
 
 	if _, err := e.list.Handle(oturum(kullanici),
 		&query.ListTopicsRequest{}); err == nil {
@@ -320,7 +318,7 @@ func TestSubtreeIncludesTheTopicItself(t *testing.T) {
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
-	wantNames(t, adlar(got), "DDD", "Mimari", "Yazılım")
+	wantNames(t, names(got), "DDD", "Mimari", "Yazılım")
 }
 
 // TestSubtreeReachesEveryDepth, üç kat aşağıdaki torunun da sonuçta yer
@@ -338,7 +336,7 @@ func TestSubtreeReachesEveryDepth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
-	wantNames(t, adlar(got), "A", "B", "C", "D")
+	wantNames(t, names(got), "A", "B", "C", "D")
 }
 
 // TestSubtreeOfMiddleTopicExcludesSiblings, ara bir konu başlığının alt ağacının
@@ -359,7 +357,7 @@ func TestSubtreeOfMiddleTopicExcludesSiblings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
-	wantNames(t, adlar(got), "DDD", "Mimari")
+	wantNames(t, names(got), "DDD", "Mimari")
 }
 
 // TestSubtreeOfLeafIsItself, yaprak konu başlığının alt ağacının yalnız kendisi
@@ -375,7 +373,7 @@ func TestSubtreeOfLeafIsItself(t *testing.T) {
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
-	wantNames(t, adlar(got), "DDD")
+	wantNames(t, names(got), "DDD")
 }
 
 // TestSubtreeOfAnotherAccountIsNotFound, başka hesabın konu başlığının alt

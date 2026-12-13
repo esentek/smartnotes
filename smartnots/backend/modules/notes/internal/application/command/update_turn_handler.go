@@ -43,7 +43,7 @@ func (h *UpdateTurnHandler) Handle(
 		return nil, err
 	}
 
-	temiz, err := domain.ValidateTurn(domain.Turn{
+	clean, err := domain.ValidateTurn(domain.Turn{
 		Kind:    domain.TurnKindFree,
 		Payload: req.Payload,
 	})
@@ -52,7 +52,7 @@ func (h *UpdateTurnHandler) Handle(
 	}
 
 	if err := h.notes.UpdateTurn(
-		ctx, userID, req.ID, req.AnnotationID, req.TurnID, temiz.Payload,
+		ctx, userID, req.ID, req.AnnotationID, req.TurnID, clean.Payload,
 	); err != nil {
 		return nil, err
 	}

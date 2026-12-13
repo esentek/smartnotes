@@ -1,13 +1,15 @@
-// ROL:     COMPOSITION
-//          Mimari kuralı gerçek ağaç üzerinde koşturur. Kuralın MANTIĞI
-//          pkg/archcheck içinde; kuralın KENDİSİ burada — çünkü hangi katmanın
-//          neyi import edemeyeceği bu projenin kararı, denetleyicinin değil
-//          (ADR-0005).
-// KALIP:   -
+// Mimari kuralı gerçek ağaç üzerinde koşturur. Kuralın MANTIĞI
+// pkg/archcheck içinde; kuralın KENDİSİ burada — çünkü hangi katmanın
+// neyi import edemeyeceği bu projenin kararı, denetleyicinin değil
+// (ADR-0005).
 
 package modules_test
 
 import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"smartnots/pkg/archcheck"
@@ -111,5 +113,64 @@ func TestLayerRules(t *testing.T) {
 
 	for _, v := range res.Violations {
 		t.Errorf("mimari kural ihlali — %s", v)
+	}
+}
+
+// smtpIzinliDosya, `net/smtp` import etmesine izin verilen TEK dosya.
+const smtpAllowedFile = "identity/internal/infrastructure/verification_sender_smtp.go"
+
+// TestSMTPLivesInExactlyOneFile, ADR-0037'nin "tek hedef" sınırının
+// nöbetçisi.
+//
+// ADR-0037 arka ucun TEK bir posta sunucusuna çıkmasına izin verdi.
+// O izin, gönderimin tek bir yerde toplanmasına dayanıyor: ikinci bir dosya
+// `net/smtp` import ederse "tek hedef" güvencesi okuyarak doğrulanamaz hâle
+// gelir ve sınır sessizce genişler.
+//
+// `forbidOutboundNetwork` bunu yakalayamaz: o `net/http` ve `net/url` arıyor,
+// `net/smtp` ikisi de değil.
+func TestSMTPLivesInExactlyOneFile(t *testing.T) {
+	var ihlaller []string
+
+	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") {
+			return nil
+		}
+		if strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(string(content), `"net/smtp"`) {
+			return nil
+		}
+
+		if filepath.ToSlash(path) != smtpAllowedFile {
+			ihlaller = append(ihlaller, filepath.ToSlash(path))
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("ağaç taranamadı: %v", err)
+	}
+
+	if len(ihlaller) > 0 {
+		t.Errorf("net/smtp yalnız %s içinde geçmeli; ihlal: %v\n"+
+			"ADR-0037 tek bir posta sunucusuna izin verdi ve o güvence "+
+			"gönderimin tek dosyada toplanmasına dayanıyor.",
+			smtpAllowedFile, ihlaller)
+	}
+
+	// Dosyanın KENDİSİ hâlâ orada mı: taşınırsa ya da adı değişirse test
+	// sessizce boş geçerdi ve nöbetçi görevini bırakırdı.
+	if _, err := os.Stat(filepath.FromSlash(smtpAllowedFile)); err != nil {
+		t.Errorf("izinli dosya bulunamadı (%s): %v — taşındıysa sabit "+
+			"güncellenmeli", smtpAllowedFile, err)
 	}
 }

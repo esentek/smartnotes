@@ -1,6 +1,4 @@
-// ROL:     INBOUND PORT
-//          Resim yükleme use case'inin testleri.
-// KALIP:   -
+// Resim yükleme use case'inin testleri.
 
 package command_test
 
@@ -21,45 +19,45 @@ import (
 var PNG_BASI = []byte{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A}
 
 // pngGovde, verilen uzunlukta geçerli imzalı bir PNG gövdesi üretir.
-func pngGovde(uzunluk int) io.Reader {
-	b := make([]byte, 0, uzunluk)
+func pngBody(length int) io.Reader {
+	b := make([]byte, 0, length)
 	b = append(b, PNG_BASI...)
-	for len(b) < uzunluk {
+	for len(b) < length {
 		b = append(b, 0)
 	}
-	return bytes.NewReader(b[:uzunluk])
+	return bytes.NewReader(b[:length])
 }
 
 // ---- Sahteler ----
 
 type fakeFiles struct {
-	sira    int
-	kayitli map[string]application.StoredFile
-	hata    error
+	order  int
+	stored map[string]application.StoredFile
+	err    error
 }
 
 func newFakeFiles() *fakeFiles {
-	return &fakeFiles{kayitli: map[string]application.StoredFile{}}
+	return &fakeFiles{stored: map[string]application.StoredFile{}}
 }
 
 func (f *fakeFiles) NewID() string {
-	f.sira++
+	f.order++
 	// 24 onaltılık karakter: gerçek kimliğin biçimi.
-	return "6512a1b2c3d4e5f6a7b8c9" + string([]byte{'0' + byte(f.sira/10), '0' + byte(f.sira%10)})
+	return "6512a1b2c3d4e5f6a7b8c9" + string([]byte{'0' + byte(f.order/10), '0' + byte(f.order%10)})
 }
 
 func (f *fakeFiles) Create(_ context.Context, s application.StoredFile) error {
-	if f.hata != nil {
-		return f.hata
+	if f.err != nil {
+		return f.err
 	}
-	f.kayitli[s.ID] = s
+	f.stored[s.ID] = s
 	return nil
 }
 
 func (f *fakeFiles) FindByID(
 	_ context.Context, userID, id string,
 ) (application.StoredFile, error) {
-	s, ok := f.kayitli[id]
+	s, ok := f.stored[id]
 	if !ok || s.UserID != userID {
 		// BULUNAMADI ile BAŞKASININ aynı cevap (ADR-0012).
 		return application.StoredFile{}, domain.ErrFileNotFound
@@ -69,58 +67,58 @@ func (f *fakeFiles) FindByID(
 
 type fakeStore struct {
 	yok     bool
-	yazilan map[string][]byte
+	written map[string][]byte
 	silinen []string
 }
 
 func newFakeStore() *fakeStore {
-	return &fakeStore{yazilan: map[string][]byte{}}
+	return &fakeStore{written: map[string][]byte{}}
 }
 
 func (s *fakeStore) Available() bool { return !s.yok }
 
 func (s *fakeStore) Write(
-	_ context.Context, userID, fileID, uzanti string, r io.Reader,
+	_ context.Context, userID, fileID, ext string, r io.Reader,
 ) (int64, error) {
 	b, err := io.ReadAll(r)
 	if err != nil {
 		return 0, err
 	}
-	s.yazilan[userID+"/"+fileID+uzanti] = b
+	s.written[userID+"/"+fileID+ext] = b
 	return int64(len(b)), nil
 }
 
 func (s *fakeStore) Open(
-	_ context.Context, userID, fileID, uzanti string,
+	_ context.Context, userID, fileID, ext string,
 ) (io.ReadCloser, error) {
-	b, ok := s.yazilan[userID+"/"+fileID+uzanti]
+	b, ok := s.written[userID+"/"+fileID+ext]
 	if !ok {
 		return nil, domain.ErrFileNotFound
 	}
 	return io.NopCloser(bytes.NewReader(b)), nil
 }
 
-func (s *fakeStore) Remove(_ context.Context, userID, fileID, uzanti string) error {
-	anahtar := userID + "/" + fileID + uzanti
-	delete(s.yazilan, anahtar)
-	s.silinen = append(s.silinen, anahtar)
+func (s *fakeStore) Remove(_ context.Context, userID, fileID, ext string) error {
+	key := userID + "/" + fileID + ext
+	delete(s.written, key)
+	s.silinen = append(s.silinen, key)
 	return nil
 }
 
 // resimOrtam, yükleme testlerinin kurgusu.
-type resimOrtam struct {
+type imageEnv struct {
 	notes  *fakeNoteStore
 	files  *fakeFiles
 	store  *fakeStore
 	upload *command.UploadImageHandler
 }
 
-func resimKur(maxBytes int64) *resimOrtam {
+func setupImage(maxBytes int64) *imageEnv {
 	notes := newFakeNoteStore()
 	files := newFakeFiles()
 	store := newFakeStore()
 
-	return &resimOrtam{
+	return &imageEnv{
 		notes:  notes,
 		files:  files,
 		store:  store,
@@ -129,7 +127,7 @@ func resimKur(maxBytes int64) *resimOrtam {
 }
 
 // not, kurguya bir not yazar ve kimliğini döndürür.
-func (e *resimOrtam) not(t *testing.T, userID string) string {
+func (e *imageEnv) not(t *testing.T, userID string) string {
 	t.Helper()
 
 	id, err := e.notes.Create(context.Background(), domain.Note{
@@ -144,12 +142,12 @@ func (e *resimOrtam) not(t *testing.T, userID string) string {
 // ---- Testler ----
 
 func TestUploadStoresImageAndReturnsItsAddress(t *testing.T) {
-	e := resimKur(10 * 1024 * 1024)
+	e := setupImage(10 * 1024 * 1024)
 	ctx := oturum("u1")
 	id := e.not(t, "u1")
 
 	out, err := e.upload.Handle(
-		ctx, &command.UploadImageRequest{ID: id}, pngGovde(64), 64)
+		ctx, &command.UploadImageRequest{ID: id}, pngBody(64), 64)
 	if err != nil {
 		t.Fatalf("yüklenemedi: %v", err)
 	}
@@ -165,47 +163,47 @@ func TestUploadStoresImageAndReturnsItsAddress(t *testing.T) {
 	}
 
 	// Künye SAHİBİYLE birlikte yazıldı.
-	kunye, err := e.files.FindByID(ctx, "u1", out.ID)
+	meta, err := e.files.FindByID(ctx, "u1", out.ID)
 	if err != nil {
 		t.Fatalf("künye bulunamadı: %v", err)
 	}
-	if kunye.NoteID != id {
-		t.Errorf("künye notu %q, beklenen %q", kunye.NoteID, id)
+	if meta.NoteID != id {
+		t.Errorf("künye notu %q, beklenen %q", meta.NoteID, id)
 	}
 }
 
 func TestUploadReadsTypeFromContentNotFromClient(t *testing.T) {
 	// İstemcinin söylediğine bakılsaydı bir betik dosyası "image/png"
 	// diye gönderilip diske yazılabilirdi.
-	e := resimKur(10 * 1024 * 1024)
+	e := setupImage(10 * 1024 * 1024)
 	ctx := oturum("u1")
 	id := e.not(t, "u1")
 
-	govde := strings.NewReader("#!/bin/sh\nrm -rf /\n")
+	body := strings.NewReader("#!/bin/sh\nrm -rf /\n")
 
 	_, err := e.upload.Handle(
-		ctx, &command.UploadImageRequest{ID: id}, govde, 19)
+		ctx, &command.UploadImageRequest{ID: id}, body, 19)
 
 	wantCode(t, err, "file.type_not_allowed")
 
-	if len(e.store.yazilan) != 0 {
+	if len(e.store.written) != 0 {
 		t.Error("reddedilen dosya diske yazıldı")
 	}
 }
 
 func TestUploadRejectsFileOverTheLimit(t *testing.T) {
 	// Sınır 100 bayt; 101 bayt geliyor.
-	e := resimKur(100)
+	e := setupImage(100)
 	ctx := oturum("u1")
 	id := e.not(t, "u1")
 
 	_, err := e.upload.Handle(
-		ctx, &command.UploadImageRequest{ID: id}, pngGovde(101), 101)
+		ctx, &command.UploadImageRequest{ID: id}, pngBody(101), 101)
 
 	wantCode(t, err, "file.too_large")
 
 	// REDDEDİLEN DOSYA DİSKTE KALMIYOR.
-	if len(e.store.yazilan) != 0 {
+	if len(e.store.written) != 0 {
 		t.Error("sınırı aşan dosya diskte bırakıldı")
 	}
 	if len(e.store.silinen) == 0 {
@@ -215,12 +213,12 @@ func TestUploadRejectsFileOverTheLimit(t *testing.T) {
 
 func TestUploadAcceptsFileExactlyAtTheLimit(t *testing.T) {
 	// Sınırın KENDİSİ geçerli: "en fazla 10 MB" 10 MB'ı kabul ediyor.
-	e := resimKur(100)
+	e := setupImage(100)
 	ctx := oturum("u1")
 	id := e.not(t, "u1")
 
 	out, err := e.upload.Handle(
-		ctx, &command.UploadImageRequest{ID: id}, pngGovde(100), 100)
+		ctx, &command.UploadImageRequest{ID: id}, pngBody(100), 100)
 	if err != nil {
 		t.Fatalf("tam sınırdaki dosya reddedildi: %v", err)
 	}
@@ -230,7 +228,7 @@ func TestUploadAcceptsFileExactlyAtTheLimit(t *testing.T) {
 }
 
 func TestUploadRejectsEmptyFile(t *testing.T) {
-	e := resimKur(100)
+	e := setupImage(100)
 	ctx := oturum("u1")
 	id := e.not(t, "u1")
 
@@ -243,15 +241,15 @@ func TestUploadRejectsEmptyFile(t *testing.T) {
 func TestUploadToAnotherAccountsNoteIsRefused(t *testing.T) {
 	// Başkasının notuna dosya bağlanamıyor ve cevap notun varlığını
 	// sızdırmıyor (ADR-0012).
-	e := resimKur(10 * 1024 * 1024)
+	e := setupImage(10 * 1024 * 1024)
 	id := e.not(t, "u1")
 
 	_, err := e.upload.Handle(
-		oturum("u2"), &command.UploadImageRequest{ID: id}, pngGovde(64), 64)
+		oturum("u2"), &command.UploadImageRequest{ID: id}, pngBody(64), 64)
 
 	wantCode(t, err, "note.not_found")
 
-	if len(e.store.yazilan) != 0 {
+	if len(e.store.written) != 0 {
 		t.Error("başkasının notuna dosya yazıldı")
 	}
 }
@@ -259,13 +257,13 @@ func TestUploadToAnotherAccountsNoteIsRefused(t *testing.T) {
 func TestUploadWithoutStoreSaysWhy(t *testing.T) {
 	// Depo yapılandırılmamışsa uygulama AÇILIYOR ama yükleme açık bir
 	// hata dönüyor — kurulumu yapan kişi neyi düzelteceğini bilmeli.
-	e := resimKur(10 * 1024 * 1024)
+	e := setupImage(10 * 1024 * 1024)
 	e.store.yok = true
 	ctx := oturum("u1")
 	id := e.not(t, "u1")
 
 	_, err := e.upload.Handle(
-		ctx, &command.UploadImageRequest{ID: id}, pngGovde(64), 64)
+		ctx, &command.UploadImageRequest{ID: id}, pngBody(64), 64)
 
 	wantCode(t, err, "file.store_unavailable")
 }
@@ -273,18 +271,18 @@ func TestUploadWithoutStoreSaysWhy(t *testing.T) {
 func TestUploadRemovesTheFileWhenTheRecordCannotBeWritten(t *testing.T) {
 	// Künye yazılamazsa dosya siliniyor: veritabanında karşılığı olmayan
 	// bir dosya, kullanıcının göremeyeceği bir yer kaplardı.
-	e := resimKur(10 * 1024 * 1024)
-	e.files.hata = errors.New("mongo düştü")
+	e := setupImage(10 * 1024 * 1024)
+	e.files.err = errors.New("mongo düştü")
 	ctx := oturum("u1")
 	id := e.not(t, "u1")
 
 	_, err := e.upload.Handle(
-		ctx, &command.UploadImageRequest{ID: id}, pngGovde(64), 64)
+		ctx, &command.UploadImageRequest{ID: id}, pngBody(64), 64)
 	if err == nil {
 		t.Fatal("hata beklendi")
 	}
 
-	if len(e.store.yazilan) != 0 {
+	if len(e.store.written) != 0 {
 		t.Error("künye yazılamadığı hâlde dosya diskte kaldı")
 	}
 }

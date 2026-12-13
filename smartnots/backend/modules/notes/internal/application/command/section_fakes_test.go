@@ -1,7 +1,5 @@
-// ROL:     INBOUND PORT
-//          Bölüm handler'larının bellek içi deposu. Gerçek MongoDB
-//          uyarlamasının testleri infrastructure/ altında (ADR-0019).
-// KALIP:   Test Double (Fake)
+// Bölüm handler'larının bellek içi deposu. Gerçek MongoDB
+// uyarlamasının testleri infrastructure/ altında (ADR-0019).
 
 package command_test
 
@@ -29,31 +27,31 @@ type fakeSectionStore struct {
 
 	// notlar, var olan notların sahipleri. Gerçek depo bu yoklamayı
 	// `notes` koleksiyonuna sorarak yapıyor.
-	notlar map[string]string // noteID -> userID
+	notes map[string]string // noteID -> userID
 
-	sayac int
-	hata  map[string]error
+	count int
+	err   map[string]error
 }
 
 func newFakeSectionStore() *fakeSectionStore {
 	return &fakeSectionStore{
-		rows:   map[string]domain.Section{},
-		notlar: map[string]string{},
-		hata:   map[string]error{},
+		rows:  map[string]domain.Section{},
+		notes: map[string]string{},
+		err:   map[string]error{},
 	}
 }
 
-func (f *fakeSectionStore) hataVer(metot string, err error) {
-	f.hata[metot] = err
+func (f *fakeSectionStore) failWith(metot string, err error) {
+	f.err[metot] = err
 }
 
 // notEkle, test kurgusu için var olan bir not tanımlar.
 func (f *fakeSectionStore) notEkle(noteID, userID string) {
-	f.notlar[noteID] = userID
+	f.notes[noteID] = userID
 }
 
 func (f *fakeSectionStore) notSahibiMi(userID, noteID string) error {
-	sahip, ok := f.notlar[noteID]
+	sahip, ok := f.notes[noteID]
 	if !ok || sahip != userID {
 		return application.ErrNoteNotFound()
 	}
@@ -61,7 +59,7 @@ func (f *fakeSectionStore) notSahibiMi(userID, noteID string) error {
 }
 
 // bul, sahiplik filtresini uygulayarak kaydı döner.
-func (f *fakeSectionStore) bul(userID, noteID, id string) (domain.Section, bool) {
+func (f *fakeSectionStore) find(userID, noteID, id string) (domain.Section, bool) {
 	s, ok := f.rows[id]
 	if !ok {
 		return domain.Section{}, false
@@ -87,26 +85,26 @@ func (f *fakeSectionStore) notunkiler(userID, noteID string) []domain.Section {
 func (f *fakeSectionStore) Create(
 	ctx context.Context, userID, noteID string, s domain.Section,
 ) (string, error) {
-	if err := f.hata["Create"]; err != nil {
+	if err := f.err["Create"]; err != nil {
 		return "", err
 	}
 	if err := f.notSahibiMi(userID, noteID); err != nil {
 		return "", err
 	}
 
-	mevcut := len(f.notunkiler(userID, noteID))
-	if err := domain.ValidateSectionCount(mevcut); err != nil {
+	current := len(f.notunkiler(userID, noteID))
+	if err := domain.ValidateSectionCount(current); err != nil {
 		return "", application.ErrTooManySections()
 	}
 
-	f.sayac++
-	id := sahteKimlik(f.sayac)
+	f.count++
+	id := fakeIdentity(f.count)
 
 	s.ID = id
 	s.UserID = userID
 	s.NoteID = noteID
 	// SIRAYI DEPO VERİYOR, istek değil: gerçek davranışın taklidi.
-	s.Order = mevcut
+	s.Order = current
 	f.rows[id] = s
 	return id, nil
 }
@@ -114,7 +112,7 @@ func (f *fakeSectionStore) Create(
 func (f *fakeSectionStore) ListByNote(
 	ctx context.Context, userID, noteID string,
 ) ([]domain.Section, error) {
-	if err := f.hata["ListByNote"]; err != nil {
+	if err := f.err["ListByNote"]; err != nil {
 		return nil, err
 	}
 
@@ -133,7 +131,7 @@ func (f *fakeSectionStore) ListByNote(
 func (f *fakeSectionStore) CountByNote(
 	ctx context.Context, userID, noteID string,
 ) (int, error) {
-	if err := f.hata["CountByNote"]; err != nil {
+	if err := f.err["CountByNote"]; err != nil {
 		return 0, err
 	}
 	return len(f.notunkiler(userID, noteID)), nil
@@ -142,10 +140,10 @@ func (f *fakeSectionStore) CountByNote(
 func (f *fakeSectionStore) FindByID(
 	ctx context.Context, userID, noteID, id string,
 ) (domain.Section, error) {
-	if err := f.hata["FindByID"]; err != nil {
+	if err := f.err["FindByID"]; err != nil {
 		return domain.Section{}, err
 	}
-	s, ok := f.bul(userID, noteID, id)
+	s, ok := f.find(userID, noteID, id)
 	if !ok {
 		return domain.Section{}, application.ErrSectionNotFound()
 	}
@@ -155,10 +153,10 @@ func (f *fakeSectionStore) FindByID(
 func (f *fakeSectionStore) UpdateTitle(
 	ctx context.Context, userID, noteID, id, title string,
 ) error {
-	if err := f.hata["UpdateTitle"]; err != nil {
+	if err := f.err["UpdateTitle"]; err != nil {
 		return err
 	}
-	s, ok := f.bul(userID, noteID, id)
+	s, ok := f.find(userID, noteID, id)
 	if !ok {
 		return application.ErrSectionNotFound()
 	}
@@ -171,10 +169,10 @@ func (f *fakeSectionStore) UpdateBody(
 	ctx context.Context, userID, noteID, id string,
 	body domain.Document, removedAnnotationIDs []string,
 ) error {
-	if err := f.hata["UpdateBody"]; err != nil {
+	if err := f.err["UpdateBody"]; err != nil {
 		return err
 	}
-	s, ok := f.bul(userID, noteID, id)
+	s, ok := f.find(userID, noteID, id)
 	if !ok {
 		return application.ErrSectionNotFound()
 	}
@@ -188,13 +186,13 @@ func (f *fakeSectionStore) UpdateBody(
 		for _, aid := range removedAnnotationIDs {
 			gidecek[aid] = true
 		}
-		kalan := []domain.Annotation{}
+		rest := []domain.Annotation{}
 		for _, a := range s.Annotations {
 			if !gidecek[a.ID] {
-				kalan = append(kalan, a)
+				rest = append(rest, a)
 			}
 		}
-		s.Annotations = kalan
+		s.Annotations = rest
 	}
 
 	f.rows[id] = s
@@ -204,34 +202,34 @@ func (f *fakeSectionStore) UpdateBody(
 func (f *fakeSectionStore) Reorder(
 	ctx context.Context, userID, noteID, id string, newOrder int,
 ) error {
-	if err := f.hata["Reorder"]; err != nil {
+	if err := f.err["Reorder"]; err != nil {
 		return err
 	}
-	s, ok := f.bul(userID, noteID, id)
+	s, ok := f.find(userID, noteID, id)
 	if !ok {
 		return application.ErrSectionNotFound()
 	}
 
-	liste := f.notunkiler(userID, noteID)
-	if newOrder < 0 || newOrder >= len(liste) {
+	rows := f.notunkiler(userID, noteID)
+	if newOrder < 0 || newOrder >= len(rows) {
 		return application.ErrSectionOrderInvalid()
 	}
 
-	eski := s.Order
-	if eski == newOrder {
+	previous := s.Order
+	if previous == newOrder {
 		return nil
 	}
 
 	// ARADAKİLER KAYIYOR — gerçek davranışın taklidi.
-	for _, o := range liste {
+	for _, o := range rows {
 		if o.ID == id {
 			continue
 		}
 		switch {
-		case eski < newOrder && o.Order > eski && o.Order <= newOrder:
+		case previous < newOrder && o.Order > previous && o.Order <= newOrder:
 			o.Order--
 			f.rows[o.ID] = o
-		case eski > newOrder && o.Order >= newOrder && o.Order < eski:
+		case previous > newOrder && o.Order >= newOrder && o.Order < previous:
 			o.Order++
 			f.rows[o.ID] = o
 		}
@@ -245,10 +243,10 @@ func (f *fakeSectionStore) Reorder(
 func (f *fakeSectionStore) Delete(
 	ctx context.Context, userID, noteID, id string,
 ) error {
-	if err := f.hata["Delete"]; err != nil {
+	if err := f.err["Delete"]; err != nil {
 		return err
 	}
-	s, ok := f.bul(userID, noteID, id)
+	s, ok := f.find(userID, noteID, id)
 	if !ok {
 		return application.ErrSectionNotFound()
 	}
@@ -268,7 +266,7 @@ func (f *fakeSectionStore) Delete(
 func (f *fakeSectionStore) DeleteByNote(
 	ctx context.Context, userID, noteID string,
 ) error {
-	if err := f.hata["DeleteByNote"]; err != nil {
+	if err := f.err["DeleteByNote"]; err != nil {
 		return err
 	}
 	for id, s := range f.rows {
@@ -287,10 +285,10 @@ var _ application.SectionRepository = (*fakeSectionStore)(nil)
 // "zaten takılıysa sessizce çık" ve halka sıra numarasının en büyüğün
 // bir fazlası olması. Taklit etmezse o kararlar sınanmamış olur.
 
-func (f *fakeSectionStore) aciklamaBul(
+func (f *fakeSectionStore) findAnnotation(
 	userID, noteID, sectionID, annotationID string,
 ) (domain.Section, int, error) {
-	s, ok := f.bul(userID, noteID, sectionID)
+	s, ok := f.find(userID, noteID, sectionID)
 	if !ok {
 		return domain.Section{}, 0, application.ErrSectionNotFound()
 	}
@@ -305,10 +303,10 @@ func (f *fakeSectionStore) aciklamaBul(
 func (f *fakeSectionStore) AddAnnotation(
 	ctx context.Context, userID, noteID, sectionID, selectedText string,
 ) (string, error) {
-	if err := f.hata["AddAnnotation"]; err != nil {
+	if err := f.err["AddAnnotation"]; err != nil {
 		return "", err
 	}
-	s, ok := f.bul(userID, noteID, sectionID)
+	s, ok := f.find(userID, noteID, sectionID)
 	if !ok {
 		return "", application.ErrSectionNotFound()
 	}
@@ -316,8 +314,8 @@ func (f *fakeSectionStore) AddAnnotation(
 		return "", application.ErrTooManyAnnotations()
 	}
 
-	f.sayac++
-	id := sahteKimlik(f.sayac)
+	f.count++
+	id := fakeIdentity(f.count)
 	s.Annotations = append(s.Annotations, domain.Annotation{
 		ID: id, SelectedText: selectedText,
 	})
@@ -329,10 +327,10 @@ func (f *fakeSectionStore) AddTurn(
 	ctx context.Context, userID, noteID, sectionID, annotationID string,
 	payload domain.Document,
 ) (string, error) {
-	if err := f.hata["AddTurn"]; err != nil {
+	if err := f.err["AddTurn"]; err != nil {
 		return "", err
 	}
-	s, i, err := f.aciklamaBul(userID, noteID, sectionID, annotationID)
+	s, i, err := f.findAnnotation(userID, noteID, sectionID, annotationID)
 	if err != nil {
 		return "", err
 	}
@@ -340,8 +338,8 @@ func (f *fakeSectionStore) AddTurn(
 		return "", application.ErrTooManyTurns()
 	}
 
-	f.sayac++
-	id := sahteKimlik(f.sayac)
+	f.count++
+	id := fakeIdentity(f.count)
 	s.Annotations[i].Turns = append(s.Annotations[i].Turns, domain.Turn{
 		ID:      id,
 		Seq:     domain.NextTurnSeq(s.Annotations[i]),
@@ -357,18 +355,18 @@ func (f *fakeSectionStore) SetFormTurn(
 	_ context.Context, userID, noteID, sectionID, annotationID string,
 	form domain.Form,
 ) (string, error) {
-	if err := f.hata["SetFormTurn"]; err != nil {
+	if err := f.err["SetFormTurn"]; err != nil {
 		return "", err
 	}
-	s, i, err := f.aciklamaBul(userID, noteID, sectionID, annotationID)
+	s, i, err := f.findAnnotation(userID, noteID, sectionID, annotationID)
 	if err != nil {
 		return "", err
 	}
 
 	for j := range s.Annotations[i].Turns {
 		if s.Annotations[i].Turns[j].Kind == domain.TurnKindForm {
-			kopya := form
-			s.Annotations[i].Turns[j].Form = &kopya
+			copyOf := form
+			s.Annotations[i].Turns[j].Form = &copyOf
 			f.rows[sectionID] = s
 			return s.Annotations[i].Turns[j].ID, nil
 		}
@@ -378,14 +376,14 @@ func (f *fakeSectionStore) SetFormTurn(
 		return "", application.ErrTooManyTurns()
 	}
 
-	f.sayac++
-	id := sahteKimlik(f.sayac)
-	kopya := form
+	f.count++
+	id := fakeIdentity(f.count)
+	copyOf := form
 	s.Annotations[i].Turns = append(s.Annotations[i].Turns, domain.Turn{
 		ID:   id,
 		Seq:  domain.NextTurnSeq(s.Annotations[i]),
 		Kind: domain.TurnKindForm,
-		Form: &kopya,
+		Form: &copyOf,
 	})
 	f.rows[sectionID] = s
 	return id, nil
@@ -395,10 +393,10 @@ func (f *fakeSectionStore) SetPartOrder(
 	_ context.Context, userID, noteID, sectionID, annotationID string,
 	order []string,
 ) error {
-	if err := f.hata["SetPartOrder"]; err != nil {
+	if err := f.err["SetPartOrder"]; err != nil {
 		return err
 	}
-	s, i, err := f.aciklamaBul(userID, noteID, sectionID, annotationID)
+	s, i, err := f.findAnnotation(userID, noteID, sectionID, annotationID)
 	if err != nil {
 		return err
 	}
@@ -411,10 +409,10 @@ func (f *fakeSectionStore) UpdateTurn(
 	ctx context.Context, userID, noteID, sectionID, annotationID,
 	turnID string, payload domain.Document,
 ) error {
-	if err := f.hata["UpdateTurn"]; err != nil {
+	if err := f.err["UpdateTurn"]; err != nil {
 		return err
 	}
-	s, i, err := f.aciklamaBul(userID, noteID, sectionID, annotationID)
+	s, i, err := f.findAnnotation(userID, noteID, sectionID, annotationID)
 	if err != nil {
 		return err
 	}
@@ -432,28 +430,28 @@ func (f *fakeSectionStore) DeleteTurn(
 	ctx context.Context, userID, noteID, sectionID, annotationID,
 	turnID string,
 ) error {
-	if err := f.hata["DeleteTurn"]; err != nil {
+	if err := f.err["DeleteTurn"]; err != nil {
 		return err
 	}
-	s, i, err := f.aciklamaBul(userID, noteID, sectionID, annotationID)
+	s, i, err := f.findAnnotation(userID, noteID, sectionID, annotationID)
 	if err != nil {
 		return err
 	}
 
-	kalan := []domain.Turn{}
+	rest := []domain.Turn{}
 	bulundu := false
 	for _, t := range s.Annotations[i].Turns {
 		if t.ID == turnID {
 			bulundu = true
 			continue
 		}
-		kalan = append(kalan, t)
+		rest = append(rest, t)
 	}
 	if !bulundu {
 		return application.ErrTurnNotFound()
 	}
 
-	s.Annotations[i].Turns = kalan
+	s.Annotations[i].Turns = rest
 	f.rows[sectionID] = s
 	return nil
 }
@@ -462,17 +460,17 @@ func (f *fakeSectionStore) AddTag(
 	ctx context.Context, userID, noteID, sectionID, annotationID,
 	tag string,
 ) error {
-	if err := f.hata["AddTag"]; err != nil {
+	if err := f.err["AddTag"]; err != nil {
 		return err
 	}
-	s, i, err := f.aciklamaBul(userID, noteID, sectionID, annotationID)
+	s, i, err := f.findAnnotation(userID, noteID, sectionID, annotationID)
 	if err != nil {
 		return err
 	}
 
 	// ZATEN TAKILIYSA SESSİZCE ÇIKILIYOR.
-	for _, mevcut := range s.Annotations[i].Tags {
-		if mevcut == tag {
+	for _, current := range s.Annotations[i].Tags {
+		if current == tag {
 			return nil
 		}
 	}
@@ -489,23 +487,23 @@ func (f *fakeSectionStore) RemoveTag(
 	ctx context.Context, userID, noteID, sectionID, annotationID,
 	tag string,
 ) error {
-	if err := f.hata["RemoveTag"]; err != nil {
+	if err := f.err["RemoveTag"]; err != nil {
 		return err
 	}
-	s, i, err := f.aciklamaBul(userID, noteID, sectionID, annotationID)
+	s, i, err := f.findAnnotation(userID, noteID, sectionID, annotationID)
 	if err != nil {
 		return err
 	}
 
 	// TAKILI OLMAYANI ÇIKARMAK HATA DEĞİL: istenen sonuç zaten
 	// sağlanmış.
-	kalan := []string{}
-	for _, mevcut := range s.Annotations[i].Tags {
-		if mevcut != tag {
-			kalan = append(kalan, mevcut)
+	rest := []string{}
+	for _, current := range s.Annotations[i].Tags {
+		if current != tag {
+			rest = append(rest, current)
 		}
 	}
-	s.Annotations[i].Tags = kalan
+	s.Annotations[i].Tags = rest
 	f.rows[sectionID] = s
 	return nil
 }
@@ -521,7 +519,7 @@ var _ application.SectionAnnotations = (*fakeSectionStore)(nil)
 func (f *fakeSectionStore) FindReferrers(
 	ctx context.Context, userID, noteID, sectionID string,
 ) ([]application.SectionReferrer, error) {
-	if err := f.hata["FindReferrers"]; err != nil {
+	if err := f.err["FindReferrers"]; err != nil {
 		return nil, err
 	}
 
@@ -543,16 +541,16 @@ func (f *fakeSectionStore) FindReferrers(
 func (f *fakeSectionStore) StripRefs(
 	ctx context.Context, userID, noteID, sectionID string,
 ) error {
-	if err := f.hata["StripRefs"]; err != nil {
+	if err := f.err["StripRefs"]; err != nil {
 		return err
 	}
 
 	for _, s := range f.notunkiler(userID, noteID) {
-		temiz, degisti := domain.StripSectionRefs(s.Body, sectionID)
-		if !degisti {
+		clean, changed := domain.StripSectionRefs(s.Body, sectionID)
+		if !changed {
 			continue
 		}
-		s.Body = temiz
+		s.Body = clean
 		f.rows[s.ID] = s
 	}
 	return nil
@@ -568,6 +566,6 @@ func (f *fakeSectionStore) StripRefs(
 //
 // Sahte deponun gerçeğe bu noktada benzemesi şart: benzemezse testler
 // gerçekte olmayan bir dünyayı sınar.
-func sahteKimlik(n int) string {
+func fakeIdentity(n int) string {
 	return fmt.Sprintf("%024x", n)
 }

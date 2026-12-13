@@ -1,6 +1,4 @@
-// ROL:     DRIVING ADAPTER
-//          api/cookie.go ve çerez davranışının testleri.
-// KALIP:   -
+// api/cookie.go ve çerez davranışının testleri.
 
 package api_test
 
@@ -117,12 +115,12 @@ func TestLogoutClearsBothCookies(t *testing.T) {
 	// Yolların yazarkenkiyle AYNI olması şart: farklı bir yolla gönderilen
 	// silme isteği tarayıcıda başka bir çereze karşılık gelir ve asıl çerez
 	// yerinde kalır.
-	yollar := map[string]bool{}
+	paths := map[string]bool{}
 	for _, c := range bosaltilan {
-		yollar[c.Path] = true
+		paths[c.Path] = true
 	}
-	if !yollar["/"] || !yollar[api.RefreshPath] {
-		t.Errorf("boşaltma yolları yazarkenkiyle tutmuyor: %v", yollar)
+	if !paths["/"] || !paths[api.RefreshPath] {
+		t.Errorf("boşaltma yolları yazarkenkiyle tutmuyor: %v", paths)
 	}
 }
 
@@ -138,33 +136,33 @@ func TestNoEndpointReturnsATokenInTheBody(t *testing.T) {
 		jetonlar = append(jetonlar, c.Value)
 	}
 
-	type istek struct {
-		yol    string
-		govde  string
+	type req struct {
+		path   string
+		body   string
 		cookie []*http.Cookie
 	}
-	istekler := []istek{
+	requests := []req{
 		{"/api/v1/auth/verification-codes", `{"email":"yeni@example.com"}`, nil},
 		{"/api/v1/auth/login", `{"email":"omer@example.com","password":"gizlisifre123"}`, nil},
 		{"/api/v1/auth/refresh", "", cookies},
 		{"/api/v1/auth/logout", "", cookies},
 	}
 
-	for _, i := range istekler {
-		res := ta.do(t, http.MethodPost, i.yol, i.govde, i.cookie...)
-		govde := bodyOf(t, res)
+	for _, i := range requests {
+		res := ta.do(t, http.MethodPost, i.path, i.body, i.cookie...)
+		body := bodyOf(t, res)
 
-		for _, alan := range []string{
+		for _, field := range []string{
 			"accessToken", "refreshToken", "AccessToken", "RefreshToken",
 			"expiresAt", "ExpiresAt",
 		} {
-			if strings.Contains(govde, alan) {
-				t.Errorf("%s yanıtı %q alanını taşıyor: %s", i.yol, alan, govde)
+			if strings.Contains(body, field) {
+				t.Errorf("%s yanıtı %q alanını taşıyor: %s", i.path, field, body)
 			}
 		}
 		for _, j := range jetonlar {
-			if j != "" && strings.Contains(govde, j) {
-				t.Errorf("%s yanıtı gerçek bir jetonu gövdede taşıyor", i.yol)
+			if j != "" && strings.Contains(body, j) {
+				t.Errorf("%s yanıtı gerçek bir jetonu gövdede taşıyor", i.path)
 			}
 		}
 	}

@@ -1,8 +1,6 @@
-// ROL:     DOMAIN
-//          paste_parser.go testleri: JSON bloğunun bulunması, Türkçe
-//          anahtarlar, etiketli metin kademesi, tanınmayan metnin
-//          reddedilmesi, çok sözcüklü deyim.
-// KALIP:   -
+// paste_parser.go testleri: JSON bloğunun bulunması, Türkçe
+// anahtarlar, etiketli metin kademesi, tanınmayan metnin
+// reddedilmesi, çok sözcüklü deyim.
 
 package domain_test
 
@@ -16,7 +14,7 @@ import (
 
 // gercekCevap, dil modelinin verdiği cevabın gerçekçi biçimi: önce
 // Türkçe anlatım, sonra kod bloğunda JSON.
-const gercekCevap = "Bu cümlede `aggregate` bir isim olarak kullanılmış ve " +
+const realAnswer = "Bu cümlede `aggregate` bir isim olarak kullanılmış ve " +
 	"\"cluster of\" kalıbı \"bir şeyin kümesi\" anlamına geliyor. " +
 	"Aşağıda uygulamanıza yapıştırabileceğiniz hâli var:\n" +
 	"\n" +
@@ -39,7 +37,7 @@ const gercekCevap = "Bu cümlede `aggregate` bir isim olarak kullanılmış ve "
 // --- 1. kademe: JSON ---
 
 func TestParsePastedFormReadsJSONInCodeBlock(t *testing.T) {
-	got, err := domain.ParsePastedForm(domain.SchemaSentence, gercekCevap)
+	got, err := domain.ParsePastedForm(domain.SchemaSentence, realAnswer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,15 +58,15 @@ func TestParsePastedFormReadsJSONInCodeBlock(t *testing.T) {
 func TestParsePastedFormIgnoresProseBeforeJSON(t *testing.T) {
 	// Türkçe anlatımda süslü parantez geçse bile JSON bulunmalı: kod
 	// bloğu önce deneniyor.
-	metin := "Şöyle düşün: {bir küme} gibi.\n\n" + gercekCevap
-	if _, err := domain.ParsePastedForm(domain.SchemaSentence, metin); err != nil {
+	text := "Şöyle düşün: {bir küme} gibi.\n\n" + realAnswer
+	if _, err := domain.ParsePastedForm(domain.SchemaSentence, text); err != nil {
 		t.Errorf("anlatımdaki süslü parantez ayrıştırmayı bozdu: %v", err)
 	}
 }
 
 func TestParsePastedFormReadsBareJSONWithoutCodeBlock(t *testing.T) {
-	metin := `{"text":"hello world","translation":"merhaba dünya"}`
-	got, err := domain.ParsePastedForm(domain.SchemaSentence, metin)
+	text := `{"text":"hello world","translation":"merhaba dünya"}`
+	got, err := domain.ParsePastedForm(domain.SchemaSentence, text)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,9 +78,9 @@ func TestParsePastedFormReadsBareJSONWithoutCodeBlock(t *testing.T) {
 func TestParsePastedFormAcceptsTurkishKeys(t *testing.T) {
 	// Kullanıcı eski ya da elle düzenlediği bir çıktıyı yapıştırabilir
 	// (design → karar 15).
-	metin := `{"ingilizce":"hello","ceviri":"merhaba","anlatim":"selamlama",
+	text := `{"ingilizce":"hello","ceviri":"merhaba","anlatim":"selamlama",
 	           "kayitlar":[{"baslik":"ton","soru":"resmi mi","cevap":"degil"}]}`
-	got, err := domain.ParsePastedForm(domain.SchemaSentence, metin)
+	got, err := domain.ParsePastedForm(domain.SchemaSentence, text)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,8 +95,8 @@ func TestParsePastedFormAcceptsTurkishKeys(t *testing.T) {
 func TestParsePastedFormUsesCallerSchemaNotPastedOne(t *testing.T) {
 	// Kullanıcı kutuyu açarken cümle mi kelime mi seçiyor; metnin
 	// içindeki şema onun niyetini geçersiz kılamaz.
-	metin := `{"schemaId":"word","text":"hello","translation":"merhaba"}`
-	got, err := domain.ParsePastedForm(domain.SchemaSentence, metin)
+	text := `{"schemaId":"word","text":"hello","translation":"merhaba"}`
+	got, err := domain.ParsePastedForm(domain.SchemaSentence, text)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,8 +106,8 @@ func TestParsePastedFormUsesCallerSchemaNotPastedOne(t *testing.T) {
 }
 
 func TestParsePastedFormDropsFieldsOfTheOtherSchema(t *testing.T) {
-	metin := `{"text":"hello","translation":"merhaba","sense":"kelime alanı"}`
-	got, err := domain.ParsePastedForm(domain.SchemaSentence, metin)
+	text := `{"text":"hello","translation":"merhaba","sense":"kelime alanı"}`
+	got, err := domain.ParsePastedForm(domain.SchemaSentence, text)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +119,7 @@ func TestParsePastedFormDropsFieldsOfTheOtherSchema(t *testing.T) {
 // --- Kelime şeması ---
 
 func TestParsePastedFormReadsWordSchema(t *testing.T) {
-	metin := "```json\n" + `{
+	text := "```json\n" + `{
 	  "schemaId": "word",
 	  "sentence": "aggregate is a cluster of domain objects",
 	  "sentenceTranslation": "aggregate, alan nesnelerinin bir kümesidir",
@@ -130,7 +128,7 @@ func TestParsePastedFormReadsWordSchema(t *testing.T) {
 	  "examples": [{"text": "an aggregate of data", "translation": "bir veri kümesi"}]
 	}` + "\n```"
 
-	got, err := domain.ParsePastedForm(domain.SchemaWord, metin)
+	got, err := domain.ParsePastedForm(domain.SchemaWord, text)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +147,7 @@ func TestParsePastedFormReadsWordSchema(t *testing.T) {
 }
 
 func TestParsePastedFormReadsMultiWordIdiom(t *testing.T) {
-	metin := `{
+	text := `{
 	  "schemaId": "word",
 	  "sentence": "it is a cluster of objects",
 	  "sense": "bir şeyin kümesi",
@@ -160,7 +158,7 @@ func TestParsePastedFormReadsMultiWordIdiom(t *testing.T) {
 	  "combined": "bir şeyin kümesi anlamına gelir"
 	}`
 
-	got, err := domain.ParsePastedForm(domain.SchemaWord, metin)
+	got, err := domain.ParsePastedForm(domain.SchemaWord, text)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,13 +176,13 @@ func TestParsePastedFormReadsMultiWordIdiom(t *testing.T) {
 // --- 2. kademe: etiketli metin ---
 
 func TestParsePastedFormFallsBackToTaggedText(t *testing.T) {
-	metin := "[ceviri]\n" +
+	text := "[ceviri]\n" +
 		"Toplu, tutarlı bir sınır içindeki varlıklar bütünüdür.\n" +
 		"\n" +
 		"[anlatim]\n" +
 		"Sipariş ve kalemleri tek sınırda tut; stok başka sınırda kalsın.\n"
 
-	got, err := domain.ParsePastedForm(domain.SchemaSentence, metin)
+	got, err := domain.ParsePastedForm(domain.SchemaSentence, text)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,11 +195,11 @@ func TestParsePastedFormFallsBackToTaggedText(t *testing.T) {
 }
 
 func TestParsePastedFormReadsTaggedWordList(t *testing.T) {
-	metin := "[cumle]\naggregate is a cluster\n\n" +
+	text := "[cumle]\naggregate is a cluster\n\n" +
 		"[anlam]\nküme\n\n" +
 		"[kelimeler]\naggregate = bütün / küme\nboundary = sınır\n"
 
-	got, err := domain.ParsePastedForm(domain.SchemaWord, metin)
+	got, err := domain.ParsePastedForm(domain.SchemaWord, text)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,9 +209,9 @@ func TestParsePastedFormReadsTaggedWordList(t *testing.T) {
 }
 
 func TestParsePastedFormTagsAreCaseInsensitive(t *testing.T) {
-	metin := "[CEVIRI]\nmerhaba\n\n[Anlatim]\nselamlama\n"
+	text := "[CEVIRI]\nmerhaba\n\n[Anlatim]\nselamlama\n"
 
-	got, err := domain.ParsePastedForm(domain.SchemaSentence, metin)
+	got, err := domain.ParsePastedForm(domain.SchemaSentence, text)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,9 +222,9 @@ func TestParsePastedFormTagsAreCaseInsensitive(t *testing.T) {
 
 func TestParsePastedFormTaggedTextDropsForeignTag(t *testing.T) {
 	// Cümle şemasında `anlam` yok; o etiket atılmalı ama kalanı durmalı.
-	metin := "[ceviri]\nmerhaba\n\n[anlam]\nkelime şemasının alanı\n"
+	text := "[ceviri]\nmerhaba\n\n[anlam]\nkelime şemasının alanı\n"
 
-	got, err := domain.ParsePastedForm(domain.SchemaSentence, metin)
+	got, err := domain.ParsePastedForm(domain.SchemaSentence, text)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,42 +239,42 @@ func TestParsePastedFormTaggedTextDropsForeignTag(t *testing.T) {
 // --- 3. kademe: ret ---
 
 func TestParsePastedFormRejectsPlainProse(t *testing.T) {
-	metin := "Bu cümle şu anlama geliyor: bir küme, bir bütün. " +
+	text := "Bu cümle şu anlama geliyor: bir küme, bir bütün. " +
 		"Gramer olarak da özne yüklem uyumu var."
 
-	if _, err := domain.ParsePastedForm(domain.SchemaSentence, metin); !errors.Is(err, domain.ErrPasteUnrecognized) {
+	if _, err := domain.ParsePastedForm(domain.SchemaSentence, text); !errors.Is(err, domain.ErrPasteUnrecognized) {
 		t.Errorf("düz yazı kabul edildi, hata: %v", err)
 	}
 }
 
 func TestParsePastedFormRejectsTruncatedJSON(t *testing.T) {
 	// Dil modelinin cevabı ortadan kesilince JSON bozuk geliyor.
-	metin := "```json\n{\n  \"text\": \"hello\",\n  \"translation\": \"merh"
+	text := "```json\n{\n  \"text\": \"hello\",\n  \"translation\": \"merh"
 
-	if _, err := domain.ParsePastedForm(domain.SchemaSentence, metin); err == nil {
+	if _, err := domain.ParsePastedForm(domain.SchemaSentence, text); err == nil {
 		t.Error("ortadan kesilmiş JSON kabul edildi")
 	}
 }
 
 func TestParsePastedFormRejectsEmptyShell(t *testing.T) {
 	// `{}` birinci kademeyi "başarılı" gösterip ikinciyi engellerdi.
-	for _, metin := range []string{"{}", "```json\n{}\n```", "   ", ""} {
-		if _, err := domain.ParsePastedForm(domain.SchemaSentence, metin); err == nil {
-			t.Errorf("boş kabuk kabul edildi: %q", metin)
+	for _, text := range []string{"{}", "```json\n{}\n```", "   ", ""} {
+		if _, err := domain.ParsePastedForm(domain.SchemaSentence, text); err == nil {
+			t.Errorf("boş kabuk kabul edildi: %q", text)
 		}
 	}
 }
 
 func TestParsePastedFormRejectsUnknownSchema(t *testing.T) {
-	if _, err := domain.ParsePastedForm("uydurma", gercekCevap); !errors.Is(err, domain.ErrSchemaInvalid) {
+	if _, err := domain.ParsePastedForm("uydurma", realAnswer); !errors.Is(err, domain.ErrSchemaInvalid) {
 		t.Error("tanınmayan şemayla ayrıştırma yapıldı")
 	}
 }
 
 func TestParsePastedFormRejectsHugePaste(t *testing.T) {
-	metin := "```json\n{\"text\":\"" + strings.Repeat("a", domain.MaxPasteRunes) + "\"}\n```"
+	text := "```json\n{\"text\":\"" + strings.Repeat("a", domain.MaxPasteRunes) + "\"}\n```"
 
-	if _, err := domain.ParsePastedForm(domain.SchemaSentence, metin); !errors.Is(err, domain.ErrFormTooLong) {
+	if _, err := domain.ParsePastedForm(domain.SchemaSentence, text); !errors.Is(err, domain.ErrFormTooLong) {
 		t.Errorf("devasa yapıştırma kabul edildi, hata: %v", err)
 	}
 }
@@ -286,10 +284,10 @@ func TestParsePastedFormRejectsHugePaste(t *testing.T) {
 func TestParsePastedFormPrefersJSONOverTags(t *testing.T) {
 	// Hem etiket hem JSON varsa JSON kazanmalı: kuyruk yalnız JSON'da
 	// taşınabiliyor.
-	metin := "[ceviri]\netiketten gelen\n\n" +
+	text := "[ceviri]\netiketten gelen\n\n" +
 		"```json\n{\"text\":\"a\",\"translation\":\"JSON'dan gelen\"}\n```"
 
-	got, err := domain.ParsePastedForm(domain.SchemaSentence, metin)
+	got, err := domain.ParsePastedForm(domain.SchemaSentence, text)
 	if err != nil {
 		t.Fatal(err)
 	}

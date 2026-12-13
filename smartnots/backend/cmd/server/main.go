@@ -181,8 +181,16 @@ func run() error {
 		VerificationMaxAttempts: cfg.Auth.VerificationMaxAttempts,
 		VerificationMode:        cfg.Auth.VerificationMode,
 		DevCode:                 cfg.Auth.DevCode,
-		CookieSecure:            cfg.Auth.CookieSecure,
-		BcryptCost:              cfg.Auth.BcryptCost,
+
+		// Posta ayarları. Kullanıcı adı ve şifre SIR: ortam
+		// değişkeninden geliyor ve log'a hiç girmiyor (ADR-0037).
+		SMTPHost:     cfg.Auth.SMTPHost,
+		SMTPPort:     cfg.Auth.SMTPPort,
+		SMTPFrom:     cfg.Auth.SMTPFrom,
+		SMTPUsername: cfg.Secrets.SMTPUsername,
+		SMTPPassword: cfg.Secrets.SMTPPassword,
+		CookieSecure: cfg.Auth.CookieSecure,
+		BcryptCost:   cfg.Auth.BcryptCost,
 
 		// SIR — log'a YAZILMIYOR (ADR-0027 kural 22).
 		JWTSecret: cfg.Secrets.JWTSecret,
@@ -262,13 +270,13 @@ func run() error {
 
 		lg.Info("arama-satirlari-yeniden-kuruluyor")
 
-		yazilan, err := notesModule.RebuildSearch(rebuildCtx)
+		written, err := notesModule.RebuildSearch(rebuildCtx)
 		if err != nil {
 			lg.Error("arama-satirlari-kurulamadi", zap.Error(err))
 			return err
 		}
 
-		lg.Info("arama-satirlari-kuruldu", zap.Int("rows", yazilan))
+		lg.Info("arama-satirlari-kuruldu", zap.Int("rows", written))
 		return nil
 	}
 

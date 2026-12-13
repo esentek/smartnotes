@@ -1,7 +1,5 @@
-// ROL:     DRIVEN ADAPTER
-//          Etiket toplamanın testleri. GERÇEK MongoDB'ye karşı koşuyor:
-//          toplama borusu taklit edilemez (ADR-0019).
-// KALIP:   -
+// Etiket toplamanın testleri. GERÇEK MongoDB'ye karşı koşuyor:
+// toplama borusu taklit edilemez (ADR-0019).
 
 package infrastructure_test
 
@@ -15,13 +13,13 @@ import (
 )
 
 // etiketDepo, etiket toplayıcısını ve not deposunu kurar.
-func etiketDepo(t *testing.T) (
+func tagStore(t *testing.T) (
 	*infrastructure.TagIndex, *infrastructure.NoteRepository,
 	*infrastructure.TopicRepository,
 ) {
 	t.Helper()
 
-	notes, topics := notDepo(t)
+	notes, topics := noteStore(t)
 
 	if _, err := mongodb.EnsureIndexes(context.Background(), paylasilanDB,
 		[]mongodb.IndexSet{infrastructure.TagIndexes()}); err != nil {
@@ -34,18 +32,18 @@ func etiketDepo(t *testing.T) (
 // döndürür.
 func etiketli(
 	t *testing.T, notes *infrastructure.NoteRepository,
-	userID, topicID, baslik, cumle string, etiketler ...string,
+	userID, topicID, title, cumle string, tags ...string,
 ) string {
 	t.Helper()
 	ctx := context.Background()
 
-	id := notEkle(t, notes, userID, topicID, baslik, domain.StatusToRead)
+	id := notEkle(t, notes, userID, topicID, title, domain.StatusToRead)
 
 	aid, err := notes.AddAnnotation(ctx, userID, id, cumle)
 	if err != nil {
 		t.Fatalf("test kurgusu: açıklama açılamadı: %v", err)
 	}
-	for _, e := range etiketler {
+	for _, e := range tags {
 		if err := notes.AddTag(ctx, userID, id, aid, e); err != nil {
 			t.Fatalf("test kurgusu: %q takılamadı: %v", e, err)
 		}
@@ -54,12 +52,12 @@ func etiketli(
 }
 
 // sayi, listedeki bir etiketin sayısını verir.
-func sayi(liste []struct {
+func count(rows []struct {
 	Tag   string
 	Count int
-}, ad string) int {
-	for _, t := range liste {
-		if t.Tag == ad {
+}, name string) int {
+	for _, t := range rows {
+		if t.Tag == name {
 			return t.Count
 		}
 	}
@@ -70,7 +68,7 @@ func TestTagsAreCollectedAcrossTheWholeNotebook(t *testing.T) {
 	// KAPSAM YOK: etiket defterin tamamında evrensel
 	// (08 design → karar 3). Ağacın AYRI DALLARINDAKİ notlar birlikte
 	// geliyor — asıl ihtiyaç tam orada doğuyor.
-	tags, notes, topics := etiketDepo(t)
+	tags, notes, topics := tagStore(t)
 	ctx := context.Background()
 
 	yazilim := ekle(t, topics, "u1", "", "Yazılım")
@@ -84,21 +82,21 @@ func TestTagsAreCollectedAcrossTheWholeNotebook(t *testing.T) {
 		t.Fatalf("toplanamadı: %v", err)
 	}
 
-	liste := make([]struct {
+	rows := make([]struct {
 		Tag   string
 		Count int
 	}, 0, len(got))
 	for _, g := range got {
-		liste = append(liste, struct {
+		rows = append(rows, struct {
 			Tag   string
 			Count int
 		}{g.Tag, g.Count})
 	}
 
-	if n := sayi(liste, "aggregate"); n != 2 {
+	if n := count(rows, "aggregate"); n != 2 {
 		t.Errorf("aggregate sayısı %d, beklenen 2 (iki ayrı dal)", n)
 	}
-	if n := sayi(liste, "ddd"); n != 1 {
+	if n := count(rows, "ddd"); n != 1 {
 		t.Errorf("ddd sayısı %d, beklenen 1", n)
 	}
 }
@@ -106,13 +104,13 @@ func TestTagsAreCollectedAcrossTheWholeNotebook(t *testing.T) {
 func TestTagListIsSortedByCount(t *testing.T) {
 	// Sıra HER ÇAĞRIDA AYNI olmak zorunda: sırasız dönseydi ray her
 	// çizimde karışırdı.
-	tags, notes, topics := etiketDepo(t)
+	tags, notes, topics := tagStore(t)
 	ctx := context.Background()
-	baslik := ekle(t, topics, "u1", "", "Yazılım")
+	title := ekle(t, topics, "u1", "", "Yazılım")
 
-	etiketli(t, notes, "u1", baslik, "Bir", "cümle bir", "cok", "az")
-	etiketli(t, notes, "u1", baslik, "Iki", "cümle iki", "cok")
-	etiketli(t, notes, "u1", baslik, "Uc", "cümle üç", "cok")
+	etiketli(t, notes, "u1", title, "Bir", "cümle bir", "cok", "az")
+	etiketli(t, notes, "u1", title, "Iki", "cümle iki", "cok")
+	etiketli(t, notes, "u1", title, "Uc", "cümle üç", "cok")
 
 	got, err := tags.ListTags(ctx, "u1")
 	if err != nil {
@@ -130,11 +128,11 @@ func TestSameTagInTwoAnnotationsOfOneNoteCountsTwice(t *testing.T) {
 	// Sayı etiketin kaç AÇIKLAMADA geçtiği — kaç notta değil.
 	// Kullanıcıya gösterilen şey "bu etikete tıklarsam kaç şey
 	// göreceğim".
-	tags, notes, topics := etiketDepo(t)
+	tags, notes, topics := tagStore(t)
 	ctx := context.Background()
-	baslik := ekle(t, topics, "u1", "", "Yazılım")
+	title := ekle(t, topics, "u1", "", "Yazılım")
 
-	id := etiketli(t, notes, "u1", baslik, "Not", "birinci cümle", "aggregate")
+	id := etiketli(t, notes, "u1", title, "Not", "birinci cümle", "aggregate")
 
 	ikinci, err := notes.AddAnnotation(ctx, "u1", id, "ikinci cümle")
 	if err != nil {
@@ -154,7 +152,7 @@ func TestSameTagInTwoAnnotationsOfOneNoteCountsTwice(t *testing.T) {
 }
 
 func TestAnotherAccountsTagsAreNotCollected(t *testing.T) {
-	tags, notes, topics := etiketDepo(t)
+	tags, notes, topics := tagStore(t)
 	ctx := context.Background()
 
 	benim := ekle(t, topics, "u1", "", "Yazılım")
@@ -175,7 +173,7 @@ func TestAnotherAccountsTagsAreNotCollected(t *testing.T) {
 }
 
 func TestMatchesCarryTheSentenceAndTheSourceNote(t *testing.T) {
-	tags, notes, topics := etiketDepo(t)
+	tags, notes, topics := tagStore(t)
 	ctx := context.Background()
 
 	yazilim := ekle(t, topics, "u1", "", "Yazılım")
@@ -192,9 +190,9 @@ func TestMatchesCarryTheSentenceAndTheSourceNote(t *testing.T) {
 		t.Fatalf("%d eşleşme, beklenen 2", len(got))
 	}
 
-	adlar := map[string]bool{}
+	names := map[string]bool{}
 	for _, m := range got {
-		adlar[m.NoteTitle] = true
+		names[m.NoteTitle] = true
 		if m.Annotation.SelectedText == "" {
 			t.Error("işaretli metin boş döndü")
 		}
@@ -202,19 +200,19 @@ func TestMatchesCarryTheSentenceAndTheSourceNote(t *testing.T) {
 			t.Error("kaynak notun kimliği boş döndü")
 		}
 	}
-	if !adlar["DDD nedir"] || !adlar["Mongo"] {
-		t.Errorf("kaynak notların adları eksik: %v", adlar)
+	if !names["DDD nedir"] || !names["Mongo"] {
+		t.Errorf("kaynak notların adları eksik: %v", names)
 	}
 }
 
 func TestMatchesExcludeAnnotationsWithoutTheTag(t *testing.T) {
 	// `$match` eşleşen NOTU getiriyor, notun BÜTÜN açıklamalarıyla.
 	// Süzülmeseydi etiketsiz açıklamalar da sonuç görünümüne düşerdi.
-	tags, notes, topics := etiketDepo(t)
+	tags, notes, topics := tagStore(t)
 	ctx := context.Background()
-	baslik := ekle(t, topics, "u1", "", "Yazılım")
+	title := ekle(t, topics, "u1", "", "Yazılım")
 
-	id := etiketli(t, notes, "u1", baslik, "Not", "etiketli cümle", "aggregate")
+	id := etiketli(t, notes, "u1", title, "Not", "etiketli cümle", "aggregate")
 
 	if _, err := notes.AddAnnotation(ctx, "u1", id, "etiketsiz cümle"); err != nil {
 		t.Fatalf("test kurgusu: %v", err)
@@ -233,7 +231,7 @@ func TestMatchesExcludeAnnotationsWithoutTheTag(t *testing.T) {
 }
 
 func TestAnotherAccountsMatchesAreNotReturned(t *testing.T) {
-	tags, notes, topics := etiketDepo(t)
+	tags, notes, topics := tagStore(t)
 	ctx := context.Background()
 
 	benim := ekle(t, topics, "u1", "", "Yazılım")
@@ -256,11 +254,11 @@ func TestAnotherAccountsMatchesAreNotReturned(t *testing.T) {
 
 func TestUnknownTagReturnsEmpty(t *testing.T) {
 	// Hata DEĞİL: etiket ayrı bir kayıt değil, bir ad.
-	tags, notes, topics := etiketDepo(t)
+	tags, notes, topics := tagStore(t)
 	ctx := context.Background()
-	baslik := ekle(t, topics, "u1", "", "Yazılım")
+	title := ekle(t, topics, "u1", "", "Yazılım")
 
-	etiketli(t, notes, "u1", baslik, "Not", "cümle", "aggregate")
+	etiketli(t, notes, "u1", title, "Not", "cümle", "aggregate")
 
 	got, err := tags.FindByTag(ctx, "u1", "hicbir-yerde-yok")
 	if err != nil {
@@ -274,11 +272,11 @@ func TestUnknownTagReturnsEmpty(t *testing.T) {
 func TestATagOnlyAnnotationIsAMatch(t *testing.T) {
 	// Yazısı olmayan, yalnız etiketli cümle de bir eşleşme
 	// (08 design → karar 1).
-	tags, notes, topics := etiketDepo(t)
+	tags, notes, topics := tagStore(t)
 	ctx := context.Background()
-	baslik := ekle(t, topics, "u1", "", "Yazılım")
+	title := ekle(t, topics, "u1", "", "Yazılım")
 
-	etiketli(t, notes, "u1", baslik, "Not", "yalnız etiketli cümle", "aggregate")
+	etiketli(t, notes, "u1", title, "Not", "yalnız etiketli cümle", "aggregate")
 
 	got, err := tags.FindByTag(ctx, "u1", "aggregate")
 	if err != nil {

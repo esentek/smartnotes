@@ -69,10 +69,10 @@ func (h *UpdateBodyHandler) Handle(
 	// Kullanıcının emeği sessizce gitmiyor: işaretin kalkması istemcide
 	// zaten onay istiyor (karar 8). Burada temizlenen, onaylanmış
 	// silmenin kalıntısı.
-	body, annotations, giden := domain.ReconcileAnnotations(
+	body, annotations, removed := domain.ReconcileAnnotations(
 		body, current.Annotations)
 
-	if err := h.notes.UpdateBody(ctx, userID, req.ID, body, giden); err != nil {
+	if err := h.notes.UpdateBody(ctx, userID, req.ID, body, removed); err != nil {
 		return nil, err
 	}
 

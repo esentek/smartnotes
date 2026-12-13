@@ -1,8 +1,6 @@
-// ROL:     INBOUND PORT
-//          Bölümün açıklama handler'larının testleri. Sınanan şey
-//          davranışın NOTUN açıklamalarıyla aynı olması
-//          (`note-sections` spec'i).
-// KALIP:   -
+// Bölümün açıklama handler'larının testleri. Sınanan şey
+// davranışın NOTUN açıklamalarıyla aynı olması
+// (`note-sections` spec'i).
 
 package command_test
 
@@ -15,21 +13,21 @@ import (
 )
 
 // aciklamaOrtami, bölümün açıklama handler'larını ve bir bölümü kurar.
-type aciklamaOrtami struct {
-	store    *fakeSectionStore
-	bolumID  string
-	ekle     *command.AddSectionAnnotationHandler
-	halkaEk  *command.AddSectionTurnHandler
-	halkaGun *command.UpdateSectionTurnHandler
-	halkaSil *command.DeleteSectionTurnHandler
-	etiketEk *command.AddSectionTagHandler
-	etiketCk *command.RemoveSectionTagHandler
+type annotationEnv struct {
+	store      *fakeSectionStore
+	sectionID  string
+	ekle       *command.AddSectionAnnotationHandler
+	addTurn2   *command.AddSectionTurnHandler
+	updateTurn *command.UpdateSectionTurnHandler
+	deleteTurn *command.DeleteSectionTurnHandler
+	addTag     *command.AddSectionTagHandler
+	removeTag  *command.RemoveSectionTagHandler
 }
 
-func aciklamaKur(t *testing.T) *aciklamaOrtami {
+func setupAnnotation(t *testing.T) *annotationEnv {
 	t.Helper()
 
-	e := bolumKur()
+	e := setupSection()
 	got, err := e.create.Handle(oturum(kullanici),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "Giriş"})
 	if err != nil {
@@ -37,25 +35,25 @@ func aciklamaKur(t *testing.T) *aciklamaOrtami {
 	}
 
 	s := e.store
-	return &aciklamaOrtami{
-		store:    s,
-		bolumID:  got.ID,
-		ekle:     command.NewAddSectionAnnotationHandler(s, s),
-		halkaEk:  command.NewAddSectionTurnHandler(s, s),
-		halkaGun: command.NewUpdateSectionTurnHandler(s, s),
-		halkaSil: command.NewDeleteSectionTurnHandler(s, s),
-		etiketEk: command.NewAddSectionTagHandler(s, s),
-		etiketCk: command.NewRemoveSectionTagHandler(s, s),
+	return &annotationEnv{
+		store:      s,
+		sectionID:  got.ID,
+		ekle:       command.NewAddSectionAnnotationHandler(s, s),
+		addTurn2:   command.NewAddSectionTurnHandler(s, s),
+		updateTurn: command.NewUpdateSectionTurnHandler(s, s),
+		deleteTurn: command.NewDeleteSectionTurnHandler(s, s),
+		addTag:     command.NewAddSectionTagHandler(s, s),
+		removeTag:  command.NewRemoveSectionTagHandler(s, s),
 	}
 }
 
 // aciklamaAc, teste açıklama ekler ve kimliğini döner.
-func (e *aciklamaOrtami) aciklamaAc(t *testing.T, metin string) string {
+func (e *annotationEnv) openAnnotation(t *testing.T, text string) string {
 	t.Helper()
 
 	got, err := e.ekle.Handle(oturum(kullanici),
 		&command.AddSectionAnnotationRequest{
-			NoteID: testNot, SectionID: e.bolumID, SelectedText: metin})
+			NoteID: testNot, SectionID: e.sectionID, SelectedText: text})
 	if err != nil {
 		t.Fatalf("açıklama eklenemedi: %v", err)
 	}
@@ -68,11 +66,11 @@ func (e *aciklamaOrtami) aciklamaAc(t *testing.T, metin string) string {
 // --- Açıklama açma ---
 
 func TestSectionAnnotationIsAddedAndSectionIsReturned(t *testing.T) {
-	e := aciklamaKur(t)
+	e := setupAnnotation(t)
 
 	got, err := e.ekle.Handle(oturum(kullanici),
 		&command.AddSectionAnnotationRequest{
-			NoteID: testNot, SectionID: e.bolumID,
+			NoteID: testNot, SectionID: e.sectionID,
 			SelectedText: "Aggregate"})
 	if err != nil {
 		t.Fatalf("eklenemedi: %v", err)
@@ -80,7 +78,7 @@ func TestSectionAnnotationIsAddedAndSectionIsReturned(t *testing.T) {
 
 	// BÖLÜMÜN TAMAMI dönüyor: istemcinin gövdeye işareti koyabilmesi
 	// için kimliği bilmesi gerekiyor.
-	if got.ID != e.bolumID {
+	if got.ID != e.sectionID {
 		t.Fatalf("başka bölüm döndü: %q", got.ID)
 	}
 	if len(got.Annotations) != 1 {
@@ -95,63 +93,63 @@ func TestSectionAnnotationIsAddedAndSectionIsReturned(t *testing.T) {
 }
 
 func TestSectionAnnotationRejectsEmptySelection(t *testing.T) {
-	e := aciklamaKur(t)
+	e := setupAnnotation(t)
 
 	_, err := e.ekle.Handle(oturum(kullanici),
 		&command.AddSectionAnnotationRequest{
-			NoteID: testNot, SectionID: e.bolumID, SelectedText: "  "})
+			NoteID: testNot, SectionID: e.sectionID, SelectedText: "  "})
 	if err == nil {
 		t.Fatal("boş seçim kabul edildi")
 	}
 }
 
 func TestSectionAnnotationOnForeignSectionIsRejected(t *testing.T) {
-	e := aciklamaKur(t)
+	e := setupAnnotation(t)
 
 	_, err := e.ekle.Handle(oturum(digeri),
 		&command.AddSectionAnnotationRequest{
-			NoteID: testNot, SectionID: e.bolumID,
+			NoteID: testNot, SectionID: e.sectionID,
 			SelectedText: "sızma"})
 	wantCode(t, err, "section.not_found")
 }
 
 func TestSectionAnnotationThroughWrongNoteIsRejected(t *testing.T) {
-	e := aciklamaKur(t)
+	e := setupAnnotation(t)
 	e.store.notEkle("not-2", kullanici)
 
 	// AYNI hesap, YANLIŞ not. Bölüm kimliği tek başına yetmiyor.
 	_, err := e.ekle.Handle(oturum(kullanici),
 		&command.AddSectionAnnotationRequest{
-			NoteID: "not-2", SectionID: e.bolumID, SelectedText: "a"})
+			NoteID: "not-2", SectionID: e.sectionID, SelectedText: "a"})
 	wantCode(t, err, "section.not_found")
 }
 
 func TestSectionAnnotationWithoutSessionIsRejected(t *testing.T) {
-	e := aciklamaKur(t)
+	e := setupAnnotation(t)
 
 	_, err := e.ekle.Handle(context.Background(),
 		&command.AddSectionAnnotationRequest{
-			NoteID: testNot, SectionID: e.bolumID, SelectedText: "a"})
+			NoteID: testNot, SectionID: e.sectionID, SelectedText: "a"})
 	wantCode(t, err, "auth.no_session")
 }
 
 // --- Halka ---
 
 func TestSectionTurnIsAppendedWithGrowingSeq(t *testing.T) {
-	e := aciklamaKur(t)
-	aid := e.aciklamaAc(t, "Aggregate")
+	e := setupAnnotation(t)
+	aid := e.openAnnotation(t, "Aggregate")
 
 	for i := 0; i < 3; i++ {
-		if _, err := e.halkaEk.Handle(oturum(kullanici),
+		if _, err := e.addTurn2.Handle(oturum(kullanici),
 			&command.AddSectionTurnRequest{
-				NoteID: testNot, SectionID: e.bolumID, AnnotationID: aid,
+				NoteID: testNot, SectionID: e.sectionID, AnnotationID: aid,
 				Payload: domain.DocumentFromText("halka"),
 			}); err != nil {
 			t.Fatalf("%d. halka eklenemedi: %v", i, err)
 		}
 	}
 
-	s := e.store.rows[e.bolumID]
+	s := e.store.rows[e.sectionID]
 	if len(s.Annotations[0].Turns) != 3 {
 		t.Fatalf("%d halka var", len(s.Annotations[0].Turns))
 	}
@@ -167,14 +165,14 @@ func TestSectionTurnIsAppendedWithGrowingSeq(t *testing.T) {
 }
 
 func TestSectionTurnKindComesFromServerNotRequest(t *testing.T) {
-	e := aciklamaKur(t)
-	aid := e.aciklamaAc(t, "Aggregate")
+	e := setupAnnotation(t)
+	aid := e.openAnnotation(t, "Aggregate")
 
 	// İstek tipi halka TÜRÜ ALANI TAŞIMIYOR. Taşısaydı istemci
 	// ayrıştırıcısı olmayan bir türü gönderebilirdi.
-	got, err := e.halkaEk.Handle(oturum(kullanici),
+	got, err := e.addTurn2.Handle(oturum(kullanici),
 		&command.AddSectionTurnRequest{
-			NoteID: testNot, SectionID: e.bolumID, AnnotationID: aid,
+			NoteID: testNot, SectionID: e.sectionID, AnnotationID: aid,
 			Payload: domain.DocumentFromText("serbest"),
 		})
 	if err != nil {
@@ -186,8 +184,8 @@ func TestSectionTurnKindComesFromServerNotRequest(t *testing.T) {
 }
 
 func TestSectionTurnPassesTheSameWhitelist(t *testing.T) {
-	e := aciklamaKur(t)
-	aid := e.aciklamaAc(t, "Aggregate")
+	e := setupAnnotation(t)
+	aid := e.openAnnotation(t, "Aggregate")
 
 	// Halka gövdeyle AYNI beyaz listeden geçiyor: tanınmayan düğüm
 	// atılıyor, çocukları kurtuluyor, istek hata döndürmüyor.
@@ -202,9 +200,9 @@ func TestSectionTurnPassesTheSameWhitelist(t *testing.T) {
 		}},
 	}
 
-	got, err := e.halkaEk.Handle(oturum(kullanici),
+	got, err := e.addTurn2.Handle(oturum(kullanici),
 		&command.AddSectionTurnRequest{
-			NoteID: testNot, SectionID: e.bolumID, AnnotationID: aid,
+			NoteID: testNot, SectionID: e.sectionID, AnnotationID: aid,
 			Payload: kirli,
 		})
 	if err != nil {
@@ -216,12 +214,12 @@ func TestSectionTurnPassesTheSameWhitelist(t *testing.T) {
 }
 
 func TestSectionTurnIsUpdatedAndDeleted(t *testing.T) {
-	e := aciklamaKur(t)
-	aid := e.aciklamaAc(t, "Aggregate")
+	e := setupAnnotation(t)
+	aid := e.openAnnotation(t, "Aggregate")
 
-	got, err := e.halkaEk.Handle(oturum(kullanici),
+	got, err := e.addTurn2.Handle(oturum(kullanici),
 		&command.AddSectionTurnRequest{
-			NoteID: testNot, SectionID: e.bolumID, AnnotationID: aid,
+			NoteID: testNot, SectionID: e.sectionID, AnnotationID: aid,
 			Payload: domain.DocumentFromText("eski"),
 		})
 	if err != nil {
@@ -229,22 +227,22 @@ func TestSectionTurnIsUpdatedAndDeleted(t *testing.T) {
 	}
 	tid := got.Annotations[0].Turns[0].ID
 
-	got, err = e.halkaGun.Handle(oturum(kullanici),
+	got, err = e.updateTurn.Handle(oturum(kullanici),
 		&command.UpdateSectionTurnRequest{
-			NoteID: testNot, SectionID: e.bolumID, AnnotationID: aid,
+			NoteID: testNot, SectionID: e.sectionID, AnnotationID: aid,
 			TurnID: tid, Payload: domain.DocumentFromText("yeni"),
 		})
 	if err != nil {
 		t.Fatalf("güncellenemedi: %v", err)
 	}
-	if metin := domain.PlainText(
-		got.Annotations[0].Turns[0].Payload); metin == "" {
+	if text := domain.PlainText(
+		got.Annotations[0].Turns[0].Payload); text == "" {
 		t.Fatal("içerik boşaldı")
 	}
 
-	got, err = e.halkaSil.Handle(oturum(kullanici),
+	got, err = e.deleteTurn.Handle(oturum(kullanici),
 		&command.DeleteSectionTurnRequest{
-			NoteID: testNot, SectionID: e.bolumID, AnnotationID: aid,
+			NoteID: testNot, SectionID: e.sectionID, AnnotationID: aid,
 			TurnID: tid,
 		})
 	if err != nil {
@@ -262,11 +260,11 @@ func TestSectionTurnIsUpdatedAndDeleted(t *testing.T) {
 }
 
 func TestSectionTurnOnMissingAnnotationIsRejected(t *testing.T) {
-	e := aciklamaKur(t)
+	e := setupAnnotation(t)
 
-	_, err := e.halkaEk.Handle(oturum(kullanici),
+	_, err := e.addTurn2.Handle(oturum(kullanici),
 		&command.AddSectionTurnRequest{
-			NoteID: testNot, SectionID: e.bolumID,
+			NoteID: testNot, SectionID: e.sectionID,
 			AnnotationID: "hic-olmayan",
 			Payload:      domain.DocumentFromText("a"),
 		})
@@ -274,12 +272,12 @@ func TestSectionTurnOnMissingAnnotationIsRejected(t *testing.T) {
 }
 
 func TestSectionTurnOfForeignSectionIsRejected(t *testing.T) {
-	e := aciklamaKur(t)
-	aid := e.aciklamaAc(t, "Aggregate")
+	e := setupAnnotation(t)
+	aid := e.openAnnotation(t, "Aggregate")
 
-	_, err := e.halkaEk.Handle(oturum(digeri),
+	_, err := e.addTurn2.Handle(oturum(digeri),
 		&command.AddSectionTurnRequest{
-			NoteID: testNot, SectionID: e.bolumID, AnnotationID: aid,
+			NoteID: testNot, SectionID: e.sectionID, AnnotationID: aid,
 			Payload: domain.DocumentFromText("sızma"),
 		})
 	wantCode(t, err, "section.not_found")
@@ -288,12 +286,12 @@ func TestSectionTurnOfForeignSectionIsRejected(t *testing.T) {
 // --- Etiket ---
 
 func TestSectionTagIsAddedAndRemoved(t *testing.T) {
-	e := aciklamaKur(t)
-	aid := e.aciklamaAc(t, "Aggregate")
+	e := setupAnnotation(t)
+	aid := e.openAnnotation(t, "Aggregate")
 
-	got, err := e.etiketEk.Handle(oturum(kullanici),
+	got, err := e.addTag.Handle(oturum(kullanici),
 		&command.AddSectionTagRequest{
-			NoteID: testNot, SectionID: e.bolumID, AnnotationID: aid,
+			NoteID: testNot, SectionID: e.sectionID, AnnotationID: aid,
 			Tag: "Aggregate"})
 	if err != nil {
 		t.Fatalf("etiket takılamadı: %v", err)
@@ -302,9 +300,9 @@ func TestSectionTagIsAddedAndRemoved(t *testing.T) {
 		t.Fatalf("%d etiket var", len(got.Annotations[0].Tags))
 	}
 
-	got, err = e.etiketCk.Handle(oturum(kullanici),
+	got, err = e.removeTag.Handle(oturum(kullanici),
 		&command.RemoveSectionTagRequest{
-			NoteID: testNot, SectionID: e.bolumID, AnnotationID: aid,
+			NoteID: testNot, SectionID: e.sectionID, AnnotationID: aid,
 			Tag: "Aggregate"})
 	if err != nil {
 		t.Fatalf("etiket çıkarılamadı: %v", err)
@@ -315,77 +313,77 @@ func TestSectionTagIsAddedAndRemoved(t *testing.T) {
 }
 
 func TestSameSectionTagTwiceIsSilentlyIgnored(t *testing.T) {
-	e := aciklamaKur(t)
-	aid := e.aciklamaAc(t, "Aggregate")
+	e := setupAnnotation(t)
+	aid := e.openAnnotation(t, "Aggregate")
 
 	for i := 0; i < 2; i++ {
-		if _, err := e.etiketEk.Handle(oturum(kullanici),
+		if _, err := e.addTag.Handle(oturum(kullanici),
 			&command.AddSectionTagRequest{
-				NoteID: testNot, SectionID: e.bolumID, AnnotationID: aid,
+				NoteID: testNot, SectionID: e.sectionID, AnnotationID: aid,
 				Tag: "CQRS"}); err != nil {
 			t.Fatalf("%d. takma hata verdi: %v", i, err)
 		}
 	}
 
-	s := e.store.rows[e.bolumID]
+	s := e.store.rows[e.sectionID]
 	if len(s.Annotations[0].Tags) != 1 {
 		t.Fatalf("aynı etiket %d kez durdu", len(s.Annotations[0].Tags))
 	}
 }
 
 func TestRemovingAnUnattachedSectionTagIsNotAnError(t *testing.T) {
-	e := aciklamaKur(t)
-	aid := e.aciklamaAc(t, "Aggregate")
+	e := setupAnnotation(t)
+	aid := e.openAnnotation(t, "Aggregate")
 
 	// İstenen sonuç (etiket orada olmasın) zaten sağlanmış.
-	if _, err := e.etiketCk.Handle(oturum(kullanici),
+	if _, err := e.removeTag.Handle(oturum(kullanici),
 		&command.RemoveSectionTagRequest{
-			NoteID: testNot, SectionID: e.bolumID, AnnotationID: aid,
+			NoteID: testNot, SectionID: e.sectionID, AnnotationID: aid,
 			Tag: "hic-takilmadi"}); err != nil {
 		t.Fatalf("hata döndü: %v", err)
 	}
 }
 
 func TestSectionTagNameIsValidated(t *testing.T) {
-	e := aciklamaKur(t)
-	aid := e.aciklamaAc(t, "Aggregate")
+	e := setupAnnotation(t)
+	aid := e.openAnnotation(t, "Aggregate")
 
 	// Boş ad REDDEDİLİYOR. Çıkarmada da doğrulanıyor: doğrulanmazsa
 	// biçimi bozuk bir ad sessizce hiçbir şeyi silmez ve kullanıcı
 	// etiketin kaldığını görür.
-	if _, err := e.etiketEk.Handle(oturum(kullanici),
+	if _, err := e.addTag.Handle(oturum(kullanici),
 		&command.AddSectionTagRequest{
-			NoteID: testNot, SectionID: e.bolumID, AnnotationID: aid,
+			NoteID: testNot, SectionID: e.sectionID, AnnotationID: aid,
 			Tag: "   "}); err == nil {
 		t.Fatal("boş etiket adı kabul edildi")
 	}
 
-	if _, err := e.etiketCk.Handle(oturum(kullanici),
+	if _, err := e.removeTag.Handle(oturum(kullanici),
 		&command.RemoveSectionTagRequest{
-			NoteID: testNot, SectionID: e.bolumID, AnnotationID: aid,
+			NoteID: testNot, SectionID: e.sectionID, AnnotationID: aid,
 			Tag: "   "}); err == nil {
 		t.Fatal("boş etiket adıyla çıkarma kabul edildi")
 	}
 }
 
 func TestSectionTagOfForeignSectionIsRejected(t *testing.T) {
-	e := aciklamaKur(t)
-	aid := e.aciklamaAc(t, "Aggregate")
+	e := setupAnnotation(t)
+	aid := e.openAnnotation(t, "Aggregate")
 
-	_, err := e.etiketEk.Handle(oturum(digeri),
+	_, err := e.addTag.Handle(oturum(digeri),
 		&command.AddSectionTagRequest{
-			NoteID: testNot, SectionID: e.bolumID, AnnotationID: aid,
+			NoteID: testNot, SectionID: e.sectionID, AnnotationID: aid,
 			Tag: "sızma"})
 	wantCode(t, err, "section.not_found")
 }
 
 func TestSectionAnnotationLimitIsEnforced(t *testing.T) {
-	e := aciklamaKur(t)
+	e := setupAnnotation(t)
 
 	for i := 0; i < domain.MaxAnnotationsPerNote; i++ {
 		if _, err := e.ekle.Handle(oturum(kullanici),
 			&command.AddSectionAnnotationRequest{
-				NoteID: testNot, SectionID: e.bolumID,
+				NoteID: testNot, SectionID: e.sectionID,
 				SelectedText: "cumle"}); err != nil {
 			t.Fatalf("%d. açıklama eklenemedi: %v", i, err)
 		}
@@ -395,6 +393,6 @@ func TestSectionAnnotationLimitIsEnforced(t *testing.T) {
 	// ve aynı araç çubuğunu kullanıyor.
 	_, err := e.ekle.Handle(oturum(kullanici),
 		&command.AddSectionAnnotationRequest{
-			NoteID: testNot, SectionID: e.bolumID, SelectedText: "fazla"})
+			NoteID: testNot, SectionID: e.sectionID, SelectedText: "fazla"})
 	wantCode(t, err, "annotation.too_many")
 }

@@ -70,7 +70,7 @@ func (d sectionDocument) toDomain() domain.Section {
 		NoteID:      d.NoteID,
 		Order:       d.Order,
 		Title:       d.Title,
-		Body:        d.govde(),
+		Body:        d.body(),
 		Annotations: d.Annotations,
 	}
 }
@@ -79,7 +79,7 @@ func (d sectionDocument) toDomain() domain.Section {
 //
 // Çözülemeyen değer BOŞ BELGEYE düşüyor, hata değil — `noteDocument`
 // ile aynı gerekçe.
-func (d sectionDocument) govde() domain.Document {
+func (d sectionDocument) body() domain.Document {
 	if d.Body.Type != bson.TypeEmbeddedDocument {
 		return domain.EmptyDocument()
 	}
@@ -105,8 +105,8 @@ func (d sectionDocument) govde() domain.Document {
 // edilen kuralı tam bu (kayıt sahipliği). Garantiyi port'un söz verdiği
 // yerde tutmak, unutulmasını yapıyla engelliyor.
 type SectionRepository struct {
-	col    *mongo.Collection
-	notlar *mongo.Collection
+	col   *mongo.Collection
+	notes *mongo.Collection
 
 	// arama, bölümün arama satırlarını yazan dizin.
 	//
@@ -114,14 +114,14 @@ type SectionRepository struct {
 	// yalnız OKUYAN tarafı (`Search`) not deposuna eklenseydi notu
 	// yazan her taklit o metodu da taşımak zorunda kalırdı
 	// (09 design → karar 7).
-	arama *SearchIndex
+	search *SearchIndex
 }
 
 func NewSectionRepository(db *mongo.Database) *SectionRepository {
 	return &SectionRepository{
 		col:    db.Collection(SectionsCollection),
-		notlar: db.Collection(NotesCollection),
-		arama:  NewSearchIndex(db),
+		notes:  db.Collection(NotesCollection),
+		search: NewSearchIndex(db),
 	}
 }
 
@@ -140,7 +140,7 @@ func NewSectionRepository(db *mongo.Database) *SectionRepository {
 //
 // HATA YUTULMUYOR: satır yazılamazsa çağıran hata görüyor; gövde o anda
 // kaydedilmiş oluyor ve oto-kayıt bir sonraki geçişte satırı da yazıyor.
-func (r *SectionRepository) aramaTazele(
+func (r *SectionRepository) refreshSearch(
 	ctx context.Context, userID, noteID, sectionID string,
 ) error {
 	s, err := r.FindByID(ctx, userID, noteID, sectionID)
@@ -148,7 +148,7 @@ func (r *SectionRepository) aramaTazele(
 		return err
 	}
 
-	if err := r.arama.Put(ctx, domain.SearchRow{
+	if err := r.search.Put(ctx, domain.SearchRow{
 		UserID:    userID,
 		NoteID:    noteID,
 		SectionID: sectionID,
@@ -158,11 +158,11 @@ func (r *SectionRepository) aramaTazele(
 		return err
 	}
 
-	kalanlar := make([]string, 0, len(s.Annotations))
+	remaining := make([]string, 0, len(s.Annotations))
 	for _, a := range s.Annotations {
-		kalanlar = append(kalanlar, a.ID)
+		remaining = append(remaining, a.ID)
 
-		if err := r.arama.Put(ctx, domain.SearchRow{
+		if err := r.search.Put(ctx, domain.SearchRow{
 			UserID:       userID,
 			NoteID:       noteID,
 			SectionID:    sectionID,
@@ -176,8 +176,8 @@ func (r *SectionRepository) aramaTazele(
 
 	// İşareti kalkan açıklamaların satırları gidiyor. Bölüm kapsamlı
 	// budama: notun ve öbür bölümlerin satırlarına dokunmuyor.
-	return r.arama.PruneSectionAnnotations(
-		ctx, userID, noteID, sectionID, kalanlar)
+	return r.search.PruneSectionAnnotations(
+		ctx, userID, noteID, sectionID, remaining)
 }
 
 // notSahibiMi, notun var olduğunu ve bu kullanıcıya ait olduğunu
@@ -195,7 +195,7 @@ func (r *SectionRepository) notSahibiMi(
 		return application.ErrNoteNotFound()
 	}
 
-	n, err := r.notlar.CountDocuments(ctx,
+	n, err := r.notes.CountDocuments(ctx,
 		bson.M{"_id": oid, "userId": userID},
 		options.Count().SetLimit(1))
 	if err != nil {
@@ -226,18 +226,18 @@ func (r *SectionRepository) Create(
 		return "", err
 	}
 
-	mevcut, err := r.CountByNote(ctx, userID, noteID)
+	current, err := r.CountByNote(ctx, userID, noteID)
 	if err != nil {
 		return "", err
 	}
-	if err := domain.ValidateSectionCount(mevcut); err != nil {
+	if err := domain.ValidateSectionCount(current); err != nil {
 		return "", application.ErrTooManySections()
 	}
 
 	res, err := r.col.InsertOne(ctx, sectionWrite{
 		UserID: userID,
 		NoteID: noteID,
-		Order:  mevcut,
+		Order:  current,
 		Title:  s.Title,
 		Body:   s.Body,
 	})
@@ -363,7 +363,7 @@ func (r *SectionRepository) UpdateBody(
 			bson.M{"body": body}, "bölüm gövdesi"); err != nil {
 			return err
 		}
-		return r.aramaTazele(ctx, userID, noteID, id)
+		return r.refreshSearch(ctx, userID, noteID, id)
 	}
 
 	oid, err := bson.ObjectIDFromHex(id)
@@ -386,7 +386,7 @@ func (r *SectionRepository) UpdateBody(
 	if res.MatchedCount == 0 {
 		return application.ErrSectionNotFound()
 	}
-	return r.aramaTazele(ctx, userID, noteID, id)
+	return r.refreshSearch(ctx, userID, noteID, id)
 }
 
 // Reorder, bölümü yeni bir sıraya taşır.
@@ -401,21 +401,21 @@ func (r *SectionRepository) UpdateBody(
 func (r *SectionRepository) Reorder(
 	ctx context.Context, userID, noteID, id string, newOrder int,
 ) error {
-	mevcut, err := r.FindByID(ctx, userID, noteID, id)
+	current, err := r.FindByID(ctx, userID, noteID, id)
 	if err != nil {
 		return err
 	}
 
-	toplam, err := r.CountByNote(ctx, userID, noteID)
+	total, err := r.CountByNote(ctx, userID, noteID)
 	if err != nil {
 		return err
 	}
-	if newOrder < 0 || newOrder >= toplam {
+	if newOrder < 0 || newOrder >= total {
 		return application.ErrSectionOrderInvalid()
 	}
 
-	eski := mevcut.Order
-	if eski == newOrder {
+	previous := current.Order
+	if previous == newOrder {
 		// Hedef kendi yeri: yazma yapılmıyor. Yazılsaydı sonuç aynı
 		// olurdu ama gereksiz bir tur atılırdı.
 		return nil
@@ -433,14 +433,14 @@ func (r *SectionRepository) Reorder(
 	//
 	// İki durumun tek ifadeyle yazılması mümkündü ama okunmazdı; sınır
 	// hatası da burada sessizce sıraları bozardı.
-	var aralik bson.M
-	var kaydir int
-	if eski < newOrder {
-		aralik = bson.M{"$gt": eski, "$lte": newOrder}
-		kaydir = -1
+	var span bson.M
+	var shift int
+	if previous < newOrder {
+		span = bson.M{"$gt": previous, "$lte": newOrder}
+		shift = -1
 	} else {
-		aralik = bson.M{"$gte": newOrder, "$lt": eski}
-		kaydir = 1
+		span = bson.M{"$gte": newOrder, "$lt": previous}
+		shift = 1
 	}
 
 	// TEK BULKWRITE, iki ayrı çağrı değil. Transaction yok (ADR-0010),
@@ -458,9 +458,9 @@ func (r *SectionRepository) Reorder(
 				"userId": userID,
 				"noteId": noteID,
 				"_id":    bson.M{"$ne": oid},
-				"order":  aralik,
+				"order":  span,
 			}).
-			SetUpdate(bson.M{"$inc": bson.M{"order": kaydir}}),
+			SetUpdate(bson.M{"$inc": bson.M{"order": shift}}),
 
 		mongo.NewUpdateOneModel().
 			SetFilter(bson.M{
@@ -497,7 +497,7 @@ func (r *SectionRepository) Reorder(
 func (r *SectionRepository) Delete(
 	ctx context.Context, userID, noteID, id string,
 ) error {
-	mevcut, err := r.FindByID(ctx, userID, noteID, id)
+	current, err := r.FindByID(ctx, userID, noteID, id)
 	if err != nil {
 		return err
 	}
@@ -520,7 +520,7 @@ func (r *SectionRepository) Delete(
 		bson.M{
 			"userId": userID,
 			"noteId": noteID,
-			"order":  bson.M{"$gt": mevcut.Order},
+			"order":  bson.M{"$gt": current.Order},
 		},
 		bson.M{"$inc": bson.M{"order": -1}},
 	)
@@ -534,7 +534,7 @@ func (r *SectionRepository) Delete(
 	// bulunamaz hâle gelirdi — görünür bir kayıp. Bu sırada ise
 	// silinmiş bölümün satırı kalabilir ve tıklanınca bulunamadı
 	// cevabı gelir; `note-search` spec'i o davranışı yazıyor.
-	return r.arama.DeleteBySection(ctx, userID, noteID, id)
+	return r.search.DeleteBySection(ctx, userID, noteID, id)
 }
 
 // DeleteByNote, bir notun bütün bölümlerini siler.
@@ -573,7 +573,7 @@ func (r *SectionRepository) DeleteByNote(
 // set, tek alanlı güncellemelerin ortak gövdesi.
 func (r *SectionRepository) set(
 	ctx context.Context, userID, noteID, id string,
-	alanlar bson.M, ne string,
+	fields bson.M, ne string,
 ) error {
 	oid, err := bson.ObjectIDFromHex(id)
 	if err != nil {
@@ -582,7 +582,7 @@ func (r *SectionRepository) set(
 
 	res, err := r.col.UpdateOne(ctx,
 		bson.M{"_id": oid, "userId": userID, "noteId": noteID},
-		bson.M{"$set": alanlar},
+		bson.M{"$set": fields},
 	)
 	if err != nil {
 		return apperr.Unknown(fmt.Errorf("%s güncellenemedi: %w", ne, err))
@@ -664,15 +664,15 @@ func (r *SectionRepository) FindReferrers(
 	out := []application.SectionReferrer{}
 
 	// BİRİNCİ SAYFA: notun kendi gövdesi.
-	n, err := r.notuOku(ctx, userID, noteID)
+	n, err := r.readNote(ctx, userID, noteID)
 	if err != nil {
 		return nil, err
 	}
-	if sayi := domain.CountSectionRefs(n.Body, sectionID); sayi > 0 {
+	if count := domain.CountSectionRefs(n.Body, sectionID); count > 0 {
 		out = append(out, application.SectionReferrer{
 			SectionID: "",
 			Title:     n.Title,
-			Count:     sayi,
+			Count:     count,
 		})
 	}
 
@@ -686,20 +686,20 @@ func (r *SectionRepository) FindReferrers(
 			fmt.Errorf("referanslar aranamadı: %w", err))
 	}
 
-	bolumler, err := decodeSections(ctx, cur)
+	sections, err := decodeSections(ctx, cur)
 	if err != nil {
 		return nil, err
 	}
 
-	for _, s := range bolumler {
+	for _, s := range sections {
 		if s.ID == sectionID {
 			continue
 		}
-		if sayi := domain.CountSectionRefs(s.Body, sectionID); sayi > 0 {
+		if n := domain.CountSectionRefs(s.Body, sectionID); n > 0 {
 			out = append(out, application.SectionReferrer{
 				SectionID: s.ID,
 				Title:     s.Title,
-				Count:     sayi,
+				Count:     n,
 			})
 		}
 	}
@@ -720,18 +720,18 @@ func (r *SectionRepository) StripRefs(
 	ctx context.Context, userID, noteID, sectionID string,
 ) error {
 	// BİRİNCİ SAYFA.
-	n, err := r.notuOku(ctx, userID, noteID)
+	n, err := r.readNote(ctx, userID, noteID)
 	if err != nil {
 		return err
 	}
-	if temiz, degisti := domain.StripSectionRefs(n.Body, sectionID); degisti {
+	if clean, changed := domain.StripSectionRefs(n.Body, sectionID); changed {
 		oid, err := bson.ObjectIDFromHex(noteID)
 		if err != nil {
 			return application.ErrNoteNotFound()
 		}
-		if _, err := r.notlar.UpdateOne(ctx,
+		if _, err := r.notes.UpdateOne(ctx,
 			bson.M{"_id": oid, "userId": userID},
-			bson.M{"$set": bson.M{"body": temiz}},
+			bson.M{"$set": bson.M{"body": clean}},
 		); err != nil {
 			return apperr.Unknown(
 				fmt.Errorf("notun referansları sökülemedi: %w", err))
@@ -745,14 +745,14 @@ func (r *SectionRepository) StripRefs(
 			fmt.Errorf("bölümler okunamadı: %w", err))
 	}
 
-	bolumler, err := decodeSections(ctx, cur)
+	sections, err := decodeSections(ctx, cur)
 	if err != nil {
 		return err
 	}
 
-	for _, s := range bolumler {
-		temiz, degisti := domain.StripSectionRefs(s.Body, sectionID)
-		if !degisti {
+	for _, s := range sections {
+		clean, changed := domain.StripSectionRefs(s.Body, sectionID)
+		if !changed {
 			continue
 		}
 
@@ -762,7 +762,7 @@ func (r *SectionRepository) StripRefs(
 		}
 		if _, err := r.col.UpdateOne(ctx,
 			bson.M{"_id": oid, "userId": userID, "noteId": noteID},
-			bson.M{"$set": bson.M{"body": temiz}},
+			bson.M{"$set": bson.M{"body": clean}},
 		); err != nil {
 			return apperr.Unknown(
 				fmt.Errorf("bölümün referansları sökülemedi: %w", err))
@@ -776,7 +776,7 @@ func (r *SectionRepository) StripRefs(
 // `NoteRepository`'ye gitmiyor: bu adaptör zaten `notlar`
 // koleksiyonunu tutuyor (sahiplik yoklaması için) ve ikinci bir depo
 // bağımlılığı eklemek bu dosyayı not deposunun şekline de bağlardı.
-func (r *SectionRepository) notuOku(
+func (r *SectionRepository) readNote(
 	ctx context.Context, userID, noteID string,
 ) (domain.Note, error) {
 	oid, err := bson.ObjectIDFromHex(noteID)
@@ -785,7 +785,7 @@ func (r *SectionRepository) notuOku(
 	}
 
 	var doc noteDocument
-	err = r.notlar.FindOne(ctx,
+	err = r.notes.FindOne(ctx,
 		bson.M{"_id": oid, "userId": userID}).Decode(&doc)
 	if err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {

@@ -1,7 +1,5 @@
-// ROL:     DRIVEN ADAPTER
-//          infrastructure/session_repository.go testleri. Gerçek MongoDB'ye
-//          karşı koşuyor.
-// KALIP:   -
+// infrastructure/session_repository.go testleri. Gerçek MongoDB'ye
+// karşı koşuyor.
 
 package infrastructure_test
 
@@ -194,16 +192,16 @@ func TestSessionTTLIndexIsCreated(t *testing.T) {
 	if err != nil {
 		t.Fatalf("index listesi okunamadı: %v", err)
 	}
-	var kayitlar []struct {
+	var entries []struct {
 		Name               string `bson:"name"`
 		ExpireAfterSeconds *int32 `bson:"expireAfterSeconds"`
 	}
-	if err := cur.All(context.Background(), &kayitlar); err != nil {
+	if err := cur.All(context.Background(), &entries); err != nil {
 		t.Fatalf("index listesi çözülemedi: %v", err)
 	}
 
 	var ttl, userID bool
-	for _, k := range kayitlar {
+	for _, k := range entries {
 		switch k.Name {
 		case "expiresAt_ttl":
 			ttl = true
@@ -215,11 +213,11 @@ func TestSessionTTLIndexIsCreated(t *testing.T) {
 		}
 	}
 	if !ttl {
-		t.Errorf("TTL index'i kurulmadı: %+v", kayitlar)
+		t.Errorf("TTL index'i kurulmadı: %+v", entries)
 	}
 	if !userID {
 		// Hırsızlık tespitinde bütün oturumları silen sorgu bunu kullanıyor.
-		t.Errorf("userId index'i kurulmadı: %+v", kayitlar)
+		t.Errorf("userId index'i kurulmadı: %+v", entries)
 	}
 }
 

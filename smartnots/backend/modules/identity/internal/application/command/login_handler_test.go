@@ -1,6 +1,4 @@
-// ROL:     INBOUND PORT
-//          command/login_handler.go testleri.
-// KALIP:   -
+// command/login_handler.go testleri.
 
 package command_test
 
@@ -15,7 +13,7 @@ func TestLoginWithCorrectCredentialsStartsSession(t *testing.T) {
 	e := newEnv(true)
 	e.signUp(t, "omer@example.com", "gizlisifre123")
 
-	önce := e.sessions.count()
+	before := e.sessions.count()
 
 	resp, err := e.login.Handle(context.Background(), &command.LoginRequest{
 		Email:    "omer@example.com",
@@ -27,7 +25,7 @@ func TestLoginWithCorrectCredentialsStartsSession(t *testing.T) {
 	if resp.AccessToken == "" || resp.RefreshToken == "" {
 		t.Error("giriş jeton üretmedi")
 	}
-	if e.sessions.count() != önce+1 {
+	if e.sessions.count() != before+1 {
 		t.Error("giriş yeni oturum kaydı yazmadı")
 	}
 
@@ -44,21 +42,21 @@ func TestWrongPasswordAndUnknownEmailShareOneError(t *testing.T) {
 	e := newEnv(true)
 	e.signUp(t, "omer@example.com", "gizlisifre123")
 
-	_, yanlisSifre := e.login.Handle(context.Background(), &command.LoginRequest{
+	_, wrongPassword := e.login.Handle(context.Background(), &command.LoginRequest{
 		Email:    "omer@example.com",
 		Password: "yanlis-sifre-123",
 	})
-	_, kayitsizAdres := e.login.Handle(context.Background(), &command.LoginRequest{
+	_, unregisteredAddress := e.login.Handle(context.Background(), &command.LoginRequest{
 		Email:    "yabanci@example.com",
 		Password: "gizlisifre123",
 	})
 
-	wantCode(t, yanlisSifre, "auth.invalid_credentials")
-	wantCode(t, kayitsizAdres, "auth.invalid_credentials")
+	wantCode(t, wrongPassword, "auth.invalid_credentials")
+	wantCode(t, unregisteredAddress, "auth.invalid_credentials")
 
-	if yanlisSifre.Error() != kayitsizAdres.Error() {
+	if wrongPassword.Error() != unregisteredAddress.Error() {
 		t.Errorf("iki hata ayrışıyor:\n  şifre: %v\n  adres: %v",
-			yanlisSifre, kayitsizAdres)
+			wrongPassword, unregisteredAddress)
 	}
 }
 

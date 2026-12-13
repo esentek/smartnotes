@@ -1,6 +1,4 @@
-// ROL:     INBOUND PORT
-//          application/response.go testleri.
-// KALIP:   -
+// application/response.go testleri.
 
 package application_test
 
@@ -32,7 +30,7 @@ func TestSessionResponseNeverSerializesTokens(t *testing.T) {
 	if err != nil {
 		t.Fatalf("serileştirilemedi: %v", err)
 	}
-	gövde := string(raw)
+	body := string(raw)
 
 	for _, yasak := range []string{
 		"ERISIM-JETONU-GOVDEDE-GORUNMEMELI",
@@ -41,15 +39,15 @@ func TestSessionResponseNeverSerializesTokens(t *testing.T) {
 		"refreshToken", "RefreshToken",
 		"expiresAt", "ExpiresAt",
 	} {
-		if strings.Contains(gövde, yasak) {
-			t.Errorf("yanıt gövdesi %q içeriyor: %s", yasak, gövde)
+		if strings.Contains(body, yasak) {
+			t.Errorf("yanıt gövdesi %q içeriyor: %s", yasak, body)
 		}
 	}
 
 	// Kullanıcı bilgisi ise gövdede OLMALI: istemci kim olduğunu buradan
 	// öğreniyor.
-	if !strings.Contains(gövde, "omer@example.com") {
-		t.Errorf("kullanıcı bilgisi gövdede yok: %s", gövde)
+	if !strings.Contains(body, "omer@example.com") {
+		t.Errorf("kullanıcı bilgisi gövdede yok: %s", body)
 	}
 }
 
@@ -63,18 +61,18 @@ func TestUserResponseCarriesNoPasswordHash(t *testing.T) {
 		t.Fatalf("serileştirilemedi: %v", err)
 	}
 
-	var alanlar map[string]any
-	if err := json.Unmarshal(raw, &alanlar); err != nil {
+	var fields map[string]any
+	if err := json.Unmarshal(raw, &fields); err != nil {
 		t.Fatalf("çözümlenemedi: %v", err)
 	}
 
 	for _, yasak := range []string{"password", "passwordHash", "hash"} {
-		if _, ok := alanlar[yasak]; ok {
+		if _, ok := fields[yasak]; ok {
 			t.Errorf("yanıtta %q alanı var", yasak)
 		}
 	}
-	if len(alanlar) != 3 {
-		t.Errorf("beklenmeyen alan sayısı %d: %v", len(alanlar), alanlar)
+	if len(fields) != 3 {
+		t.Errorf("beklenmeyen alan sayısı %d: %v", len(fields), fields)
 	}
 }
 

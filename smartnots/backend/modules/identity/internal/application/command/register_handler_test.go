@@ -1,6 +1,4 @@
-// ROL:     INBOUND PORT
-//          command/register_handler.go testleri.
-// KALIP:   -
+// command/register_handler.go testleri.
 
 package command_test
 
@@ -11,6 +9,7 @@ import (
 	"time"
 
 	"smartnots/modules/identity/internal/application/command"
+	"smartnots/modules/identity/internal/domain"
 )
 
 func TestRegistrationWithValidCodeOpensAccount(t *testing.T) {
@@ -37,15 +36,15 @@ func TestRegistrationWithValidCodeOpensAccount(t *testing.T) {
 }
 
 func TestPasswordIsNotStoredReadable(t *testing.T) {
-	const sifre = "cok-gizli-sifre"
+	const password = "cok-gizli-sifre"
 	e := newEnv(true)
-	e.signUp(t, "omer@example.com", sifre)
+	e.signUp(t, "omer@example.com", password)
 
 	u := e.users.get(t, "omer@example.com")
-	if u.PasswordHash == sifre {
+	if u.PasswordHash == password {
 		t.Error("şifre açık saklandı (ADR-0027 kural 8)")
 	}
-	if strings.Contains(u.PasswordHash, sifre) {
+	if strings.Contains(u.PasswordHash, password) {
 		// Burada sahte özütleyici kullanıldığı için bu kontrol zayıf;
 		// gerçek bcrypt'in testi infrastructure tarafında.
 		t.Log("sahte özütleyici girdiyi taşıyor — gerçek testi " +
@@ -87,7 +86,8 @@ func TestMissingCodeIsRejected(t *testing.T) {
 	}
 	// Kodsuz istek deneme sayacını ARTTIRMAMALI: hiç kod gelmemişse
 	// denemeden sayılacak bir şey yok.
-	v, err := e.verifications.FindByEmail(context.Background(), "omer@example.com")
+	v, err := e.verifications.Find(
+		context.Background(), "omer@example.com", domain.PurposeRegister)
 	if err != nil {
 		t.Fatalf("doğrulama kaydı bulunamadı: %v", err)
 	}
@@ -181,7 +181,7 @@ func TestRegisteringTakenEmailLeavesExistingAccountUntouched(t *testing.T) {
 
 func TestInvalidFieldsAreRejectedBeforeCodeIsConsumed(t *testing.T) {
 	cases := []struct {
-		ad       string
+		name     string
 		req      command.RegisterRequest
 		beklenen string
 	}{
@@ -201,7 +201,7 @@ func TestInvalidFieldsAreRejectedBeforeCodeIsConsumed(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		t.Run(c.ad, func(t *testing.T) {
+		t.Run(c.name, func(t *testing.T) {
 			e := newEnv(true)
 			code := e.askCode(t, "omer@example.com")
 
@@ -291,5 +291,47 @@ func TestRegisteredUserCanUseProtectedEndpoints(t *testing.T) {
 	}
 	if userID != resp.User.ID {
 		t.Errorf("jeton başka kullanıcıyı taşıyor: %q", userID)
+	}
+}
+
+func TestPasswordResetCodeIsNotAcceptedForRegistration(t *testing.T) {
+	// Kayıt için üretilmiş kod ile şifre sıfırlama kodu BİRBİRİNİN YERİNE
+	// GEÇMİYOR. Pratikte saldırganın yine posta kutusuna erişmesi
+	// gerekiyor — yani açık değil. Ama iki akışın kodları birbirinin
+	// yerine geçiyorsa, ileride birinin kuralı değişince ötekinin ne
+	// olacağı belirsiz kalır (ADR-0030).
+	e := newEnv(true)
+	ctx := context.Background()
+	email := "amac@example.com"
+
+	// Yalnız ŞİFRE SIFIRLAMA kodu var; kayıt kodu hiç istenmemiş.
+	// Sahte özütleyici "ozut:" öneki koyuyor (support_test.go).
+	ozut := "ozut:123456"
+	if err := e.verifications.Upsert(ctx, domain.Verification{
+		Email:     email,
+		Purpose:   domain.PurposePasswordReset,
+		CodeHash:  ozut,
+		ExpiresAt: e.clock.Now().Add(10 * time.Minute),
+		CreatedAt: e.clock.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := e.register.Handle(ctx, &command.RegisterRequest{
+		DisplayName: "Ömer",
+		Email:       email,
+		Password:    "cok-gizli-sifre",
+		Code:        "123456",
+	})
+	if err == nil {
+		t.Fatal("şifre sıfırlama kodu kayıtta kabul edildi")
+	}
+
+	// Sıfırlama kodu HARCANMADI: yanlış akışta kullanılması onu
+	// öldürmemeli.
+	if _, err := e.verifications.Find(
+		ctx, email, domain.PurposePasswordReset,
+	); err != nil {
+		t.Errorf("sıfırlama kodu yanlış akışta harcandı: %v", err)
 	}
 }

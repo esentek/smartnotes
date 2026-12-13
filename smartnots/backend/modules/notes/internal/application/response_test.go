@@ -1,6 +1,4 @@
-// ROL:     INBOUND PORT
-//          Yanıt tiplerinin dışa ne sızdırdığını doğrular.
-// KALIP:   -
+// Yanıt tiplerinin dışa ne sızdırdığını doğrular.
 
 package application_test
 

@@ -96,3 +96,34 @@ func ErrInvalidDisplayName() *apperr.Error {
 	return apperr.Invalid("user.invalid_display_name",
 		"kullanıcı ismi en az 2, en çok 50 karakter olmalı")
 }
+
+// ErrPasswordResetUnavailable, şifre sıfırlama bu kurulumda kapalı.
+//
+// Geliştirme gönderim kipinde kod SABİT, yani kimse adresin sahibi olduğunu
+// kanıtlamıyor. Akış açık olsaydı herkes herkesin şifresini sıfırlayabilirdi
+// (ADR-0030).
+func ErrPasswordResetUnavailable() *apperr.Error {
+	return apperr.Invalid("auth.password_reset_unavailable",
+		"Şifre sıfırlama bu kurulumda kapalı: e-posta gönderimi açık değil.")
+}
+
+// ErrCurrentPasswordInvalid, verilen mevcut şifrenin yanlış olduğunu söyler.
+//
+// Girişten FARKLI olarak sebep açıkça söyleniyor: istek yapan kişinin oturumu
+// zaten açık, yani hesabın var olduğunu bilen biri. Saklanacak bir şey yok ve
+// "bir şeyler ters gitti" demek kullanıcıyı yanlış alanı düzeltmeye iter
+// (ADR-0027 kural 12 burada konu dışı).
+//
+// 401 DEĞİL 400 ve bu bir detay değil, DAVRANIŞ farkı. İstemci her 401'i
+// "oturum söndü" sayıyor: önce sessizce yenilemeyi deniyor, olmazsa
+// kullanıcıyı giriş ekranına atıyor (api/client.js). O dal bilinçli ve
+// yerinde — erişim çerezi söndüğünde sunucu "jeton yok" diyor, yani 401
+// gerçekten oturum sönmesinin işareti.
+//
+// Bu hata ise oturumla ilgili DEĞİL: oturum açık ve geçerli, yanlış olan
+// gövdedeki bir alan. 401 dönseydi kullanıcı mevcut şifresini bir kez yanlış
+// yazdığında uygulamadan ATILIRDI. Bunu yazarken istemci testi yakaladı.
+func ErrCurrentPasswordInvalid() *apperr.Error {
+	return apperr.Invalid("auth.current_password_invalid",
+		"mevcut şifreniz hatalı")
+}

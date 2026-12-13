@@ -1,6 +1,4 @@
-// ROL:     COMPOSITION
-//          pkg/config testleri.
-// KALIP:   -
+// pkg/config testleri.
 
 package config_test
 
@@ -417,6 +415,13 @@ func TestEverySettingCanBeOverriddenByEnvironment(t *testing.T) {
 	t.Setenv("AUTH_COOKIE_SECURE", "true")
 	t.Setenv("AUTH_BCRYPT_COST", "6")
 
+	// smtp kipi seçildiği için posta ayarları da zorunlu (ADR-0037).
+	t.Setenv("AUTH_SMTP_HOST", "smtp.ornek.test")
+	t.Setenv("AUTH_SMTP_PORT", "2525")
+	t.Setenv("AUTH_SMTP_FROM", "defter@ornek.test")
+	t.Setenv("AUTH_SMTP_USERNAME", "kullanici")
+	t.Setenv("AUTH_SMTP_PASSWORD", "abcd efgh ijkl mnop")
+
 	cfg, err := config.Load("")
 	if err != nil {
 		t.Fatalf("ayarlar okunamadı: %v", err)
@@ -442,6 +447,13 @@ func TestEverySettingCanBeOverriddenByEnvironment(t *testing.T) {
 		{"AUTH_DEV_CODE", cfg.Auth.DevCode, "22222"},
 		{"AUTH_COOKIE_SECURE", cfg.Auth.CookieSecure, true},
 		{"AUTH_BCRYPT_COST", cfg.Auth.BcryptCost, 6},
+		{"AUTH_SMTP_HOST", cfg.Auth.SMTPHost, "smtp.ornek.test"},
+		{"AUTH_SMTP_PORT", cfg.Auth.SMTPPort, 2525},
+		{"AUTH_SMTP_FROM", cfg.Auth.SMTPFrom, "defter@ornek.test"},
+		{"AUTH_SMTP_USERNAME", cfg.Secrets.SMTPUsername, "kullanici"},
+
+		// ŞİFRE KIRPILMADAN geliyor: uygulama şifreleri boşluk taşıyor.
+		{"AUTH_SMTP_PASSWORD", cfg.Secrets.SMTPPassword, "abcd efgh ijkl mnop"},
 	}
 	for _, c := range checks {
 		if c.got != c.want {
@@ -517,6 +529,51 @@ func TestJWTSecretIsNotLeakedIntoError(t *testing.T) {
 	}
 }
 
+// smtpEnv, smtp kipinin zorunlu kıldığı beş ayarı verir (ADR-0037).
+func smtpEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv("AUTH_SMTP_HOST", "smtp.ornek.test")
+	t.Setenv("AUTH_SMTP_PORT", "587")
+	t.Setenv("AUTH_SMTP_FROM", "defter@ornek.test")
+	t.Setenv("AUTH_SMTP_USERNAME", "kullanici")
+	t.Setenv("AUTH_SMTP_PASSWORD", "gizli")
+}
+
+func TestSMTPModeRequiresItsSettings(t *testing.T) {
+	// Eksik bir ayar, kodun hiç gitmemesi demek — ve bu ancak kullanıcı
+	// kod beklerken anlaşılırdı. Açılışta patlıyor (ADR-0037).
+	setRequiredEnv(t)
+	t.Setenv("AUTH_VERIFICATION_MODE", "smtp")
+
+	err := mustErr(t, "")
+	for _, aranan := range []string{
+		"auth.smtp_host", "auth.smtp_from",
+		"AUTH_SMTP_USERNAME", "AUTH_SMTP_PASSWORD",
+	} {
+		if !strings.Contains(err.Error(), aranan) {
+			t.Errorf("hata %s'den söz etmiyor: %v", aranan, err)
+		}
+	}
+}
+
+func TestSMTPCredentialsAreNotWrittenToTheError(t *testing.T) {
+	// Kimlik bilgisi sızmamalı: hata yalnız HANGİ ayarın eksik olduğunu
+	// söyler, değerini değil (ADR-0027 kural 22).
+	setRequiredEnv(t)
+	t.Setenv("AUTH_VERIFICATION_MODE", "smtp")
+	t.Setenv("AUTH_SMTP_HOST", "smtp.ornek.test")
+	t.Setenv("AUTH_SMTP_USERNAME", "gizli-kullanici")
+	t.Setenv("AUTH_SMTP_PASSWORD", "gizli-sifre")
+	// FROM eksik: hata bundan doğuyor.
+
+	err := mustErr(t, "")
+	for _, sir := range []string{"gizli-kullanici", "gizli-sifre"} {
+		if strings.Contains(err.Error(), sir) {
+			t.Errorf("kimlik bilgisi hata mesajına yazıldı: %v", err)
+		}
+	}
+}
+
 func TestDevVerificationModeIsRefusedInProduction(t *testing.T) {
 	setRequiredEnv(t)
 	t.Setenv("APP_ENVIRONMENT", "production")
@@ -533,6 +590,7 @@ func TestDevVerificationModeIsRefusedInProduction(t *testing.T) {
 
 func TestInsecureCookieIsRefusedInProduction(t *testing.T) {
 	setRequiredEnv(t)
+	smtpEnv(t)
 	t.Setenv("APP_ENVIRONMENT", "production")
 	t.Setenv("AUTH_VERIFICATION_MODE", "smtp")
 	t.Setenv("AUTH_COOKIE_SECURE", "false")

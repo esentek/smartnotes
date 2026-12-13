@@ -59,13 +59,13 @@ type FileStore interface {
 	// YOL BURADA ÜRETİLİYOR ve kullanıcının yazdığı hiçbir dize ona
 	// girmiyor: `<kök>/<userID>/<fileID><uzantı>`. Not başlığı klasör
 	// adı olsaydı yol aşımının klasik kapısı açılırdı (ADR-0033).
-	Write(ctx context.Context, userID, fileID, uzanti string, r io.Reader) (int64, error)
+	Write(ctx context.Context, userID, fileID, ext string, r io.Reader) (int64, error)
 
 	// Open, baytları okumak için açar. Kapatmak ÇAĞIRANIN işi.
-	Open(ctx context.Context, userID, fileID, uzanti string) (io.ReadCloser, error)
+	Open(ctx context.Context, userID, fileID, ext string) (io.ReadCloser, error)
 
 	// Remove, dosyayı siler. Künye kaydı yazılamadığında çağrılıyor;
 	// başarısız olursa diskte öksüz bir dosya kalıyor ve bu kabul
 	// edilmiş bir bedel (ADR-0033).
-	Remove(ctx context.Context, userID, fileID, uzanti string) error
+	Remove(ctx context.Context, userID, fileID, ext string) error
 }

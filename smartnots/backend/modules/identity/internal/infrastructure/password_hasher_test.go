@@ -1,6 +1,4 @@
-// ROL:     DRIVEN ADAPTER
-//          infrastructure/password_hasher.go testleri.
-// KALIP:   -
+// infrastructure/password_hasher.go testleri.
 
 package infrastructure_test
 
@@ -31,13 +29,13 @@ func newHasher(t *testing.T) *infrastructure.PasswordHasher {
 
 func TestHashedPasswordComparesBack(t *testing.T) {
 	h := newHasher(t)
-	const sifre = "gizli-sifre-123"
+	const password = "gizli-sifre-123"
 
-	hash, err := h.Hash(sifre)
+	hash, err := h.Hash(password)
 	if err != nil {
 		t.Fatalf("özüt alınamadı: %v", err)
 	}
-	if !h.Compare(hash, sifre) {
+	if !h.Compare(hash, password) {
 		t.Error("doğru şifre eşleşmedi")
 	}
 	if h.Compare(hash, "yanlis-sifre-123") {
@@ -49,13 +47,13 @@ func TestHashDoesNotContainThePassword(t *testing.T) {
 	// Özüt şifreyi İÇERMEMELİ: içerseydi veritabanını okuyan biri şifreyi
 	// doğrudan görürdü (ADR-0027 kural 8).
 	h := newHasher(t)
-	const sifre = "cok-ozel-bir-sifre"
+	const password = "cok-ozel-bir-sifre"
 
-	hash, err := h.Hash(sifre)
+	hash, err := h.Hash(password)
 	if err != nil {
 		t.Fatalf("özüt alınamadı: %v", err)
 	}
-	if strings.Contains(hash, sifre) {
+	if strings.Contains(hash, password) {
 		t.Errorf("özüt şifreyi içeriyor: %q", hash)
 	}
 	// Parçalarını da içermemeli.
@@ -69,13 +67,13 @@ func TestSamePasswordProducesDifferentHashes(t *testing.T) {
 	// şifreyi kullanan iki kullanıcı veritabanında aynı satırı taşırdı ve
 	// bir kez kırılan şifre ikisini birden açardı.
 	h := newHasher(t)
-	const sifre = "gizli-sifre-123"
+	const password = "gizli-sifre-123"
 
-	a, err := h.Hash(sifre)
+	a, err := h.Hash(password)
 	if err != nil {
 		t.Fatalf("birinci özüt: %v", err)
 	}
-	b, err := h.Hash(sifre)
+	b, err := h.Hash(password)
 	if err != nil {
 		t.Fatalf("ikinci özüt: %v", err)
 	}
@@ -84,7 +82,7 @@ func TestSamePasswordProducesDifferentHashes(t *testing.T) {
 		t.Error("aynı şifre iki kez aynı özütü verdi — tuz eklenmiyor")
 	}
 	// Yine de ikisi de doğrulanmalı.
-	if !h.Compare(a, sifre) || !h.Compare(b, sifre) {
+	if !h.Compare(a, password) || !h.Compare(b, password) {
 		t.Error("tuzlu özütler doğrulanmadı")
 	}
 }

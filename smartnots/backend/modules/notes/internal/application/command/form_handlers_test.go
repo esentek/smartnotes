@@ -1,8 +1,6 @@
-// ROL:     INBOUND PORT
-//          Dil notu use case'lerinin testleri: yapıştırmadan form
-//          yazma, tazelemenin tek halka tutması ve kullanıcının
-//          düzenini koruması, formun düzeni ve ipliğin parça sırası.
-// KALIP:   -
+// Dil notu use case'lerinin testleri: yapıştırmadan form
+// yazma, tazelemenin tek halka tutması ve kullanıcının
+// düzenini koruması, formun düzeni ve ipliğin parça sırası.
 
 package command_test
 
@@ -15,19 +13,19 @@ import (
 )
 
 // yapistirma, dil modelinin verdiği cevabın gerçekçi hâli.
-func yapistirma(kayitlar string) string {
+func yapistirma(entries string) string {
 	return "Şöyle açıklayayım, sonra JSON'u veriyorum:\n\n" +
 		"```json\n" +
 		`{"schemaId":"sentence",` +
 		`"text":"aggregate is a cluster of domain objects",` +
 		`"translation":"aggregate, alan nesnelerinin bir kümesidir",` +
 		`"meaning":"Bir sınır içinde tutulan nesneler bütünü.",` +
-		`"entries":[` + kayitlar + `]}` +
+		`"entries":[` + entries + `]}` +
 		"\n```\n"
 }
 
-func kayitJSON(soru, cevap string) string {
-	return `{"title":"baslik","question":"` + soru + `","answer":"` + cevap + `"}`
+func entryJSON(question, answer string) string {
+	return `{"title":"baslik","question":"` + question + `","answer":"` + answer + `"}`
 }
 
 // formOrtami, dil notu testleri için not ve açıklama hazırlar.
@@ -35,19 +33,19 @@ func formOrtami(t *testing.T) (*notOrtam, string, string) {
 	t.Helper()
 
 	e := notKur()
-	baslikID := e.baslik(t, kullanici, "Yazılım")
-	notID := e.not(t, kullanici, baslikID, "Aggregate nedir", domain.StatusToRead)
+	topicID := e.title(t, kullanici, "Yazılım")
+	notID := e.not(t, kullanici, topicID, "Aggregate nedir", domain.StatusToRead)
 
-	aciklamaID, err := e.notes.AddAnnotation(
+	annotationID, err := e.notes.AddAnnotation(
 		context.Background(), kullanici, notID, "aggregate is a cluster")
 	if err != nil {
 		t.Fatalf("test kurgusu: açıklama açılamadı: %v", err)
 	}
-	return e, notID, aciklamaID
+	return e, notID, annotationID
 }
 
 // dilNotu, notun ipliğindeki dil notunu bulur.
-func dilNotu(t *testing.T, e *notOrtam, notID, aciklamaID string) domain.Turn {
+func languageNote(t *testing.T, e *notOrtam, notID, annotationID string) domain.Turn {
 	t.Helper()
 
 	n, err := e.notes.FindByID(context.Background(), kullanici, notID)
@@ -55,7 +53,7 @@ func dilNotu(t *testing.T, e *notOrtam, notID, aciklamaID string) domain.Turn {
 		t.Fatalf("not okunamadı: %v", err)
 	}
 	for _, a := range n.Annotations {
-		if a.ID != aciklamaID {
+		if a.ID != annotationID {
 			continue
 		}
 		if f := domain.FormTurn(a); f != nil {
@@ -70,19 +68,19 @@ func dilNotu(t *testing.T, e *notOrtam, notID, aciklamaID string) domain.Turn {
 // --- Yapıştırmadan dil notu ---
 
 func TestPastedAnswerBecomesALanguageNote(t *testing.T) {
-	e, notID, aciklamaID := formOrtami(t)
+	e, notID, annotationID := formOrtami(t)
 
 	_, err := e.setForm.Handle(oturum(kullanici), &command.SetFormRequest{
 		ID:           notID,
-		AnnotationID: aciklamaID,
+		AnnotationID: annotationID,
 		SchemaID:     domain.SchemaSentence,
-		Pasted:       yapistirma(kayitJSON("neden of alıyor", "ilgi kurar")),
+		Pasted:       yapistirma(entryJSON("neden of alıyor", "ilgi kurar")),
 	})
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
 
-	tur := dilNotu(t, e, notID, aciklamaID)
+	tur := languageNote(t, e, notID, annotationID)
 	if tur.Kind != domain.TurnKindForm {
 		t.Errorf("halka türü %q", tur.Kind)
 	}
@@ -101,11 +99,11 @@ func TestUnrecognizedPasteIsRejectedAndNothingIsStored(t *testing.T) {
 	// Bu kutu yalnız dil notu için: tanınmayan metin SESSİZCE serbest
 	// halkaya düşmüyor, çünkü kullanıcı yanlış kutuya yapıştırmış olur
 	// ve istemediği yere kayıt açılırdı.
-	e, notID, aciklamaID := formOrtami(t)
+	e, notID, annotationID := formOrtami(t)
 
 	_, err := e.setForm.Handle(oturum(kullanici), &command.SetFormRequest{
 		ID:           notID,
-		AnnotationID: aciklamaID,
+		AnnotationID: annotationID,
 		SchemaID:     domain.SchemaSentence,
 		Pasted:       "Bu cümle şu anlama geliyor, gramer olarak da özne yüklem.",
 	})
@@ -115,18 +113,18 @@ func TestUnrecognizedPasteIsRejectedAndNothingIsStored(t *testing.T) {
 
 	n, _ := e.notes.FindByID(context.Background(), kullanici, notID)
 	for _, a := range n.Annotations {
-		if a.ID == aciklamaID && len(a.Turns) != 0 {
+		if a.ID == annotationID && len(a.Turns) != 0 {
 			t.Errorf("reddedilen yapıştırma kayıt açtı: %v", a.Turns)
 		}
 	}
 }
 
 func TestLanguageNoteOnAnotherAccountsNoteIsRejected(t *testing.T) {
-	e, notID, aciklamaID := formOrtami(t)
+	e, notID, annotationID := formOrtami(t)
 
 	_, err := e.setForm.Handle(oturum(digeri), &command.SetFormRequest{
 		ID:           notID,
-		AnnotationID: aciklamaID,
+		AnnotationID: annotationID,
 		SchemaID:     domain.SchemaSentence,
 		Pasted:       yapistirma(""),
 	})
@@ -138,23 +136,23 @@ func TestLanguageNoteOnAnotherAccountsNoteIsRejected(t *testing.T) {
 // --- Tazeleme ---
 
 func TestSecondPasteRefreshesInsteadOfAdding(t *testing.T) {
-	e, notID, aciklamaID := formOrtami(t)
+	e, notID, annotationID := formOrtami(t)
 	oturumu := oturum(kullanici)
 
-	ilk := &command.SetFormRequest{
-		ID: notID, AnnotationID: aciklamaID, SchemaID: domain.SchemaSentence,
-		Pasted: yapistirma(kayitJSON("birinci soru", "birinci cevap")),
+	first := &command.SetFormRequest{
+		ID: notID, AnnotationID: annotationID, SchemaID: domain.SchemaSentence,
+		Pasted: yapistirma(entryJSON("birinci soru", "birinci cevap")),
 	}
-	if _, err := e.setForm.Handle(oturumu, ilk); err != nil {
+	if _, err := e.setForm.Handle(oturumu, first); err != nil {
 		t.Fatal(err)
 	}
-	ilkHalka := dilNotu(t, e, notID, aciklamaID)
+	firstTurn := languageNote(t, e, notID, annotationID)
 
 	ikinci := &command.SetFormRequest{
-		ID: notID, AnnotationID: aciklamaID, SchemaID: domain.SchemaSentence,
+		ID: notID, AnnotationID: annotationID, SchemaID: domain.SchemaSentence,
 		Pasted: yapistirma(
-			kayitJSON("birinci soru", "birinci cevap") + "," +
-				kayitJSON("ikinci soru", "ikinci cevap")),
+			entryJSON("birinci soru", "birinci cevap") + "," +
+				entryJSON("ikinci soru", "ikinci cevap")),
 	}
 	got, err := e.setForm.Handle(oturumu, ikinci)
 	if err != nil {
@@ -162,57 +160,57 @@ func TestSecondPasteRefreshesInsteadOfAdding(t *testing.T) {
 	}
 
 	// Tek dil notu kalmalı.
-	var formSayisi int
+	var formCount int
 	for _, a := range got.Annotations {
-		if a.ID != aciklamaID {
+		if a.ID != annotationID {
 			continue
 		}
 		for _, tur := range a.Turns {
 			if tur.Kind == domain.TurnKindForm {
-				formSayisi++
+				formCount++
 			}
 		}
 	}
-	if formSayisi != 1 {
-		t.Fatalf("iplikte %d dil notu var, beklenen 1", formSayisi)
+	if formCount != 1 {
+		t.Fatalf("iplikte %d dil notu var, beklenen 1", formCount)
 	}
 
-	son := dilNotu(t, e, notID, aciklamaID)
-	if son.ID != ilkHalka.ID {
-		t.Errorf("tazeleme yeni halka açtı: %q -> %q", ilkHalka.ID, son.ID)
+	last := languageNote(t, e, notID, annotationID)
+	if last.ID != firstTurn.ID {
+		t.Errorf("tazeleme yeni halka açtı: %q -> %q", firstTurn.ID, last.ID)
 	}
-	if son.Seq != ilkHalka.Seq {
+	if last.Seq != firstTurn.Seq {
 		t.Errorf("tazeleme sıra numarasını değiştirdi: %d -> %d",
-			ilkHalka.Seq, son.Seq)
+			firstTurn.Seq, last.Seq)
 	}
-	if len(son.Form.Entries) != 2 {
-		t.Errorf("kayıt sayısı: %d", len(son.Form.Entries))
+	if len(last.Form.Entries) != 2 {
+		t.Errorf("kayıt sayısı: %d", len(last.Form.Entries))
 	}
 }
 
 func TestRefreshKeepsFreeTurns(t *testing.T) {
 	// Kullanıcının kendi yazısı AYRI serbest halkada yaşıyor; tazeleme
 	// onu silmemeli (design → karar 8).
-	e, notID, aciklamaID := formOrtami(t)
+	e, notID, annotationID := formOrtami(t)
 	oturumu := oturum(kullanici)
 
 	if _, err := e.setForm.Handle(oturumu, &command.SetFormRequest{
-		ID: notID, AnnotationID: aciklamaID, SchemaID: domain.SchemaSentence,
+		ID: notID, AnnotationID: annotationID, SchemaID: domain.SchemaSentence,
 		Pasted: yapistirma(""),
 	}); err != nil {
 		t.Fatal(err)
 	}
 
 	if _, err := e.addTurn.Handle(oturumu, &command.AddTurnRequest{
-		ID: notID, AnnotationID: aciklamaID,
-		Payload: anGovde(anYazi("ben cluster'ı fiil sanıyordum")),
+		ID: notID, AnnotationID: annotationID,
+		Payload: docOf(textOf("ben cluster'ı fiil sanıyordum")),
 	}); err != nil {
 		t.Fatal(err)
 	}
 
 	if _, err := e.setForm.Handle(oturumu, &command.SetFormRequest{
-		ID: notID, AnnotationID: aciklamaID, SchemaID: domain.SchemaSentence,
-		Pasted: yapistirma(kayitJSON("yeni soru", "yeni cevap")),
+		ID: notID, AnnotationID: annotationID, SchemaID: domain.SchemaSentence,
+		Pasted: yapistirma(entryJSON("yeni soru", "yeni cevap")),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +218,7 @@ func TestRefreshKeepsFreeTurns(t *testing.T) {
 	n, _ := e.notes.FindByID(context.Background(), kullanici, notID)
 	var serbest int
 	for _, a := range n.Annotations {
-		if a.ID != aciklamaID {
+		if a.ID != annotationID {
 			continue
 		}
 		for _, tur := range a.Turns {
@@ -240,19 +238,19 @@ func TestRefreshKeepsFreeTurns(t *testing.T) {
 func TestRefreshKeepsFieldOrderAndGroups(t *testing.T) {
 	// Tazelemenin asıl sınavı: alan sırası ve gruplama kullanıcının
 	// kendi işi, dil modeli onları üretmiyor.
-	e, notID, aciklamaID := formOrtami(t)
+	e, notID, annotationID := formOrtami(t)
 	oturumu := oturum(kullanici)
 
 	if _, err := e.setForm.Handle(oturumu, &command.SetFormRequest{
-		ID: notID, AnnotationID: aciklamaID, SchemaID: domain.SchemaSentence,
-		Pasted: yapistirma(kayitJSON("duran soru", "cevap")),
+		ID: notID, AnnotationID: annotationID, SchemaID: domain.SchemaSentence,
+		Pasted: yapistirma(entryJSON("duran soru", "cevap")),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	halka := dilNotu(t, e, notID, aciklamaID)
+	turn := languageNote(t, e, notID, annotationID)
 
 	if _, err := e.setLayout.Handle(oturumu, &command.SetFormLayoutRequest{
-		ID: notID, AnnotationID: aciklamaID, TurnID: halka.ID,
+		ID: notID, AnnotationID: annotationID, TurnID: turn.ID,
 		FieldOrder: []string{domain.FieldMeaning, domain.FieldText},
 		Groups: []domain.EntryGroup{
 			{Title: "Gramer", Questions: []string{"duran soru"}},
@@ -263,79 +261,79 @@ func TestRefreshKeepsFieldOrderAndGroups(t *testing.T) {
 
 	// Tazele: eski kayıt duruyor, bir yeni kayıt geliyor.
 	if _, err := e.setForm.Handle(oturumu, &command.SetFormRequest{
-		ID: notID, AnnotationID: aciklamaID, SchemaID: domain.SchemaSentence,
+		ID: notID, AnnotationID: annotationID, SchemaID: domain.SchemaSentence,
 		Pasted: yapistirma(
-			kayitJSON("duran soru", "cevap") + "," +
-				kayitJSON("yeni soru", "yeni cevap")),
+			entryJSON("duran soru", "cevap") + "," +
+				entryJSON("yeni soru", "yeni cevap")),
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	son := dilNotu(t, e, notID, aciklamaID)
-	if son.Form.FieldOrder[0] != domain.FieldMeaning {
-		t.Errorf("alan sırası tazelemede sıfırlandı: %v", son.Form.FieldOrder)
+	last := languageNote(t, e, notID, annotationID)
+	if last.Form.FieldOrder[0] != domain.FieldMeaning {
+		t.Errorf("alan sırası tazelemede sıfırlandı: %v", last.Form.FieldOrder)
 	}
-	if len(son.Form.Groups) != 1 {
-		t.Fatalf("gruplama tazelemede kayboldu: %v", son.Form.Groups)
+	if len(last.Form.Groups) != 1 {
+		t.Fatalf("gruplama tazelemede kayboldu: %v", last.Form.Groups)
 	}
-	if len(son.Form.Groups[0].Questions) != 1 ||
-		son.Form.Groups[0].Questions[0] != "duran soru" {
-		t.Errorf("grubun kaydı değişti: %v", son.Form.Groups[0].Questions)
+	if len(last.Form.Groups[0].Questions) != 1 ||
+		last.Form.Groups[0].Questions[0] != "duran soru" {
+		t.Errorf("grubun kaydı değişti: %v", last.Form.Groups[0].Questions)
 	}
 }
 
 func TestRefreshKeepsTheUserGivenLabel(t *testing.T) {
 	// Ad kullanıcının kendi işi; dil modeli onu üretmiyor. Taşınmasaydı
 	// her yapıştırmada silinirdi.
-	e, notID, aciklamaID := formOrtami(t)
+	e, notID, annotationID := formOrtami(t)
 	oturumu := oturum(kullanici)
 
 	if _, err := e.setForm.Handle(oturumu, &command.SetFormRequest{
-		ID: notID, AnnotationID: aciklamaID, SchemaID: domain.SchemaSentence,
+		ID: notID, AnnotationID: annotationID, SchemaID: domain.SchemaSentence,
 		Pasted: yapistirma(""),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	halka := dilNotu(t, e, notID, aciklamaID)
+	turn := languageNote(t, e, notID, annotationID)
 
 	if _, err := e.setLayout.Handle(oturumu, &command.SetFormLayoutRequest{
-		ID: notID, AnnotationID: aciklamaID, TurnID: halka.ID,
+		ID: notID, AnnotationID: annotationID, TurnID: turn.ID,
 		Label: "cluster kalıbı",
 	}); err != nil {
 		t.Fatal(err)
 	}
 
 	if _, err := e.setForm.Handle(oturumu, &command.SetFormRequest{
-		ID: notID, AnnotationID: aciklamaID, SchemaID: domain.SchemaSentence,
-		Pasted: yapistirma(kayitJSON("yeni soru", "yeni cevap")),
+		ID: notID, AnnotationID: annotationID, SchemaID: domain.SchemaSentence,
+		Pasted: yapistirma(entryJSON("yeni soru", "yeni cevap")),
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	son := dilNotu(t, e, notID, aciklamaID)
-	if son.Form.Label != "cluster kalıbı" {
-		t.Errorf("ad tazelemede silindi: %q", son.Form.Label)
+	last := languageNote(t, e, notID, annotationID)
+	if last.Form.Label != "cluster kalıbı" {
+		t.Errorf("ad tazelemede silindi: %q", last.Form.Label)
 	}
 }
 
 func TestRefreshDropsGroupedQuestionThatDisappeared(t *testing.T) {
 	// Dil modeli bir kaydı atlarsa o soru grubundan DÜŞER; yerine
 	// başka bir kayıt geçip yanlış grupta görünmez.
-	e, notID, aciklamaID := formOrtami(t)
+	e, notID, annotationID := formOrtami(t)
 	oturumu := oturum(kullanici)
 
 	if _, err := e.setForm.Handle(oturumu, &command.SetFormRequest{
-		ID: notID, AnnotationID: aciklamaID, SchemaID: domain.SchemaSentence,
+		ID: notID, AnnotationID: annotationID, SchemaID: domain.SchemaSentence,
 		Pasted: yapistirma(
-			kayitJSON("kaybolacak soru", "cevap") + "," +
-				kayitJSON("duran soru", "cevap")),
+			entryJSON("kaybolacak soru", "cevap") + "," +
+				entryJSON("duran soru", "cevap")),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	halka := dilNotu(t, e, notID, aciklamaID)
+	turn := languageNote(t, e, notID, annotationID)
 
 	if _, err := e.setLayout.Handle(oturumu, &command.SetFormLayoutRequest{
-		ID: notID, AnnotationID: aciklamaID, TurnID: halka.ID,
+		ID: notID, AnnotationID: annotationID, TurnID: turn.ID,
 		Groups: []domain.EntryGroup{
 			{Title: "Gramer", Questions: []string{"kaybolacak soru", "duran soru"}},
 		},
@@ -345,19 +343,19 @@ func TestRefreshDropsGroupedQuestionThatDisappeared(t *testing.T) {
 
 	// Dil modeli bu sefer ilk kaydı atladı.
 	if _, err := e.setForm.Handle(oturumu, &command.SetFormRequest{
-		ID: notID, AnnotationID: aciklamaID, SchemaID: domain.SchemaSentence,
-		Pasted: yapistirma(kayitJSON("duran soru", "cevap")),
+		ID: notID, AnnotationID: annotationID, SchemaID: domain.SchemaSentence,
+		Pasted: yapistirma(entryJSON("duran soru", "cevap")),
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	son := dilNotu(t, e, notID, aciklamaID)
-	if len(son.Form.Groups) != 1 {
-		t.Fatalf("grup sayısı: %d", len(son.Form.Groups))
+	last := languageNote(t, e, notID, annotationID)
+	if len(last.Form.Groups) != 1 {
+		t.Fatalf("grup sayısı: %d", len(last.Form.Groups))
 	}
-	sorular := son.Form.Groups[0].Questions
-	if len(sorular) != 1 || sorular[0] != "duran soru" {
-		t.Errorf("kaybolan soru gruptan düşmedi: %v", sorular)
+	questions := last.Form.Groups[0].Questions
+	if len(questions) != 1 || questions[0] != "duran soru" {
+		t.Errorf("kaybolan soru gruptan düşmedi: %v", questions)
 	}
 }
 
@@ -366,18 +364,18 @@ func TestRefreshDropsGroupedQuestionThatDisappeared(t *testing.T) {
 func TestLayoutRejectsATurnThatIsNotTheLanguageNote(t *testing.T) {
 	// Başka bir halkanın kimliğiyle gelen istek sessizce dil notunu
 	// değiştirmemeli.
-	e, notID, aciklamaID := formOrtami(t)
+	e, notID, annotationID := formOrtami(t)
 	oturumu := oturum(kullanici)
 
 	if _, err := e.setForm.Handle(oturumu, &command.SetFormRequest{
-		ID: notID, AnnotationID: aciklamaID, SchemaID: domain.SchemaSentence,
+		ID: notID, AnnotationID: annotationID, SchemaID: domain.SchemaSentence,
 		Pasted: yapistirma(""),
 	}); err != nil {
 		t.Fatal(err)
 	}
 
 	if _, err := e.setLayout.Handle(oturumu, &command.SetFormLayoutRequest{
-		ID: notID, AnnotationID: aciklamaID, TurnID: "baska-halka",
+		ID: notID, AnnotationID: annotationID, TurnID: "baska-halka",
 		FieldOrder: []string{domain.FieldMeaning},
 	}); err == nil {
 		t.Error("yanlış halka kimliğiyle düzen yazıldı")
@@ -387,10 +385,10 @@ func TestLayoutRejectsATurnThatIsNotTheLanguageNote(t *testing.T) {
 // --- İpliğin parça sırası ---
 
 func TestPartOrderIsStored(t *testing.T) {
-	e, notID, aciklamaID := formOrtami(t)
+	e, notID, annotationID := formOrtami(t)
 
 	got, err := e.setParts.Handle(oturum(kullanici), &command.SetPartOrderRequest{
-		ID: notID, AnnotationID: aciklamaID,
+		ID: notID, AnnotationID: annotationID,
 		PartOrder: []string{domain.PartForm, domain.PartTags},
 	})
 	if err != nil {
@@ -398,7 +396,7 @@ func TestPartOrderIsStored(t *testing.T) {
 	}
 
 	for _, a := range got.Annotations {
-		if a.ID != aciklamaID {
+		if a.ID != annotationID {
 			continue
 		}
 		if len(a.PartOrder) != 3 {
@@ -415,17 +413,17 @@ func TestPartOrderIsStored(t *testing.T) {
 
 func TestUnknownPartNameFallsBackInsteadOfFailing(t *testing.T) {
 	// Sıra bozuk diye ipliği çizmemek olmaz.
-	e, notID, aciklamaID := formOrtami(t)
+	e, notID, annotationID := formOrtami(t)
 
 	got, err := e.setParts.Handle(oturum(kullanici), &command.SetPartOrderRequest{
-		ID: notID, AnnotationID: aciklamaID,
+		ID: notID, AnnotationID: annotationID,
 		PartOrder: []string{"bölüm", "uydurma"},
 	})
 	if err != nil {
 		t.Fatalf("tanınmayan parça adı hata verdi: %v", err)
 	}
 	for _, a := range got.Annotations {
-		if a.ID == aciklamaID && a.PartOrder[0] != domain.PartTags {
+		if a.ID == annotationID && a.PartOrder[0] != domain.PartTags {
 			t.Errorf("varsayılana düşülmedi: %v", a.PartOrder)
 		}
 	}
@@ -435,32 +433,32 @@ func TestUnknownPartNameFallsBackInsteadOfFailing(t *testing.T) {
 
 func TestLanguageNoteIsDeletedLikeAnyTurn(t *testing.T) {
 	// Dil notunun AYRI bir silme ucu yok: o da bir halka.
-	e, notID, aciklamaID := formOrtami(t)
+	e, notID, annotationID := formOrtami(t)
 	oturumu := oturum(kullanici)
 
 	if _, err := e.setForm.Handle(oturumu, &command.SetFormRequest{
-		ID: notID, AnnotationID: aciklamaID, SchemaID: domain.SchemaSentence,
+		ID: notID, AnnotationID: annotationID, SchemaID: domain.SchemaSentence,
 		Pasted: yapistirma(""),
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.addTurn.Handle(oturumu, &command.AddTurnRequest{
-		ID: notID, AnnotationID: aciklamaID,
-		Payload: anGovde(anYazi("kendi notum")),
+		ID: notID, AnnotationID: annotationID,
+		Payload: docOf(textOf("kendi notum")),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	halka := dilNotu(t, e, notID, aciklamaID)
+	turn := languageNote(t, e, notID, annotationID)
 
 	got, err := e.delTurn.Handle(oturumu, &command.DeleteTurnRequest{
-		ID: notID, AnnotationID: aciklamaID, TurnID: halka.ID,
+		ID: notID, AnnotationID: annotationID, TurnID: turn.ID,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	for _, a := range got.Annotations {
-		if a.ID != aciklamaID {
+		if a.ID != annotationID {
 			continue
 		}
 		if domain.FormTurn(a) != nil {

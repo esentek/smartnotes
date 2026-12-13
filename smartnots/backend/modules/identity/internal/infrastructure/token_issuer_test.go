@@ -1,6 +1,4 @@
-// ROL:     DRIVEN ADAPTER
-//          infrastructure/token_issuer.go testleri.
-// KALIP:   -
+// infrastructure/token_issuer.go testleri.
 
 package infrastructure_test
 
@@ -77,23 +75,23 @@ func TestTokenCarriesNoPersonalData(t *testing.T) {
 	}
 
 	// Jetonun orta parçası (payload) base64; imzaya gerek olmadan okunuyor.
-	parçalar := strings.Split(token, ".")
-	if len(parçalar) != 3 {
-		t.Fatalf("jeton üç parçalı değil: %d", len(parçalar))
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		t.Fatalf("jeton üç parçalı değil: %d", len(parts))
 	}
-	raw, err := base64.RawURLEncoding.DecodeString(parçalar[1])
+	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
 	if err != nil {
 		t.Fatalf("yük çözülemedi: %v", err)
 	}
-	yük := string(raw)
+	payload := string(raw)
 
 	for _, yasak := range []string{"@", "example.com", "Ömer", "displayName", "email"} {
-		if strings.Contains(yük, yasak) {
-			t.Errorf("jeton %q içeriyor: %s", yasak, yük)
+		if strings.Contains(payload, yasak) {
+			t.Errorf("jeton %q içeriyor: %s", yasak, payload)
 		}
 	}
-	if !strings.Contains(yük, "kullanici-1") {
-		t.Errorf("jeton kullanıcı kimliğini taşımıyor: %s", yük)
+	if !strings.Contains(payload, "kullanici-1") {
+		t.Errorf("jeton kullanıcı kimliğini taşımıyor: %s", payload)
 	}
 }
 
@@ -177,24 +175,24 @@ func TestTamperedTokenIsRejected(t *testing.T) {
 		t.Fatalf("jeton üretilemedi: %v", err)
 	}
 
-	parçalar := strings.Split(token, ".")
-	if len(parçalar) != 3 {
-		t.Fatalf("jeton üç parçalı değil: %d", len(parçalar))
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		t.Fatalf("jeton üç parçalı değil: %d", len(parts))
 	}
 
 	// Yükü BAŞKA bir kullanıcıyla değiştiriyoruz, imzaya dokunmuyoruz.
 	// Saldırganın yapacağı şey tam olarak bu: jetonu açıp içindeki kimliği
 	// değiştirmek. İmza bunu yakalamalı.
-	sahteYük := base64.RawURLEncoding.EncodeToString([]byte(
+	fakePayload := base64.RawURLEncoding.EncodeToString([]byte(
 		`{"sub":"saldirgan","exp":99999999999}`))
-	bozuk := parçalar[0] + "." + sahteYük + "." + parçalar[2]
+	bozuk := parts[0] + "." + fakePayload + "." + parts[2]
 
 	if _, err := i.Verify(bozuk); !errors.Is(err, application.ErrTokenInvalid) {
 		t.Errorf("yükü değiştirilmiş jeton kabul edildi: %v", err)
 	}
 
 	// İmzanın kendisi bozulduğunda da reddedilmeli.
-	bozukImza := parçalar[0] + "." + parçalar[1] + ".AAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	bozukImza := parts[0] + "." + parts[1] + ".AAAAAAAAAAAAAAAAAAAAAAAAAAA"
 	if _, err := i.Verify(bozukImza); !errors.Is(err, application.ErrTokenInvalid) {
 		t.Errorf("imzası bozulmuş jeton kabul edildi: %v", err)
 	}

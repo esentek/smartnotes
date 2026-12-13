@@ -1,9 +1,7 @@
-// ROL:     INBOUND PORT
-//          Testlerin oturum kaydını özütüyle bulabilmesi için yazılmış
-//          yardımcı. Üretim kodundaki hashRefreshToken ile AYNI hesabı
-//          yapıyor; ayrı yazılmasının sebebi o fonksiyonun dışa açık
-//          olmaması.
-// KALIP:   -
+// Testlerin oturum kaydını özütüyle bulabilmesi için yazılmış
+// yardımcı. Üretim kodundaki hashRefreshToken ile AYNI hesabı
+// yapıyor; ayrı yazılmasının sebebi o fonksiyonun dışa açık
+// olmaması.
 
 package command_test
 

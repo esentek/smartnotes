@@ -1,6 +1,4 @@
-// ROL:     INBOUND PORT
-//          command/logout_handler.go testleri.
-// KALIP:   -
+// command/logout_handler.go testleri.
 
 package command_test
 

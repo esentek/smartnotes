@@ -22,15 +22,15 @@ import (
 // KÖK BOŞ OLABİLİR: yapılandırılmamış kurulumda uygulama yine açılıyor
 // ve yalnız yükleme ucu hata veriyor.
 type DiskFileStore struct {
-	kok string
+	root string
 }
 
 // NewDiskFileStore, depoyu kurar.
-func NewDiskFileStore(kok string) *DiskFileStore {
-	return &DiskFileStore{kok: kok}
+func NewDiskFileStore(root string) *DiskFileStore {
+	return &DiskFileStore{root: root}
 }
 
-func (s *DiskFileStore) Available() bool { return s.kok != "" }
+func (s *DiskFileStore) Available() bool { return s.root != "" }
 
 // yol, dosyanın tam yolunu üretir.
 //
@@ -41,18 +41,18 @@ func (s *DiskFileStore) Available() bool { return s.kok != "" }
 //
 // Kimlikler yine de DOĞRULANIYOR. "Zaten biz ürettik" demek, bir gün
 // başka bir çağıranın gelmeyeceğini varsaymak olurdu.
-func (s *DiskFileStore) yol(userID, fileID, uzanti string) (string, error) {
+func (s *DiskFileStore) path(userID, fileID, ext string) (string, error) {
 	if !s.Available() {
 		return "", domain.ErrFileStoreUnavailable
 	}
-	if !domain.ValidFileID(fileID) || !guvenliKimlik(userID) {
+	if !domain.ValidFileID(fileID) || !safeID(userID) {
 		return "", domain.ErrFileIDInvalid
 	}
-	if uzanti == "" {
+	if ext == "" {
 		return "", domain.ErrFileTypeNotAllowed
 	}
 
-	return filepath.Join(s.kok, userID, fileID+uzanti), nil
+	return filepath.Join(s.root, userID, fileID+ext), nil
 }
 
 // guvenliKimlik, kullanıcı kimliğinin yola girebilecek bir dize olup
@@ -60,7 +60,7 @@ func (s *DiskFileStore) yol(userID, fileID, uzanti string) (string, error) {
 //
 // Mongo'nun ObjectID'si zaten bu biçimde. Kontrol, kimliğin bir gün
 // başka bir yerden gelmesi ihtimaline karşı.
-func guvenliKimlik(s string) bool {
+func safeID(s string) bool {
 	if len(s) == 0 || len(s) > 64 {
 		return false
 	}
@@ -81,9 +81,9 @@ func guvenliKimlik(s string) bool {
 // Yarım dosya en kötüsü — tarayıcı onu bozuk resim olarak çiziyor ve
 // sebebi hiçbir yerde yazmıyor.
 func (s *DiskFileStore) Write(
-	ctx context.Context, userID, fileID, uzanti string, r io.Reader,
+	ctx context.Context, userID, fileID, ext string, r io.Reader,
 ) (int64, error) {
-	hedef, err := s.yol(userID, fileID, uzanti)
+	hedef, err := s.path(userID, fileID, ext)
 	if err != nil {
 		return 0, err
 	}
@@ -92,31 +92,31 @@ func (s *DiskFileStore) Write(
 		return 0, fmt.Errorf("dosya klasörü açılamadı: %w", err)
 	}
 
-	gecici := hedef + ".tmp"
-	f, err := os.Create(gecici)
+	tempPath := hedef + ".tmp"
+	f, err := os.Create(tempPath)
 	if err != nil {
 		return 0, fmt.Errorf("dosya oluşturulamadı: %w", err)
 	}
 
-	n, kopyaHatasi := io.Copy(f, r)
-	kapatmaHatasi := f.Close()
+	n, copyErr := io.Copy(f, r)
+	closeErr := f.Close()
 
-	if kopyaHatasi != nil || kapatmaHatasi != nil {
-		_ = os.Remove(gecici)
-		if kopyaHatasi != nil {
-			return 0, fmt.Errorf("dosya yazılamadı: %w", kopyaHatasi)
+	if copyErr != nil || closeErr != nil {
+		_ = os.Remove(tempPath)
+		if copyErr != nil {
+			return 0, fmt.Errorf("dosya yazılamadı: %w", copyErr)
 		}
-		return 0, fmt.Errorf("dosya kapatılamadı: %w", kapatmaHatasi)
+		return 0, fmt.Errorf("dosya kapatılamadı: %w", closeErr)
 	}
 
 	// İptal edilmiş istek için dosya bırakılmıyor.
 	if err := ctx.Err(); err != nil {
-		_ = os.Remove(gecici)
+		_ = os.Remove(tempPath)
 		return 0, err
 	}
 
-	if err := os.Rename(gecici, hedef); err != nil {
-		_ = os.Remove(gecici)
+	if err := os.Rename(tempPath, hedef); err != nil {
+		_ = os.Remove(tempPath)
 		return 0, fmt.Errorf("dosya yerine konamadı: %w", err)
 	}
 
@@ -125,9 +125,9 @@ func (s *DiskFileStore) Write(
 
 // Open, dosyayı okumak için açar.
 func (s *DiskFileStore) Open(
-	_ context.Context, userID, fileID, uzanti string,
+	_ context.Context, userID, fileID, ext string,
 ) (io.ReadCloser, error) {
-	hedef, err := s.yol(userID, fileID, uzanti)
+	hedef, err := s.path(userID, fileID, ext)
 	if err != nil {
 		return nil, err
 	}
@@ -147,9 +147,9 @@ func (s *DiskFileStore) Open(
 
 // Remove, dosyayı siler.
 func (s *DiskFileStore) Remove(
-	_ context.Context, userID, fileID, uzanti string,
+	_ context.Context, userID, fileID, ext string,
 ) error {
-	hedef, err := s.yol(userID, fileID, uzanti)
+	hedef, err := s.path(userID, fileID, ext)
 	if err != nil {
 		return err
 	}

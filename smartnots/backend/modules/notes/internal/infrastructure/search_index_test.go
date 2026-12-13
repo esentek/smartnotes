@@ -1,8 +1,6 @@
-// ROL:     DRIVEN ADAPTER
-//          Arama dizininin GERÇEK MongoDB'ye karşı doğrulanması: dizin
-//          kuruluyor mu, Türkçe dili üzerinde mi, ve hesap kimliği
-//          verilmeyen arama gerçekten hata veriyor mu.
-// KALIP:   -
+// Arama dizininin GERÇEK MongoDB'ye karşı doğrulanması: dizin
+// kuruluyor mu, Türkçe dili üzerinde mi, ve hesap kimliği
+// verilmeyen arama gerçekten hata veriyor mu.
 
 package infrastructure_test
 
@@ -22,7 +20,7 @@ import (
 // Koleksiyon DÜŞÜRÜLÜYOR: index'ler de gidiyor ve yeniden kuruluyor,
 // yani "index gerçekten kuruluyor mu" sorusu her testte yeniden
 // sorulmuş oluyor.
-func aramaDepo(t *testing.T) *infrastructure.SearchIndex {
+func searchStore(t *testing.T) *infrastructure.SearchIndex {
 	t.Helper()
 	if paylasilanDB == nil {
 		t.Skip("Docker yok — depo testleri atlandı")
@@ -47,7 +45,7 @@ func aramaDepo(t *testing.T) *infrastructure.SearchIndex {
 // Satırların normal yolu depo metotlarından geçiyor (grup 2); bu test
 // DİZİNİ sınıyor, satır yazmayı değil, bu yüzden koleksiyona doğrudan
 // yazıyor.
-func satirYaz(t *testing.T, userID, kind, noteID, text string) {
+func writeRow(t *testing.T, userID, kind, noteID, text string) {
 	t.Helper()
 
 	_, err := paylasilanDB.Collection(infrastructure.SearchCollection).
@@ -69,7 +67,7 @@ func satirYaz(t *testing.T, userID, kind, noteID, text string) {
 // araması çalışmaz ama hiçbir hata da çıkmaz. Bu yüzden ayarın kendisi
 // sınanıyor, yalnız davranışı değil.
 func TestSearchIndexIsBuiltWithTurkishLanguage(t *testing.T) {
-	aramaDepo(t)
+	searchStore(t)
 
 	cur, err := paylasilanDB.Collection(infrastructure.SearchCollection).
 		Indexes().List(context.Background())
@@ -83,22 +81,22 @@ func TestSearchIndexIsBuiltWithTurkishLanguage(t *testing.T) {
 		t.Fatalf("index'ler çözülemedi: %v", err)
 	}
 
-	var metinDizini bson.M
-	adlar := make([]string, 0, len(dizinler))
+	var textIndex bson.M
+	names := make([]string, 0, len(dizinler))
 	for _, d := range dizinler {
-		ad, _ := d["name"].(string)
-		adlar = append(adlar, ad)
-		if ad == "user_kind_text" {
-			metinDizini = d
+		name, _ := d["name"].(string)
+		names = append(names, name)
+		if name == "user_kind_text" {
+			textIndex = d
 		}
 	}
 
-	if metinDizini == nil {
-		t.Fatalf("user_kind_text dizini kurulmamış; kurulanlar: %v", adlar)
+	if textIndex == nil {
+		t.Fatalf("user_kind_text dizini kurulmamış; kurulanlar: %v", names)
 	}
 
-	if dil, _ := metinDizini["default_language"].(string); dil != "turkish" {
-		t.Errorf("dizin dili %q, beklenen \"turkish\"", dil)
+	if lang, _ := textIndex["default_language"].(string); lang != "turkish" {
+		t.Errorf("dizin dili %q, beklenen \"turkish\"", lang)
 	}
 
 	// ANAHTAR SIRASI sınanıyor, yalnız varlığı değil: `userId` ve
@@ -107,32 +105,32 @@ func TestSearchIndexIsBuiltWithTurkishLanguage(t *testing.T) {
 	//
 	// Anahtar SIRALI bir belge (bson.D), sırasız harita değil — sıra
 	// MongoDB için anlamlı olduğu için böyle dönüyor.
-	anahtar, ok := metinDizini["key"].(bson.D)
+	key, ok := textIndex["key"].(bson.D)
 	if !ok {
 		t.Fatalf("dizin anahtarı okunamadı: %T %v",
-			metinDizini["key"], metinDizini["key"])
+			textIndex["key"], textIndex["key"])
 	}
 
-	sira := make([]string, 0, len(anahtar))
-	for _, e := range anahtar {
-		sira = append(sira, e.Key)
+	order := make([]string, 0, len(key))
+	for _, e := range key {
+		order = append(order, e.Key)
 	}
 
 	// `_fts` ve `_ftsx` MongoDB'nin metin anahtarına verdiği iç adlar;
 	// "text" alanı dizinde bu iki anahtar olarak görünüyor.
 	want := []string{"userId", "kind", "_fts", "_ftsx"}
-	if len(sira) != len(want) {
-		t.Fatalf("anahtar sırası %v, beklenen %v", sira, want)
+	if len(order) != len(want) {
+		t.Fatalf("anahtar sırası %v, beklenen %v", order, want)
 	}
 	for i := range want {
-		if sira[i] != want[i] {
-			t.Fatalf("anahtar sırası %v, beklenen %v", sira, want)
+		if order[i] != want[i] {
+			t.Fatalf("anahtar sırası %v, beklenen %v", order, want)
 		}
 	}
 
 	// Silme ve yeniden yazma dizini de kurulmuş olmalı.
-	if !strings.Contains(strings.Join(adlar, ","), "user_note_kind") {
-		t.Errorf("user_note_kind dizini kurulmamış; kurulanlar: %v", adlar)
+	if !strings.Contains(strings.Join(names, ","), "user_note_kind") {
+		t.Errorf("user_note_kind dizini kurulmamış; kurulanlar: %v", names)
 	}
 }
 
@@ -140,10 +138,10 @@ func TestSearchIndexIsBuiltWithTurkishLanguage(t *testing.T) {
 // aramanın çalıştığını doğrular. Aşağıdaki testin anlamlı olması için
 // mutlu yolun çalıştığı önce gösteriliyor.
 func TestTextSearchWorksWithAccountAndKind(t *testing.T) {
-	aramaDepo(t)
+	searchStore(t)
 
-	satirYaz(t, kullanici, "body", "n1", "aggregate tek transaction içinde")
-	satirYaz(t, kullanici, "title", "n1", "aggregate tasarımı")
+	writeRow(t, kullanici, "body", "n1", "aggregate tek transaction içinde")
+	writeRow(t, kullanici, "title", "n1", "aggregate tasarımı")
 
 	var sonuc []searchSatiri
 	cur, err := paylasilanDB.Collection(infrastructure.SearchCollection).
@@ -179,10 +177,10 @@ func TestTextSearchWorksWithAccountAndKind(t *testing.T) {
 // olanı, yani süzgeci olmayanı. Dizinin anahtar sırası bozulursa bu
 // sorgu çalışır ve test kırmızıya düşer.
 func TestSearchWithoutAccountIsRefused(t *testing.T) {
-	aramaDepo(t)
+	searchStore(t)
 
-	satirYaz(t, kullanici, "body", "n1", "aggregate tek transaction içinde")
-	satirYaz(t, digeri, "body", "n9", "başkasının aggregate notu")
+	writeRow(t, kullanici, "body", "n1", "aggregate tek transaction içinde")
+	writeRow(t, digeri, "body", "n9", "başkasının aggregate notu")
 
 	_, err := paylasilanDB.Collection(infrastructure.SearchCollection).
 		Find(context.Background(), bson.M{
@@ -202,9 +200,9 @@ func TestSearchWithoutAccountIsRefused(t *testing.T) {
 // reddedildiğini doğrular. `kind` ikinci önek anahtarı, yani o da
 // zorunlu.
 func TestSearchWithoutKindIsRefused(t *testing.T) {
-	aramaDepo(t)
+	searchStore(t)
 
-	satirYaz(t, kullanici, "body", "n1", "aggregate tek transaction")
+	writeRow(t, kullanici, "body", "n1", "aggregate tek transaction")
 
 	_, err := paylasilanDB.Collection(infrastructure.SearchCollection).
 		Find(context.Background(), bson.M{

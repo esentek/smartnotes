@@ -22,10 +22,14 @@ import (
 // Commands, durum değiştiren use case'ler.
 type Commands struct {
 	RequestVerificationCode *command.RequestVerificationCodeHandler
+	RequestPasswordReset    *command.RequestPasswordResetHandler
+	ResetPassword           *command.ResetPasswordHandler
 	Register                *command.RegisterHandler
 	Login                   *command.LoginHandler
 	RefreshSession          *command.RefreshSessionHandler
 	Logout                  *command.LogoutHandler
+	ChangePassword          *command.ChangePasswordHandler
+	ChangeDisplayName       *command.ChangeDisplayNameHandler
 }
 
 // Queries, yalnız okuyan use case'ler.
@@ -70,6 +74,24 @@ func Register(r fiber.Router, opts Options) {
 		httpserver.Serve(opts.Handlers.Commands.RequestVerificationCode,
 			fiber.StatusOK, t))
 
+	// ŞİFREMİ UNUTTUM: iki adım, ikisi de oturum İSTEMİYOR — kullanıcının
+	// oturumu zaten yok, şifresini bilmiyor.
+	//
+	// İkisi de kod isteme uçlarıyla AYNI hız sınırını kullanıyor: ikisi de
+	// e-posta gönderiyor ve ikisi de özüt hesaplıyor, yani kötüye
+	// kullanımın maliyeti aynı (ADR-0027 kural 39).
+	auth.Post("/password-reset-codes",
+		opts.Limits.CodeRequests.middleware(),
+		httpserver.Serve(opts.Handlers.Commands.RequestPasswordReset,
+			fiber.StatusOK, t))
+
+	// Kod DOĞRULAMA ucu giriş sınırını kullanıyor: burada denenen şey bir
+	// koddur ve kaba kuvvet riski girişinkiyle aynı.
+	auth.Post("/password-reset",
+		opts.Limits.Logins.middleware(),
+		httpserver.Serve(opts.Handlers.Commands.ResetPassword,
+			fiber.StatusOK, t))
+
 	// Üç uç da jeton döndürüyor; üçü de çerez kabuğuyla bağlanıyor.
 	auth.Post("/register",
 		withCookies(opts.Handlers.Commands.Register, w, t, nil))
@@ -91,7 +113,33 @@ func Register(r fiber.Router, opts Options) {
 			req.RefreshToken = readRefreshToken(c)
 		}))
 
-	// Korunan tek uç. Koruma main.go'daki tabloda kuruluyor.
+	// ŞİFRE DEĞİŞTİRME /auth ALTINDA DEĞİL, /account altında — ve bu
+	// bilinçli. main.go'daki koruma tablosu /api/v1/auth önekini KOMPLE
+	// serbest bırakıyor, çünkü altındaki uçların hepsi oturumsuz çalışmak
+	// zorunda. Bu uç oraya konsaydı tabloya bir istisna satırı girmesi
+	// gerekirdi ve bir sonraki okuyan "auth serbest" kuralına bakıp ucun
+	// korumasız olduğunu sanırdı. /account öneki tablonun VARSAYILAN
+	// korumalı dalına düşüyor; yeni hesap uçları da oraya eklenecek.
+	//
+	// Çerez kabuğuyla bağlı çünkü işlem BÜTÜN oturumları silip isteği yapan
+	// tarayıcı için yenisini açıyor: yeni jetonların çereze yazılması şart,
+	// yoksa kullanıcı kendi işleminden sonra dışarı düşerdi.
+	//
+	// Giriş hız sınırını kullanıyor: burada da bir şifre deneniyor
+	// (ADR-0027 kural 39).
+	r.Post("/account/password",
+		opts.Limits.Logins.middleware(),
+		withCookies(opts.Handlers.Commands.ChangePassword, w, t, nil))
+
+	// AD DEĞİŞTİRME de /account altında ve korumalı.
+	//
+	// Hız sınırı YOK, şifre uçlarından farklı olarak: burada denenen bir
+	// sır değil. Sınır koymak kullanıcıyı adını düzeltirken engellerdi.
+	r.Patch("/account/display-name",
+		httpserver.Serve(opts.Handlers.Commands.ChangeDisplayName,
+			fiber.StatusOK, t))
+
+	// Korunan uçlar. Koruma main.go'daki tabloda kuruluyor.
 	r.Get("/me", httpserver.Serve(
 		opts.Handlers.Queries.GetCurrentUser, fiber.StatusOK, t))
 }

@@ -1,6 +1,4 @@
-// ROL:     OUTBOUND PORT
-//          pkg/authctx testleri.
-// KALIP:   -
+// pkg/authctx testleri.
 
 package authctx_test
 
@@ -44,8 +42,8 @@ func TestWrongTypeIsReportedAsMissing(t *testing.T) {
 	// Aynı anahtarı başka bir tiple koymak mümkün değil (anahtar dışa açık
 	// değil), ama tip doğrulamasının sessizce atlanmadığını yine de
 	// gösteriyoruz: int taşıyan bir context'ten string okunamaz.
-	type baskaAnahtar struct{}
-	ctx := context.WithValue(context.Background(), baskaAnahtar{}, 42)
+	type otherKey struct{}
+	ctx := context.WithValue(context.Background(), otherKey{}, 42)
 
 	if _, ok := authctx.UserID(ctx); ok {
 		t.Error("yanlış tipteki değer kimlik sayıldı")

@@ -12,22 +12,28 @@ import (
 )
 
 // VerificationRepository, doğrulama kodu kayıtlarının saklanması.
+//
+// HER METOT ADRESİ VE AMACI BİRLİKTE ALIYOR. İkisi birlikte kaydın kimliği:
+// "adres ve amaç başına tek açık kod" kuralı veri modeliyle zorlanıyor,
+// kodla değil (ADR-0030).
+//
+// Amaç parametresi eklenmeseydi kayıt kodu şifre sıfırlamada kabul edilirdi
+// ve iki akışın kuralları birbirine karışırdı.
 type VerificationRepository interface {
-	// Upsert, adres için kaydı yazar; aynı adrese ait kayıt varsa ÜZERİNE
+	// Upsert, kaydı yazar; aynı adres ve amaca ait kayıt varsa ÜZERİNE
 	// yazar.
 	//
 	// Üzerine yazmak kuralın kendisi: bir adres için yeni kod istendiğinde
-	// eskisi geçersiz olur. Kayıt adresin kendisiyle anahtarlandığı için bu
-	// kural veri modeliyle zorlanıyor, kodla değil (ADR-0030).
+	// o AMACA ait eskisi geçersiz olur. Öteki amacın kodu etkilenmiyor.
 	Upsert(ctx context.Context, v domain.Verification) error
 
-	// FindByEmail, adrese göre arar. Kayıt yoksa apperr.NotFound döner.
-	FindByEmail(ctx context.Context, email string) (domain.Verification, error)
+	// Find, adres ve amaca göre arar. Kayıt yoksa apperr.NotFound döner.
+	Find(ctx context.Context, email, purpose string) (domain.Verification, error)
 
 	// IncrementAttempts, yanlış deneme sayacını bir arttırır.
-	IncrementAttempts(ctx context.Context, email string) error
+	IncrementAttempts(ctx context.Context, email, purpose string) error
 
 	// Delete, kaydı siler. Kod kullanıldıktan ya da deneme hakkı bittikten
 	// sonra çağrılıyor.
-	Delete(ctx context.Context, email string) error
+	Delete(ctx context.Context, email, purpose string) error
 }

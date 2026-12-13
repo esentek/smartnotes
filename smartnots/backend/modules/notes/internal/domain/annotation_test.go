@@ -1,8 +1,6 @@
-// ROL:     DOMAIN
-//          annotation.go testleri: kimlik biçimi, halka ve etiket
-//          kuralları, gövdedeki işaretlerin kesişme ve bölünme denetimi,
-//          gövde-kayıt uzlaştırması.
-// KALIP:   -
+// annotation.go testleri: kimlik biçimi, halka ve etiket
+// kuralları, gövdedeki işaretlerin kesişme ve bölünme denetimi,
+// gövde-kayıt uzlaştırması.
 
 package domain_test
 
@@ -21,12 +19,12 @@ const (
 )
 
 // isaret, verilen kimlikle bir açıklama işareti kurar.
-func isaret(id string) domain.Mark {
+func mark(id string) domain.Mark {
 	return domain.Mark{Type: "annotation", Attrs: domain.MarkAttrs{ID: id}}
 }
 
 // paragraf, verilen metin düğümlerinden tek paragraflı bir belge kurar.
-func paragraf(nodes ...domain.Node) domain.Document {
+func paragraph(nodes ...domain.Node) domain.Document {
 	return domain.Document{
 		Type:    "doc",
 		Content: []domain.Node{{Type: "paragraph", Content: nodes}},
@@ -34,25 +32,25 @@ func paragraf(nodes ...domain.Node) domain.Document {
 }
 
 // yazi, işaretli ya da işaretsiz bir metin düğümü.
-func yazi(s string, marks ...domain.Mark) domain.Node {
+func text(s string, marks ...domain.Mark) domain.Node {
 	return domain.Node{Type: "text", Text: s, Marks: marks}
 }
 
 // serbestHalka, tek paragraflı serbest halka.
-func serbestHalka(s string) domain.Turn {
+func freeTurn(s string) domain.Turn {
 	return domain.Turn{
 		ID:      "t1",
 		Seq:     1,
 		Kind:    domain.TurnKindFree,
-		Payload: metin(s),
+		Payload: docWithText(s),
 	}
 }
 
 // --- Kimlik biçimi ---
 
 func TestAnnotationIDFormat(t *testing.T) {
-	gecerli := []string{id1, id2, "000000000000000000000000"}
-	for _, s := range gecerli {
+	valid := []string{id1, id2, "000000000000000000000000"}
+	for _, s := range valid {
 		if !domain.ValidAnnotationID(s) {
 			t.Errorf("geçerli kimlik reddedildi: %q", s)
 		}
@@ -78,12 +76,12 @@ func TestAnnotationIDFormat(t *testing.T) {
 // --- İşaretin beyaz listeden geçişi ---
 
 func TestAnnotationMarkSurvivesWithValidID(t *testing.T) {
-	d, err := domain.SanitizeDocument(metin("Aggregate", isaret(id1)))
+	d, err := domain.SanitizeDocument(docWithText("Aggregate", mark(id1)))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	marks := ilkIsaretler(t, d)
+	marks := firstMarks(t, d)
 	if len(marks) != 1 || marks[0].Type != "annotation" {
 		t.Fatalf("açıklama işareti kayboldu: %+v", marks)
 	}
@@ -95,12 +93,12 @@ func TestAnnotationMarkSurvivesWithValidID(t *testing.T) {
 func TestAnnotationMarkDroppedWhenIDInvalid(t *testing.T) {
 	// İşaret ATILIYOR ama METİN KALIYOR: kimliksiz bir işaret noktalı
 	// çizgi çizer ve tıklandığında açacak bir şey bulamaz.
-	d, err := domain.SanitizeDocument(metin("Aggregate", isaret("bozuk")))
+	d, err := domain.SanitizeDocument(docWithText("Aggregate", mark("bozuk")))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if len(ilkIsaretler(t, d)) != 0 {
+	if len(firstMarks(t, d)) != 0 {
 		t.Error("kimliği bozuk açıklama işareti kabul edildi")
 	}
 	if strings.TrimSpace(domain.PlainText(d)) != "Aggregate" {
@@ -135,7 +133,7 @@ func TestNewAnnotationTrimsAndValidates(t *testing.T) {
 // --- Halka ---
 
 func TestValidateTurnAcceptsFreeRing(t *testing.T) {
-	got, err := domain.ValidateTurn(serbestHalka("tek transaction"))
+	got, err := domain.ValidateTurn(freeTurn("tek transaction"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +145,7 @@ func TestValidateTurnAcceptsFreeRing(t *testing.T) {
 func TestValidateTurnRejectsFormWithoutContent(t *testing.T) {
 	// Türü "dil notu" deyip içerik göndermemek: eskiden bütün form
 	// halkaları reddediliyordu, artık yalnız içeriksiz olan.
-	tur := serbestHalka("x")
+	tur := freeTurn("x")
 	tur.Kind = domain.TurnKindForm
 	tur.Payload = domain.Document{}
 
@@ -159,7 +157,7 @@ func TestValidateTurnRejectsFormWithoutContent(t *testing.T) {
 func TestValidateTurnRejectsFreeTurnCarryingForm(t *testing.T) {
 	// Serbest halka şema alanı taşıyorsa istemci türü yanlış göndermiş
 	// demektir. Sessizce atmak kullanıcının yapıştırdığını kaybettirirdi.
-	tur := serbestHalka("x")
+	tur := freeTurn("x")
 	tur.Form = &domain.Form{SchemaID: domain.SchemaSentence, Text: "a"}
 
 	if _, err := domain.ValidateTurn(tur); !errors.Is(err, domain.ErrFormOnFreeTurn) {
@@ -168,7 +166,7 @@ func TestValidateTurnRejectsFreeTurnCarryingForm(t *testing.T) {
 }
 
 func TestValidateTurnRejectsUnknownKind(t *testing.T) {
-	tur := serbestHalka("x")
+	tur := freeTurn("x")
 	tur.Kind = "uydurma"
 
 	if _, err := domain.ValidateTurn(tur); err == nil {
@@ -178,7 +176,7 @@ func TestValidateTurnRejectsUnknownKind(t *testing.T) {
 
 func TestValidateTurnRejectsEmpty(t *testing.T) {
 	for _, s := range []string{"", "   ", "\n\t "} {
-		if _, err := domain.ValidateTurn(serbestHalka(s)); err == nil {
+		if _, err := domain.ValidateTurn(freeTurn(s)); err == nil {
 			t.Errorf("boş halka kabul edildi: %q", s)
 		}
 	}
@@ -186,7 +184,7 @@ func TestValidateTurnRejectsEmpty(t *testing.T) {
 
 func TestValidateTurnRejectsTooLong(t *testing.T) {
 	uzun := strings.Repeat("a", domain.MaxTurnRunes+1)
-	if _, err := domain.ValidateTurn(serbestHalka(uzun)); err == nil {
+	if _, err := domain.ValidateTurn(freeTurn(uzun)); err == nil {
 		t.Error("sınırı aşan halka kabul edildi")
 	}
 }
@@ -194,14 +192,14 @@ func TestValidateTurnRejectsTooLong(t *testing.T) {
 func TestValidateTurnAppliesWhitelist(t *testing.T) {
 	// Halka gövdeyle AYNI beyaz listeden geçiyor (karar 11). İki ayrı
 	// liste olsaydı biri değişince öteki geride kalırdı.
-	tur := serbestHalka("")
+	tur := freeTurn("")
 	tur.Payload = domain.Document{
 		Type: "doc",
 		Content: []domain.Node{{
 			Type: "paragraph",
 			Content: []domain.Node{
-				yazi("güvenli"),
-				{Type: "table", Content: []domain.Node{yazi("içeriden")}},
+				text("güvenli"),
+				{Type: "table", Content: []domain.Node{text("içeriden")}},
 			},
 		}},
 	}
@@ -211,12 +209,12 @@ func TestValidateTurnAppliesWhitelist(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	metin := domain.PlainText(got.Payload)
-	if !strings.Contains(metin, "güvenli") {
-		t.Errorf("güvenli metin kayboldu: %q", metin)
+	text := domain.PlainText(got.Payload)
+	if !strings.Contains(text, "güvenli") {
+		t.Errorf("güvenli metin kayboldu: %q", text)
 	}
-	if strings.Contains(metin, "table") {
-		t.Errorf("tanınmayan düğüm tipi sızdı: %q", metin)
+	if strings.Contains(text, "table") {
+		t.Errorf("tanınmayan düğüm tipi sızdı: %q", text)
 	}
 }
 
@@ -266,12 +264,12 @@ func TestAnnotationIDsInBodyIsOrderedAndUnique(t *testing.T) {
 	// Aynı kimlik birden fazla metin düğümünde OLABİLİR: kalın bir
 	// kelimeyi kapsayan seçim üç düğüme bölünüyor ve üçü de aynı
 	// kimliği taşıyor.
-	d := paragraf(
-		yazi("bir ", isaret(id1)),
-		yazi("kalın", isaret(id1), domain.Mark{Type: "bold"}),
-		yazi(" parça", isaret(id1)),
-		yazi(" ve "),
-		yazi("ikinci", isaret(id2)),
+	d := paragraph(
+		text("bir ", mark(id1)),
+		text("kalın", mark(id1), domain.Mark{Type: "bold"}),
+		text(" parça", mark(id1)),
+		text(" ve "),
+		text("ikinci", mark(id2)),
 	)
 
 	got := domain.AnnotationIDsInBody(d)
@@ -284,10 +282,10 @@ func TestAnnotationIDsInBodyIsOrderedAndUnique(t *testing.T) {
 
 func TestMarksValidWhenSelectionSpansSeveralTextNodes(t *testing.T) {
 	// Bölünme SAYILMIYOR: düğümler arka arkaya geliyor.
-	d := paragraf(
-		yazi("bir ", isaret(id1)),
-		yazi("kalın", isaret(id1), domain.Mark{Type: "bold"}),
-		yazi(" parça", isaret(id1)),
+	d := paragraph(
+		text("bir ", mark(id1)),
+		text("kalın", mark(id1), domain.Mark{Type: "bold"}),
+		text(" parça", mark(id1)),
 	)
 
 	if err := domain.ValidateAnnotationMarks(d); err != nil {
@@ -301,8 +299,8 @@ func TestMarksValidWhenSelectionSpansTwoParagraphs(t *testing.T) {
 	d := domain.Document{
 		Type: "doc",
 		Content: []domain.Node{
-			{Type: "paragraph", Content: []domain.Node{yazi("ilk", isaret(id1))}},
-			{Type: "paragraph", Content: []domain.Node{yazi("ikinci", isaret(id1))}},
+			{Type: "paragraph", Content: []domain.Node{text("ilk", mark(id1))}},
+			{Type: "paragraph", Content: []domain.Node{text("ikinci", mark(id1))}},
 		},
 	}
 
@@ -314,10 +312,10 @@ func TestMarksValidWhenSelectionSpansTwoParagraphs(t *testing.T) {
 func TestMarksValidAcrossHardBreak(t *testing.T) {
 	// `hardBreak` işaret taşımıyor ve metin düğümü de değil; araya
 	// girip bir seçimi bölmemeli.
-	d := paragraf(
-		yazi("ilk", isaret(id1)),
+	d := paragraph(
+		text("ilk", mark(id1)),
 		domain.Node{Type: "hardBreak"},
-		yazi("ikinci", isaret(id1)),
+		text("ikinci", mark(id1)),
 	)
 
 	if err := domain.ValidateAnnotationMarks(d); err != nil {
@@ -327,7 +325,7 @@ func TestMarksValidAcrossHardBreak(t *testing.T) {
 
 func TestMarksRejectOverlap(t *testing.T) {
 	// Spec'in doğrudan kuralı: iki açıklama aynı metni paylaşamaz.
-	d := paragraf(yazi("Aggregate", isaret(id1), isaret(id2)))
+	d := paragraph(text("Aggregate", mark(id1), mark(id2)))
 
 	if err := domain.ValidateAnnotationMarks(d); !errors.Is(err, domain.ErrAnnotationOverlap) {
 		t.Errorf("kesişen işaretler kabul edildi, hata: %v", err)
@@ -338,10 +336,10 @@ func TestMarksRejectSplit(t *testing.T) {
 	// Kopyala-yapıştırın arka kapısı: aynı kimlik iki ayrı yerde.
 	// İstemci yapıştırırken işareti düşürüyor, ama elle kurulmuş bir
 	// istek bunu yapabilir ve iki noktalı çizgi aynı ipliği açardı.
-	d := paragraf(
-		yazi("Aggregate", isaret(id1)),
-		yazi(" arada "),
-		yazi("Aggregate", isaret(id1)),
+	d := paragraph(
+		text("Aggregate", mark(id1)),
+		text(" arada "),
+		text("Aggregate", mark(id1)),
 	)
 
 	if err := domain.ValidateAnnotationMarks(d); !errors.Is(err, domain.ErrAnnotationSplit) {
@@ -353,9 +351,9 @@ func TestMarksRejectSplitAcrossParagraphs(t *testing.T) {
 	d := domain.Document{
 		Type: "doc",
 		Content: []domain.Node{
-			{Type: "paragraph", Content: []domain.Node{yazi("ilk", isaret(id1))}},
-			{Type: "paragraph", Content: []domain.Node{yazi("arada")}},
-			{Type: "paragraph", Content: []domain.Node{yazi("son", isaret(id1))}},
+			{Type: "paragraph", Content: []domain.Node{text("ilk", mark(id1))}},
+			{Type: "paragraph", Content: []domain.Node{text("arada")}},
+			{Type: "paragraph", Content: []domain.Node{text("son", mark(id1))}},
 		},
 	}
 
@@ -366,9 +364,9 @@ func TestMarksRejectSplitAcrossParagraphs(t *testing.T) {
 
 func TestMarksValidWhenTwoAnnotationsAreAdjacent(t *testing.T) {
 	// Yan yana ama AYRI metinler: kesişme değil.
-	d := paragraf(
-		yazi("birinci", isaret(id1)),
-		yazi("ikinci", isaret(id2)),
+	d := paragraph(
+		text("birinci", mark(id1)),
+		text("ikinci", mark(id2)),
 	)
 
 	if err := domain.ValidateAnnotationMarks(d); err != nil {
@@ -380,37 +378,37 @@ func TestMarksValidWhenTwoAnnotationsAreAdjacent(t *testing.T) {
 
 func TestReconcileDropsThreadWithoutMark(t *testing.T) {
 	// Gövdede işareti olmayan iplik atılıyor (karar 10).
-	d := paragraf(yazi("Aggregate", isaret(id1)))
-	kayitli := []domain.Annotation{
+	d := paragraph(text("Aggregate", mark(id1)))
+	stored := []domain.Annotation{
 		{ID: id1, SelectedText: "Aggregate"},
-		{ID: id2, SelectedText: "silinmiş cümle", Turns: []domain.Turn{serbestHalka("emek")}},
+		{ID: id2, SelectedText: "silinmiş cümle", Turns: []domain.Turn{freeTurn("emek")}},
 	}
 
-	_, kalan, giden := domain.ReconcileAnnotations(d, kayitli)
+	_, rest, removed := domain.ReconcileAnnotations(d, stored)
 
-	if len(kalan) != 1 || kalan[0].ID != id1 {
-		t.Fatalf("işareti olmayan iplik atılmadı: %+v", kalan)
+	if len(rest) != 1 || rest[0].ID != id1 {
+		t.Fatalf("işareti olmayan iplik atılmadı: %+v", rest)
 	}
 
 	// Giden kimlik AYRICA dönüyor: depo diziyi yeniden yazmıyor, yalnız
 	// bunları çıkarıyor — yoksa oto-kayıt araya giren bir halkayı silerdi.
-	if len(giden) != 1 || giden[0] != id2 {
-		t.Errorf("silme listesi yanlış: %v", giden)
+	if len(removed) != 1 || removed[0] != id2 {
+		t.Errorf("silme listesi yanlış: %v", removed)
 	}
 }
 
 func TestReconcileDropsMarkWithoutThread(t *testing.T) {
 	// İpliği olmayan işaret gövdeden siliniyor, METİN KALIYOR.
-	d := paragraf(yazi("Aggregate", isaret(id1), domain.Mark{Type: "bold"}))
+	d := paragraph(text("Aggregate", mark(id1), domain.Mark{Type: "bold"}))
 
-	got, kalan, giden := domain.ReconcileAnnotations(d, nil)
+	got, rest, removed := domain.ReconcileAnnotations(d, nil)
 
-	if len(giden) != 0 {
-		t.Errorf("kayıtta olmayanı silmeye çalıştı: %v", giden)
+	if len(removed) != 0 {
+		t.Errorf("kayıtta olmayanı silmeye çalıştı: %v", removed)
 	}
 
-	if len(kalan) != 0 {
-		t.Errorf("olmayan iplik uydurdu: %+v", kalan)
+	if len(rest) != 0 {
+		t.Errorf("olmayan iplik uydurdu: %+v", rest)
 	}
 	if ids := domain.AnnotationIDsInBody(got); len(ids) != 0 {
 		t.Errorf("ipliği olmayan işaret gövdede kaldı: %v", ids)
@@ -420,7 +418,7 @@ func TestReconcileDropsMarkWithoutThread(t *testing.T) {
 	}
 
 	// Açıklama dışındaki işaretler ETKİLENMİYOR.
-	marks := ilkIsaretler(t, got)
+	marks := firstMarks(t, got)
 	if len(marks) != 1 || marks[0].Type != "bold" {
 		t.Errorf("başka işaretler de silindi: %+v", marks)
 	}
@@ -429,19 +427,19 @@ func TestReconcileDropsMarkWithoutThread(t *testing.T) {
 func TestReconcileKeepsBodyOrder(t *testing.T) {
 	// Sıra GÖVDEDEN geliyor. Kayıttaki eski sıra korunsaydı iki sıra
 	// arasında fark olduğunda hangisinin doğru olduğu belirsiz kalırdı.
-	d := paragraf(
-		yazi("ikinci", isaret(id2)),
-		yazi(" ve "),
-		yazi("birinci", isaret(id1)),
+	d := paragraph(
+		text("ikinci", mark(id2)),
+		text(" ve "),
+		text("birinci", mark(id1)),
 	)
-	kayitli := []domain.Annotation{
+	stored := []domain.Annotation{
 		{ID: id1, SelectedText: "birinci"},
 		{ID: id2, SelectedText: "ikinci"},
 	}
 
-	_, kalan, _ := domain.ReconcileAnnotations(d, kayitli)
+	_, rest, _ := domain.ReconcileAnnotations(d, stored)
 
-	if len(kalan) != 2 || kalan[0].ID != id2 || kalan[1].ID != id1 {
-		t.Fatalf("sıra gövdeden gelmedi: %+v", kalan)
+	if len(rest) != 2 || rest[0].ID != id2 || rest[1].ID != id1 {
+		t.Fatalf("sıra gövdeden gelmedi: %+v", rest)
 	}
 }

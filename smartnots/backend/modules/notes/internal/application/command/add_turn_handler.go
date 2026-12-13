@@ -50,7 +50,7 @@ func (h *AddTurnHandler) Handle(
 	// Kind BURADA veriliyor, istekten değil: istemciye halka türü
 	// seçtirmek, ayrıştırıcısı olmayan bir türü kabul etmeye açık
 	// kapı bırakmak olurdu.
-	temiz, err := domain.ValidateTurn(domain.Turn{
+	clean, err := domain.ValidateTurn(domain.Turn{
 		Kind:    domain.TurnKindFree,
 		Payload: req.Payload,
 	})
@@ -59,7 +59,7 @@ func (h *AddTurnHandler) Handle(
 	}
 
 	if _, err := h.notes.AddTurn(
-		ctx, userID, req.ID, req.AnnotationID, temiz.Payload,
+		ctx, userID, req.ID, req.AnnotationID, clean.Payload,
 	); err != nil {
 		return nil, err
 	}

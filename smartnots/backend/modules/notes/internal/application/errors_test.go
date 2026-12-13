@@ -1,6 +1,4 @@
-// ROL:     INBOUND PORT
-//          Hataların doğru HTTP sınıfına düştüğünü doğrular.
-// KALIP:   -
+// Hataların doğru HTTP sınıfına düştüğünü doğrular.
 
 package application_test
 
@@ -127,11 +125,11 @@ func TestDomainErrorsAreTranslated(t *testing.T) {
 // Kod tek çünkü istemcinin ikisini ayırt edip farklı davranmasına gerek
 // yok. Mesaj farklı çünkü kullanıcıya hangisi olduğu söylenmeli.
 func TestEmptyAndTooLongNameGiveDifferentMessages(t *testing.T) {
-	bos, _ := apperr.From(application.FromDomainError(domain.ErrNameEmpty))
+	empty, _ := apperr.From(application.FromDomainError(domain.ErrNameEmpty))
 	uzun, _ := apperr.From(application.FromDomainError(domain.ErrNameTooLong))
 
-	if bos.Message == uzun.Message {
-		t.Errorf("iki ad hatası aynı mesajı veriyor: %q", bos.Message)
+	if empty.Message == uzun.Message {
+		t.Errorf("iki ad hatası aynı mesajı veriyor: %q", empty.Message)
 	}
 }
 

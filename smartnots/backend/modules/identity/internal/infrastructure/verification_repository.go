@@ -24,12 +24,19 @@ const VerificationsCollection = "email_verifications"
 
 // verificationDocument, doğrulama kaydının veritabanındaki hâli.
 //
-// _id adresin KENDİSİ. Bu bir tercih değil, kuralın zorlanma biçimi: adres
-// başına tek açık kod kuralı veri modeliyle sağlanıyor, kodla değil. İkinci
-// kez kod istendiğinde aynı _id'ye yazılıyor ve eski kod kayboluyor
+// _id ADRES VE AMAÇ BİRLİKTE. Bu bir tercih değil, kuralın zorlanma biçimi:
+// "adres ve amaç başına tek açık kod" kuralı veri modeliyle sağlanıyor,
+// kodla değil. Aynı adres ve amaç için ikinci kez kod istendiğinde aynı
+// _id'ye yazılıyor ve eski kod kayboluyor; ÖTEKİ amacın kodu yerinde kalıyor
 // (ADR-0030).
+//
+// Email ve Purpose AYRICA saklanıyor. _id'yi geri ayrıştırmak gerekmesin
+// diye: ayrıştırma, adres içinde ayraç karakteri geçtiğinde sessizce yanlış
+// sonuç verebilirdi.
 type verificationDocument struct {
-	Email     string        `bson:"_id"`
+	ID        string        `bson:"_id"`
+	Email     string        `bson:"email"`
+	Purpose   string        `bson:"purpose"`
 	CodeHash  string        `bson:"codeHash"`
 	Attempts  int           `bson:"attempts"`
 	ExpiresAt bson.DateTime `bson:"expiresAt"`
@@ -39,11 +46,22 @@ type verificationDocument struct {
 func (d verificationDocument) toDomain() domain.Verification {
 	return domain.Verification{
 		Email:     d.Email,
+		Purpose:   d.Purpose,
 		CodeHash:  d.CodeHash,
 		Attempts:  d.Attempts,
 		ExpiresAt: d.ExpiresAt.Time(),
 		CreatedAt: d.CreatedAt.Time(),
 	}
+}
+
+// verificationID, adres ve amaçtan kaydın kimliğini kurar.
+//
+// AMAÇ ÖNDE. Ayraç olarak iki nokta kullanılıyor ve amaç sabit bir kümeden
+// geliyor, yani iki nokta içermiyor. Adres içinde iki nokta geçse bile
+// kimlik yine tek ve kararlı: ayrıştırma yapılmıyor, yalnız anahtar
+// üretiliyor.
+func verificationID(email, purpose string) string {
+	return purpose + ":" + email
 }
 
 // VerificationRepository, doğrulama kayıtlarının MongoDB uyarlaması.
@@ -62,8 +80,10 @@ func NewVerificationRepository(db *mongo.Database) *VerificationRepository {
 // hemen kilitli kalırdı.
 func (r *VerificationRepository) Upsert(ctx context.Context, v domain.Verification) error {
 	_, err := r.col.UpdateOne(ctx,
-		bson.M{"_id": v.Email},
+		bson.M{"_id": verificationID(v.Email, v.Purpose)},
 		bson.M{"$set": bson.M{
+			"email":     v.Email,
+			"purpose":   v.Purpose,
 			"codeHash":  v.CodeHash,
 			"attempts":  v.Attempts,
 			"expiresAt": bson.NewDateTimeFromTime(v.ExpiresAt),
@@ -78,16 +98,17 @@ func (r *VerificationRepository) Upsert(ctx context.Context, v domain.Verificati
 	return nil
 }
 
-// FindByEmail, adrese göre arar.
+// Find, adres ve amaca göre arar.
 //
 // Süresi geçmiş kayıt da dönüyor; sönme kararını domain.Verification veriyor.
 // Böylece "süresi doldu" ile "hiç kod istenmemiş" ayrı kalıyor ve kullanıcıya
 // doğru şey söylenebiliyor.
-func (r *VerificationRepository) FindByEmail(
-	ctx context.Context, email string,
+func (r *VerificationRepository) Find(
+	ctx context.Context, email, purpose string,
 ) (domain.Verification, error) {
 	var doc verificationDocument
-	if err := r.col.FindOne(ctx, bson.M{"_id": email}).Decode(&doc); err != nil {
+	filtre := bson.M{"_id": verificationID(email, purpose)}
+	if err := r.col.FindOne(ctx, filtre).Decode(&doc); err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
 			return domain.Verification{}, errVerificationNotFound()
 		}
@@ -101,9 +122,11 @@ func (r *VerificationRepository) FindByEmail(
 //
 // $inc kullanılıyor, "oku-arttır-yaz" değil: eşzamanlı denemeler sayacı
 // kaçırmasın. Kaçırsaydı saldırgan paralel istekle beş sınırını aşabilirdi.
-func (r *VerificationRepository) IncrementAttempts(ctx context.Context, email string) error {
+func (r *VerificationRepository) IncrementAttempts(
+	ctx context.Context, email, purpose string,
+) error {
 	res, err := r.col.UpdateOne(ctx,
-		bson.M{"_id": email},
+		bson.M{"_id": verificationID(email, purpose)},
 		bson.M{"$inc": bson.M{"attempts": 1}},
 	)
 	if err != nil {
@@ -118,8 +141,11 @@ func (r *VerificationRepository) IncrementAttempts(ctx context.Context, email st
 
 // Delete, kaydı siler. Kayıt yoksa hata DEĞİL: silmenin amacı kaydın
 // olmaması ve o sonuç zaten sağlanmış.
-func (r *VerificationRepository) Delete(ctx context.Context, email string) error {
-	if _, err := r.col.DeleteOne(ctx, bson.M{"_id": email}); err != nil {
+func (r *VerificationRepository) Delete(
+	ctx context.Context, email, purpose string,
+) error {
+	filtre := bson.M{"_id": verificationID(email, purpose)}
+	if _, err := r.col.DeleteOne(ctx, filtre); err != nil {
 		return apperr.Unknown(fmt.Errorf("doğrulama kaydı silinemedi: %w", err))
 	}
 	return nil

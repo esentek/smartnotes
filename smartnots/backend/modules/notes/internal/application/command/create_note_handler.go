@@ -112,11 +112,11 @@ func (h *CreateNoteHandler) Handle(
 	// kullanıcının istemediği yere not koymak olurdu.
 	status := domain.StatusToRead
 	if strings.TrimSpace(req.Status) != "" {
-		aday := domain.ReadingStatus(req.Status)
-		if err := domain.ValidateStatus(aday); err != nil {
+		candidate := domain.ReadingStatus(req.Status)
+		if err := domain.ValidateStatus(candidate); err != nil {
 			return nil, application.FromNoteDomainError(err)
 		}
-		status = aday
+		status = candidate
 	}
 
 	if err := h.requireTopic(ctx, userID, req.TopicID); err != nil {

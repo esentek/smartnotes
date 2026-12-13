@@ -1,8 +1,6 @@
-// ROL:     DOMAIN
-//          language_note.go testleri: iki şemanın baş alanları, şemasına
-//          ait olmayan alanın atılması, kuyruk, kayıt grupları, alan ve
-//          parça sırası, dil notunun karakter sınırı.
-// KALIP:   -
+// language_note.go testleri: iki şemanın baş alanları, şemasına
+// ait olmayan alanın atılması, kuyruk, kayıt grupları, alan ve
+// parça sırası, dil notunun karakter sınırı.
 
 package domain_test
 
@@ -25,7 +23,7 @@ func cumleFormu() domain.Form {
 }
 
 // kelimeFormu, kelime şemasında geçerli bir dil notu.
-func kelimeFormu() domain.Form {
+func wordForm() domain.Form {
 	return domain.Form{
 		SchemaID:            domain.SchemaWord,
 		Sentence:            "aggregate is a cluster of domain objects",
@@ -39,8 +37,8 @@ func kelimeFormu() domain.Form {
 }
 
 // kayit, kuyruğa tek bir soru-cevap.
-func kayit(baslik, soru, cevap string) domain.Entry {
-	return domain.Entry{Title: baslik, Question: soru, Answer: cevap}
+func entry(title, question, answer string) domain.Entry {
+	return domain.Entry{Title: title, Question: question, Answer: answer}
 }
 
 // --- Şema ---
@@ -55,7 +53,7 @@ func TestValidateFormRejectsUnknownSchema(t *testing.T) {
 }
 
 func TestValidateFormAcceptsBothSchemas(t *testing.T) {
-	for _, f := range []domain.Form{cumleFormu(), kelimeFormu()} {
+	for _, f := range []domain.Form{cumleFormu(), wordForm()} {
 		got, err := domain.ValidateForm(f)
 		if err != nil {
 			t.Fatalf("%s reddedildi: %v", f.SchemaID, err)
@@ -111,7 +109,7 @@ func TestValidateFormRejectsEmptyForm(t *testing.T) {
 // --- Çok sözcüklü deyim ---
 
 func TestValidateFormKeepsWordsAndCombined(t *testing.T) {
-	f := kelimeFormu()
+	f := wordForm()
 	f.Words = []domain.WordSense{
 		{Word: "cluster", Sense: "küme"},
 		{Word: "of", Sense: "-in"},
@@ -131,7 +129,7 @@ func TestValidateFormKeepsWordsAndCombined(t *testing.T) {
 }
 
 func TestValidateFormDropsWordWithoutName(t *testing.T) {
-	f := kelimeFormu()
+	f := wordForm()
 	f.Words = []domain.WordSense{{Word: "   ", Sense: "boş sözcük"}}
 
 	got, err := domain.ValidateForm(f)
@@ -148,8 +146,8 @@ func TestValidateFormDropsWordWithoutName(t *testing.T) {
 func TestValidateFormKeepsEntriesInOrder(t *testing.T) {
 	f := cumleFormu()
 	f.Entries = []domain.Entry{
-		kayit("of edatı", "neden of alıyor", "çünkü ..."),
-		kayit("is a yapısı", "is a nedir", "çünkü ..."),
+		entry("of edatı", "neden of alıyor", "çünkü ..."),
+		entry("is a yapısı", "is a nedir", "çünkü ..."),
 	}
 
 	got, err := domain.ValidateForm(f)
@@ -170,9 +168,9 @@ func TestValidateFormKeepsEntriesInOrder(t *testing.T) {
 func TestValidateFormDropsHalfEntry(t *testing.T) {
 	f := cumleFormu()
 	f.Entries = []domain.Entry{
-		kayit("", "soru var cevap yok", ""),
-		kayit("", "", "cevap var soru yok"),
-		kayit("", "ikisi de var", "cevap"),
+		entry("", "soru var cevap yok", ""),
+		entry("", "", "cevap var soru yok"),
+		entry("", "ikisi de var", "cevap"),
 	}
 
 	got, err := domain.ValidateForm(f)
@@ -199,8 +197,8 @@ func TestValidateFormAcceptsFormWithoutEntries(t *testing.T) {
 func TestValidateFormKeepsGroups(t *testing.T) {
 	f := cumleFormu()
 	f.Entries = []domain.Entry{
-		kayit("", "neden of alıyor", "..."),
-		kayit("", "nasıl çevrilmiş", "..."),
+		entry("", "neden of alıyor", "..."),
+		entry("", "nasıl çevrilmiş", "..."),
 	}
 	f.Groups = []domain.EntryGroup{
 		{Title: "Gramer", Questions: []string{"neden of alıyor"}},
@@ -224,7 +222,7 @@ func TestValidateFormDropsGroupedQuestionThatNoLongerExists(t *testing.T) {
 	// gruptan DÜŞER. İndekse bağlı olsaydı yerine başka bir kayıt
 	// geçer ve YANLIŞ grupta görünürdü.
 	f := cumleFormu()
-	f.Entries = []domain.Entry{kayit("", "duran soru", "...")}
+	f.Entries = []domain.Entry{entry("", "duran soru", "...")}
 	f.Groups = []domain.EntryGroup{
 		{Title: "Gramer", Questions: []string{"duran soru", "kaybolan soru"}},
 	}
@@ -243,7 +241,7 @@ func TestValidateFormDropsGroupedQuestionThatNoLongerExists(t *testing.T) {
 
 func TestValidateFormPutsEntryInAtMostOneGroup(t *testing.T) {
 	f := cumleFormu()
-	f.Entries = []domain.Entry{kayit("", "tek soru", "...")}
+	f.Entries = []domain.Entry{entry("", "tek soru", "...")}
 	f.Groups = []domain.EntryGroup{
 		{Title: "Birinci", Questions: []string{"tek soru"}},
 		{Title: "İkinci", Questions: []string{"tek soru"}},
@@ -263,7 +261,7 @@ func TestValidateFormPutsEntryInAtMostOneGroup(t *testing.T) {
 
 func TestValidateFormDropsEmptyGroup(t *testing.T) {
 	f := cumleFormu()
-	f.Entries = []domain.Entry{kayit("", "duran soru", "...")}
+	f.Entries = []domain.Entry{entry("", "duran soru", "...")}
 	f.Groups = []domain.EntryGroup{
 		{Title: "Boş kalan", Questions: []string{"olmayan soru"}},
 		{Title: "   ", Questions: []string{"duran soru"}},
@@ -307,13 +305,13 @@ func TestNormalizeFieldOrderKeepsUserOrder(t *testing.T) {
 }
 
 func TestNormalizeFieldOrderFallsBackToDefault(t *testing.T) {
-	for ad, verilen := range map[string][]string{
+	for name, verilen := range map[string][]string{
 		"boş":        nil,
 		"tanınmayan": {"uydurma", "başka"},
 	} {
 		got := domain.NormalizeFieldOrder(domain.SchemaSentence, verilen)
 		if len(got) != 3 || got[0] != domain.FieldText {
-			t.Errorf("%s: varsayılana düşmedi: %v", ad, got)
+			t.Errorf("%s: varsayılana düşmedi: %v", name, got)
 		}
 	}
 }
@@ -359,13 +357,13 @@ func TestNormalizePartOrderKeepsUserOrder(t *testing.T) {
 }
 
 func TestNormalizePartOrderFallsBackToDefault(t *testing.T) {
-	for ad, verilen := range map[string][]string{
+	for name, verilen := range map[string][]string{
 		"boş":        nil,
 		"tanınmayan": {"bölüm", "uydurma"},
 	} {
 		got := domain.NormalizePartOrder(verilen)
 		if len(got) != 3 || got[0] != domain.PartTags {
-			t.Errorf("%s: varsayılana düşmedi: %v", ad, got)
+			t.Errorf("%s: varsayılana düşmedi: %v", name, got)
 		}
 	}
 }
@@ -377,7 +375,7 @@ func TestValidateFormAcceptsLongerThanFreeTurnLimit(t *testing.T) {
 	// kümülatif kuyruk tam burada yaşıyor.
 	f := cumleFormu()
 	f.Entries = []domain.Entry{
-		kayit("uzun", "soru", strings.Repeat("a", domain.MaxTurnRunes+500)),
+		entry("uzun", "soru", strings.Repeat("a", domain.MaxTurnRunes+500)),
 	}
 
 	if _, err := domain.ValidateForm(f); err != nil {
@@ -388,7 +386,7 @@ func TestValidateFormAcceptsLongerThanFreeTurnLimit(t *testing.T) {
 func TestValidateFormRejectsOverFormLimit(t *testing.T) {
 	f := cumleFormu()
 	f.Entries = []domain.Entry{
-		kayit("", "soru", strings.Repeat("a", domain.MaxFormTurnRunes+1)),
+		entry("", "soru", strings.Repeat("a", domain.MaxFormTurnRunes+1)),
 	}
 
 	if _, err := domain.ValidateForm(f); !errors.Is(err, domain.ErrFormTooLong) {
@@ -400,7 +398,7 @@ func TestValidateFormCountsRunesNotBytes(t *testing.T) {
 	// Türkçe harfler çok baytlı: bayt sayılsaydı sınır erken dolardı.
 	f := cumleFormu()
 	f.Entries = []domain.Entry{
-		kayit("", "soru", strings.Repeat("ğ", domain.MaxFormTurnRunes-200)),
+		entry("", "soru", strings.Repeat("ğ", domain.MaxFormTurnRunes-200)),
 	}
 
 	if _, err := domain.ValidateForm(f); err != nil {
@@ -435,7 +433,7 @@ func TestAnnotationSearchTextIncludesFormFields(t *testing.T) {
 	// `PlainText` dil notunu boş görür; aranabilir metin onun alanlarını
 	// ayrıca gezmezse içerik SESSİZCE aranamaz olurdu.
 	f := cumleFormu()
-	f.Entries = []domain.Entry{kayit("of edatı", "neden of alıyor", "ilgi kurar")}
+	f.Entries = []domain.Entry{entry("of edatı", "neden of alıyor", "ilgi kurar")}
 
 	a := domain.Annotation{
 		ID:           id1,
@@ -445,14 +443,14 @@ func TestAnnotationSearchTextIncludesFormFields(t *testing.T) {
 		},
 	}
 
-	metin := domain.AnnotationSearchText(a)
+	text := domain.AnnotationSearchText(a)
 	for _, aranan := range []string{
 		"alan nesnelerinin", // baş
 		"ilgi kurar",        // kaydın cevabı
 		"neden of alıyor",   // kaydın sorusu
 		"of edatı",          // kaydın başlığı
 	} {
-		if !strings.Contains(metin, aranan) {
+		if !strings.Contains(text, aranan) {
 			t.Errorf("aranabilir metinde yok: %q", aranan)
 		}
 	}
@@ -465,7 +463,7 @@ func TestFormTurnFindsTheSingleFormTurn(t *testing.T) {
 	a := domain.Annotation{
 		ID: id1,
 		Turns: []domain.Turn{
-			serbestHalka("kendi yazdığım"),
+			freeTurn("kendi yazdığım"),
 			{ID: "t2", Seq: 2, Kind: domain.TurnKindForm, Form: &f},
 		},
 	}
@@ -480,7 +478,7 @@ func TestFormTurnFindsTheSingleFormTurn(t *testing.T) {
 }
 
 func TestFormTurnReturnsNilWhenThereIsNone(t *testing.T) {
-	a := domain.Annotation{ID: id1, Turns: []domain.Turn{serbestHalka("yalnız yazı")}}
+	a := domain.Annotation{ID: id1, Turns: []domain.Turn{freeTurn("yalnız yazı")}}
 
 	if domain.FormTurn(a) != nil {
 		t.Error("olmayan dil notu bulundu")

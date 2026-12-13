@@ -121,7 +121,7 @@ func (x *SearchIndex) Search(
 			fmt.Errorf("arama türü tanınmıyor: %q", kind))
 	}
 
-	boru := mongo.Pipeline{
+	pipeline := mongo.Pipeline{
 		// SÜZGEÇ İLK ADIMDA ve `$text` zorunlu olarak ilk adımda
 		// olmak durumunda. Başka hesabın satırlarına hiç dokunulmuyor.
 		{{Key: "$match", Value: bson.D{
@@ -267,13 +267,13 @@ func (x *SearchIndex) Search(
 		}}},
 	}
 
-	cur, err := x.col.Aggregate(ctx, boru)
+	cur, err := x.col.Aggregate(ctx, pipeline)
 	if err != nil {
 		return nil, 0, apperr.Unknown(fmt.Errorf("arama yapılamadı: %w", err))
 	}
 	defer func() { _ = cur.Close(ctx) }()
 
-	var kutular []struct {
+	var results []struct {
 		Rows []struct {
 			NoteID       bson.ObjectID `bson:"noteId"`
 			SectionID    string        `bson:"sectionId"`
@@ -287,22 +287,22 @@ func (x *SearchIndex) Search(
 			N int `bson:"n"`
 		} `bson:"total"`
 	}
-	if err := cur.All(ctx, &kutular); err != nil {
+	if err := cur.All(ctx, &results); err != nil {
 		return nil, 0, apperr.Unknown(fmt.Errorf("sonuç okunamadı: %w", err))
 	}
-	if len(kutular) == 0 {
+	if len(results) == 0 {
 		return []application.SearchHit{}, 0, nil
 	}
 
-	kutu := kutular[0]
+	first := results[0]
 
-	toplam := 0
-	if len(kutu.Total) > 0 {
-		toplam = kutu.Total[0].N
+	total := 0
+	if len(first.Total) > 0 {
+		total = first.Total[0].N
 	}
 
-	out := make([]application.SearchHit, 0, len(kutu.Rows))
-	for _, r := range kutu.Rows {
+	out := make([]application.SearchHit, 0, len(first.Rows))
+	for _, r := range first.Rows {
 		out = append(out, application.SearchHit{
 			NoteID:       r.NoteID.Hex(),
 			NoteTitle:    r.NoteTitle,
@@ -313,7 +313,7 @@ func (x *SearchIndex) Search(
 			Snippet:      application.Snippet(r.Text, query),
 		})
 	}
-	return out, toplam, nil
+	return out, total, nil
 }
 
 // Put, bir arama satırını yazar ya da var olanı günceller.
@@ -327,7 +327,7 @@ func (x *SearchIndex) Search(
 // metottan geçiyor, dolayısıyla "boş metin ne olacak" kararı yedi ayrı
 // yerde tekrarlanmıyor.
 func (x *SearchIndex) Put(ctx context.Context, r domain.SearchRow) error {
-	temiz, err := domain.ValidateSearchRow(r)
+	clean, err := domain.ValidateSearchRow(r)
 
 	if errors.Is(err, domain.ErrSearchRowEmpty) {
 		return x.sil(ctx, r)
@@ -336,14 +336,14 @@ func (x *SearchIndex) Put(ctx context.Context, r domain.SearchRow) error {
 		return apperr.Unknown(fmt.Errorf("arama satırı doğrulanamadı: %w", err))
 	}
 
-	filtre, err := x.anahtar(temiz)
+	filtre, err := x.key(clean)
 	if err != nil {
 		return err
 	}
 
 	if _, err := x.col.UpdateOne(ctx,
 		filtre,
-		bson.M{"$set": bson.M{"text": temiz.Text}},
+		bson.M{"$set": bson.M{"text": clean.Text}},
 		options.UpdateOne().SetUpsert(true),
 	); err != nil {
 		return apperr.Unknown(fmt.Errorf("arama satırı yazılamadı: %w", err))
@@ -505,7 +505,7 @@ func (x *SearchIndex) PruneSectionAnnotations(
 
 // sil, Put'un boş metinle çağrıldığı yolda satırı kaldırır.
 func (x *SearchIndex) sil(ctx context.Context, r domain.SearchRow) error {
-	filtre, err := x.anahtar(r)
+	filtre, err := x.key(r)
 	if err != nil {
 		return err
 	}
@@ -521,7 +521,7 @@ func (x *SearchIndex) sil(ctx context.Context, r domain.SearchRow) error {
 // `title` ve `body` için not başına bir satır var, `annotation` için
 // açıklama başına. Açıklama kimliği süzgece girmezse aynı notun bütün
 // açıklamaları tek satıra yazılır ve birbirini ezer.
-func (x *SearchIndex) anahtar(r domain.SearchRow) (bson.M, error) {
+func (x *SearchIndex) key(r domain.SearchRow) (bson.M, error) {
 	oid, err := bson.ObjectIDFromHex(r.NoteID)
 	if err != nil {
 		return nil, apperr.Unknown(

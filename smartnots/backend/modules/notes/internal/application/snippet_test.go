@@ -1,8 +1,6 @@
-// ROL:     INBOUND PORT
-//          Parça kesmenin kurallarını doğrular: sınır, kelime ortasından
-//          kesmeme, eşleşmenin görünmesi ve harf duyarlılığının bilinen
-//          sınırı.
-// KALIP:   -
+// Parça kesmenin kurallarını doğrular: sınır, kelime ortasından
+// kesmeme, eşleşmenin görünmesi ve harf duyarlılığının bilinen
+// sınırı.
 
 package application_test
 
@@ -16,12 +14,12 @@ import (
 
 // uzunMetin, sınırı aşan bir metin üretir; aranan kelime istenen
 // konumda duruyor.
-func uzunMetin(oncesi int, kelime string) string {
+func longText(oncesi int, word string) string {
 	var b strings.Builder
 	for i := 0; i < oncesi; i++ {
 		b.WriteString("dolgu ")
 	}
-	b.WriteString(kelime)
+	b.WriteString(word)
 	for i := 0; i < 60; i++ {
 		b.WriteString(" dolgu")
 	}
@@ -31,9 +29,9 @@ func uzunMetin(oncesi int, kelime string) string {
 // TestShortTextIsReturnedWhole, sınırın altındaki metnin olduğu gibi
 // döndüğünü doğrular. Kısa metinde kesmenin anlamı yok.
 func TestShortTextIsReturnedWhole(t *testing.T) {
-	metin := "Aggregate tek transaction içinde kaydedilir"
+	text := "Aggregate tek transaction içinde kaydedilir"
 
-	if got := application.Snippet(metin, "transaction"); got != metin {
+	if got := application.Snippet(text, "transaction"); got != text {
 		t.Errorf("kısa metin değişti: %q", got)
 	}
 }
@@ -44,14 +42,14 @@ func TestShortTextIsReturnedWhole(t *testing.T) {
 // sayımı Türkçe metinlerde parçayı yarıya indirirdi.
 func TestSnippetStaysWithinTheLimit(t *testing.T) {
 	// Yalnız Türkçe harf: bayt sayımı yapılıyorsa burada yakalanır.
-	metin := strings.Repeat("şğüöçİı ", 100)
+	text := strings.Repeat("şğüöçİı ", 100)
 
-	got := application.Snippet(metin, "şğüöçİı")
-	harf := utf8.RuneCountInString(got)
+	got := application.Snippet(text, "şğüöçİı")
+	ch := utf8.RuneCountInString(got)
 
 	// İşaretler (…) ve boşluğa çekme payı: sınır artı küçük bir tolerans.
-	if harf > application.SnippetRunes+10 {
-		t.Errorf("parça %d karakter, sınır %d", harf, application.SnippetRunes)
+	if ch > application.SnippetRunes+10 {
+		t.Errorf("parça %d karakter, sınır %d", ch, application.SnippetRunes)
 	}
 }
 
@@ -61,9 +59,9 @@ func TestSnippetStaysWithinTheLimit(t *testing.T) {
 // Parçanın bütün sebebi bu: kullanıcı tıklamadan önce neyin eşleştiğini
 // görmeli.
 func TestSnippetShowsTheMatch(t *testing.T) {
-	metin := uzunMetin(60, "transaction")
+	text := longText(60, "transaction")
 
-	got := application.Snippet(metin, "transaction")
+	got := application.Snippet(text, "transaction")
 
 	if !strings.Contains(got, "transaction") {
 		t.Errorf("eşleşme parçada yok: %q", got)
@@ -73,9 +71,9 @@ func TestSnippetShowsTheMatch(t *testing.T) {
 // TestSnippetShowsContextBeforeTheMatch, eşleşmenin parçanın BAŞINDA
 // değil ortasında durduğunu doğrular — öncesi de görünüyor.
 func TestSnippetShowsContextBeforeTheMatch(t *testing.T) {
-	metin := uzunMetin(60, "transaction")
+	text := longText(60, "transaction")
 
-	got := application.Snippet(metin, "transaction")
+	got := application.Snippet(text, "transaction")
 
 	if strings.HasPrefix(got, "transaction") ||
 		strings.HasPrefix(got, "…transaction") {
@@ -89,9 +87,9 @@ func TestSnippetShowsContextBeforeTheMatch(t *testing.T) {
 // TestCutSnippetIsMarked, kesilen tarafların işaretlendiğini doğrular.
 // İşaret olmasa kullanıcı parçayı metnin tamamı sanar.
 func TestCutSnippetIsMarked(t *testing.T) {
-	metin := uzunMetin(60, "transaction")
+	text := longText(60, "transaction")
 
-	got := application.Snippet(metin, "transaction")
+	got := application.Snippet(text, "transaction")
 
 	if !strings.HasPrefix(got, "…") {
 		t.Errorf("öncesi kesilmiş ama işaretlenmemiş: %q", got)
@@ -105,17 +103,17 @@ func TestCutSnippetIsMarked(t *testing.T) {
 // başlamadığını doğrular.
 func TestSnippetDoesNotStartMidWord(t *testing.T) {
 	// Uzun ve ayırt edilebilir kelimeler: ortasından kesilirse görünür.
-	metin := strings.Repeat("aggregatetasarimi ", 40) + "transaction" +
+	text := strings.Repeat("aggregatetasarimi ", 40) + "transaction" +
 		strings.Repeat(" aggregatetasarimi", 40)
 
-	got := strings.TrimPrefix(application.Snippet(metin, "transaction"), "…")
-	ilk := strings.Fields(got)
+	got := strings.TrimPrefix(application.Snippet(text, "transaction"), "…")
+	first := strings.Fields(got)
 
-	if len(ilk) == 0 {
+	if len(first) == 0 {
 		t.Fatalf("parça boş: %q", got)
 	}
-	if ilk[0] != "aggregatetasarimi" && ilk[0] != "transaction" {
-		t.Errorf("parça kelime ortasından başlıyor: %q", ilk[0])
+	if first[0] != "aggregatetasarimi" && first[0] != "transaction" {
+		t.Errorf("parça kelime ortasından başlıyor: %q", first[0])
 	}
 }
 
@@ -125,16 +123,16 @@ func TestSnippetDoesNotStartMidWord(t *testing.T) {
 // Kullanıcı `"transaction içinde"` diye öbek arayabiliyor; tırnak
 // metnin içinde geçmediği için onu aramak konum bulunamaması demekti.
 func TestSnippetIgnoresSearchSyntax(t *testing.T) {
-	metin := uzunMetin(60, "transaction")
+	text := longText(60, "transaction")
 
-	for _, sorgu := range []string{
+	for _, query := range []string{
 		`"transaction"`,
 		`transaction -aggregate`,
 		`"transaction içinde"`,
 	} {
-		got := application.Snippet(metin, sorgu)
+		got := application.Snippet(text, query)
 		if !strings.Contains(got, "transaction") {
-			t.Errorf("%q: eşleşme parçada yok: %q", sorgu, got)
+			t.Errorf("%q: eşleşme parçada yok: %q", query, got)
 		}
 	}
 }
@@ -151,9 +149,9 @@ func TestSnippetIgnoresSearchSyntax(t *testing.T) {
 // Test bu davranışı KAYIT ALTINA alıyor: bir gün düzeltilirse bu test
 // kırmızıya düşer ve kararın bilinçli değiştiğini gösterir.
 func TestSnippetFallsBackToTheStart(t *testing.T) {
-	metin := "Işık hızı sabittir " + strings.Repeat("dolgu ", 60)
+	text := "Işık hızı sabittir " + strings.Repeat("dolgu ", 60)
 
-	got := application.Snippet(metin, "IŞIK")
+	got := application.Snippet(text, "IŞIK")
 
 	if !strings.HasPrefix(got, "Işık hızı") {
 		t.Errorf("baştan kesilmedi: %q", got)
@@ -166,9 +164,9 @@ func TestSnippetFallsBackToTheStart(t *testing.T) {
 // TestEmptyTextGivesEmptySnippet, boş metnin boş parça verdiğini
 // doğrular.
 func TestEmptyTextGivesEmptySnippet(t *testing.T) {
-	for _, metin := range []string{"", "   ", "\n\n"} {
-		if got := application.Snippet(metin, "bir şey"); got != "" {
-			t.Errorf("%q için parça %q, beklenen boş", metin, got)
+	for _, text := range []string{"", "   ", "\n\n"} {
+		if got := application.Snippet(text, "bir şey"); got != "" {
+			t.Errorf("%q için parça %q, beklenen boş", text, got)
 		}
 	}
 }

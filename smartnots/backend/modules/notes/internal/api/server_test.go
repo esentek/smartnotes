@@ -1,7 +1,5 @@
-// ROL:     DRIVING ADAPTER
-//          Rota tablosunun testleri: hangi uç hangi durum kodunu
-//          döndürüyor ve hata kodu gövdede okunabiliyor mu.
-// KALIP:   Test Double (Fake)
+// Rota tablosunun testleri: hangi uç hangi durum kodunu
+// döndürüyor ve hata kodu gövdede okunabiliyor mu.
 
 package api_test
 
@@ -35,7 +33,7 @@ const kullanici = "kullanici-1"
 // infrastructure/ altında gerçek veritabanına karşı koşuyor (ADR-0019).
 type fakeTopics struct {
 	rows  map[string]domain.Topic
-	sayac int
+	count int
 }
 
 func newFakeTopics() *fakeTopics {
@@ -45,8 +43,8 @@ func newFakeTopics() *fakeTopics {
 func (f *fakeTopics) Create(
 	_ context.Context, h domain.Topic,
 ) (string, error) {
-	f.sayac++
-	id := fmt.Sprintf("h%d", f.sayac)
+	f.count++
+	id := fmt.Sprintf("h%d", f.count)
 	h.ID = id
 	f.rows[id] = h
 	return id, nil
@@ -135,12 +133,12 @@ func (f *fakeTopics) CountChildren(
 }
 
 // fakeNotes, not sayacı.
-type fakeNotes struct{ sayilar map[string]int }
+type fakeNotes struct{ counts map[string]int }
 
 func (f *fakeNotes) CountByTopic(
 	_ context.Context, userID, topicID string,
 ) (int, error) {
-	return f.sayilar[userID+"/"+topicID], nil
+	return f.counts[userID+"/"+topicID], nil
 }
 
 // uygulama, rota tablosu kurulmuş bir Fiber uygulaması döner.
@@ -152,7 +150,7 @@ func uygulama(t *testing.T) (*fiber.App, *fakeTopics, *fakeNotes) {
 	t.Helper()
 
 	topics := newFakeTopics()
-	notes := &fakeNotes{sayilar: map[string]int{}}
+	notes := &fakeNotes{counts: map[string]int{}}
 
 	app := fiber.New()
 	v1 := app.Group(httpserver.APIBasePath)
@@ -183,7 +181,7 @@ func uygulama(t *testing.T) (*fiber.App, *fakeTopics, *fakeNotes) {
 }
 
 // istek, verilen uca istek atar ve yanıtı döner.
-func istek(
+func req(
 	t *testing.T, app *fiber.App, method, path, body string,
 ) (int, map[string]any) {
 	t.Helper()
@@ -213,7 +211,7 @@ func istek(
 func TestCreateReturns201(t *testing.T) {
 	app, _, _ := uygulama(t)
 
-	code, body := istek(t, app, http.MethodPost, "/api/v1/topics",
+	code, body := req(t, app, http.MethodPost, "/api/v1/topics",
 		`{"name":"Yazılım"}`)
 
 	if code != http.StatusCreated {
@@ -236,7 +234,7 @@ func TestDeleteReturns204(t *testing.T) {
 		UserID: kullanici, Name: "Yazılım", Path: []string{},
 	})
 
-	code, _ := istek(t, app, http.MethodDelete, "/api/v1/topics/"+id, "")
+	code, _ := req(t, app, http.MethodDelete, "/api/v1/topics/"+id, "")
 	if code != http.StatusNoContent {
 		t.Errorf("durum %d, beklenen 204", code)
 	}
@@ -257,7 +255,7 @@ func TestReadEndpointsReturn200(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		code, _ := istek(t, app, http.MethodGet, c.path, "")
+		code, _ := req(t, app, http.MethodGet, c.path, "")
 		if code != http.StatusOK {
 			t.Errorf("%s: durum %d, beklenen 200", c.path, code)
 		}
@@ -278,7 +276,7 @@ func TestPatchEndpointsReturn200(t *testing.T) {
 		Path: []string{yazilim},
 	})
 
-	code, body := istek(t, app, http.MethodPatch,
+	code, body := req(t, app, http.MethodPatch,
 		"/api/v1/topics/"+mimari+"/name", `{"name":"Yazılım Mimarisi"}`)
 	if code != http.StatusOK {
 		t.Errorf("adlandırma durumu %d, beklenen 200", code)
@@ -287,7 +285,7 @@ func TestPatchEndpointsReturn200(t *testing.T) {
 		t.Errorf("yanıttaki ad %v", body["name"])
 	}
 
-	code, body = istek(t, app, http.MethodPatch,
+	code, body = req(t, app, http.MethodPatch,
 		"/api/v1/topics/"+mimari+"/parent", `{"parentId":""}`)
 	if code != http.StatusOK {
 		t.Errorf("taşıma durumu %d, beklenen 200", code)
@@ -315,7 +313,7 @@ func TestErrorCodesAreReadableInTheBody(t *testing.T) {
 		UserID: kullanici, ParentID: yazilim, Name: "Mimari",
 		Path: []string{yazilim},
 	})
-	notes.sayilar[kullanici+"/"+yazilim] = 0
+	notes.counts[kullanici+"/"+yazilim] = 0
 
 	cases := []struct {
 		name   string
@@ -352,7 +350,7 @@ func TestErrorCodesAreReadableInTheBody(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		code, body := istek(t, app, c.method, c.path, c.body)
+		code, body := req(t, app, c.method, c.path, c.body)
 
 		if code != c.status {
 			t.Errorf("%s: durum %d, beklenen %d", c.name, code, c.status)
@@ -384,7 +382,7 @@ func TestPathParameterBeatsTheBody(t *testing.T) {
 	})
 
 	// Gövdeye kurbanın kimliğini yazıyoruz; adres hedefi gösteriyor.
-	code, _ := istek(t, app, http.MethodPatch,
+	code, _ := req(t, app, http.MethodPatch,
 		"/api/v1/topics/"+hedef+"/name",
 		`{"id":"`+kurban+`","name":"Değişti"}`)
 	if code != http.StatusOK {
@@ -405,7 +403,7 @@ func TestPathParameterBeatsTheBody(t *testing.T) {
 func TestInvalidBodyIsRejected(t *testing.T) {
 	app, _, _ := uygulama(t)
 
-	code, body := istek(t, app, http.MethodPost, "/api/v1/topics",
+	code, body := req(t, app, http.MethodPost, "/api/v1/topics",
 		`{bozuk json`)
 
 	if code != http.StatusBadRequest {
@@ -451,28 +449,28 @@ func TestListReturnsEmptyArrayNotNull(t *testing.T) {
 func TestStatusesReturnValueAndLabel(t *testing.T) {
 	app, _, _ := uygulama(t)
 
-	code, body := istek(t, app, http.MethodGet, "/api/v1/reading-statuses", "")
+	code, body := req(t, app, http.MethodGet, "/api/v1/reading-statuses", "")
 	if code != http.StatusOK {
 		t.Fatalf("durum %d", code)
 	}
 
-	liste, ok := body["statuses"].([]any)
+	rows, ok := body["statuses"].([]any)
 	if !ok {
 		t.Fatalf("statuses alanı yok: %v", body)
 	}
-	if len(liste) != 4 {
-		t.Fatalf("statü sayısı %d, beklenen 4", len(liste))
+	if len(rows) != 4 {
+		t.Fatalf("statü sayısı %d, beklenen 4", len(rows))
 	}
 
-	ilk, ok := liste[0].(map[string]any)
+	first, ok := rows[0].(map[string]any)
 	if !ok {
-		t.Fatalf("statü biçimi beklenmedik: %v", liste[0])
+		t.Fatalf("statü biçimi beklenmedik: %v", rows[0])
 	}
-	if ilk["value"] != "to-reread" {
-		t.Errorf("ilk statünün değeri %v", ilk["value"])
+	if first["value"] != "to-reread" {
+		t.Errorf("ilk statünün değeri %v", first["value"])
 	}
-	if ilk["label"] != "Tekrar Okunacaklar" {
-		t.Errorf("ilk statünün adı %v", ilk["label"])
+	if first["label"] != "Tekrar Okunacaklar" {
+		t.Errorf("ilk statünün adı %v", first["label"])
 	}
 }
 
@@ -493,7 +491,7 @@ func TestResponseNeverCarriesThePath(t *testing.T) {
 		Path: []string{yazilim},
 	})
 
-	yollar := []struct {
+	paths := []struct {
 		method string
 		path   string
 		body   string
@@ -505,7 +503,7 @@ func TestResponseNeverCarriesThePath(t *testing.T) {
 			`{"name":"Değişti"}`},
 	}
 
-	for _, y := range yollar {
+	for _, y := range paths {
 		req := httptest.NewRequest(y.method, y.path, strings.NewReader(y.body))
 		if y.body != "" {
 			req.Header.Set("Content-Type", "application/json")

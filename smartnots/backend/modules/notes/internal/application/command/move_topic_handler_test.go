@@ -1,7 +1,5 @@
-// ROL:     INBOUND PORT
-//          Taşıma use case'inin testleri. Bu grubun en kritik testleri
-//          burada: döngü yasağı ve alt ağaç derinliği.
-// KALIP:   -
+// Taşıma use case'inin testleri. Bu grubun en kritik testleri
+// burada: döngü yasağı ve alt ağaç derinliği.
 
 package command_test
 
@@ -20,20 +18,20 @@ import (
 //	    DDD
 //	  Go
 //	Spor
-type agac struct {
+type tree struct {
 	yazilim, mimari, ddd, golang, spor string
 }
 
-func (e *ortam) agacKur(t *testing.T) agac {
+func (e *ortam) setupTree(t *testing.T) tree {
 	t.Helper()
 
-	yazilim := e.baslikEkle(t, kullanici, "", "Yazılım")
-	mimari := e.baslikEkle(t, kullanici, yazilim, "Mimari", yazilim)
-	ddd := e.baslikEkle(t, kullanici, mimari, "DDD", yazilim, mimari)
-	golang := e.baslikEkle(t, kullanici, yazilim, "Go", yazilim)
-	spor := e.baslikEkle(t, kullanici, "", "Spor")
+	yazilim := e.addTopic(t, kullanici, "", "Yazılım")
+	mimari := e.addTopic(t, kullanici, yazilim, "Mimari", yazilim)
+	ddd := e.addTopic(t, kullanici, mimari, "DDD", yazilim, mimari)
+	golang := e.addTopic(t, kullanici, yazilim, "Go", yazilim)
+	spor := e.addTopic(t, kullanici, "", "Spor")
 
-	return agac{yazilim, mimari, ddd, golang, spor}
+	return tree{yazilim, mimari, ddd, golang, spor}
 }
 
 // TestMoveCarriesTheWholeSubtree, taşınan konu başlığının alt ağacıyla birlikte
@@ -44,7 +42,7 @@ func (e *ortam) agacKur(t *testing.T) agac {
 // güncellenmezse DDD alt ağaç sorgularında yanlış yerde görünür.
 func TestMoveCarriesTheWholeSubtree(t *testing.T) {
 	e := kur()
-	a := e.agacKur(t)
+	a := e.setupTree(t)
 
 	got, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
 		ID:       a.mimari,
@@ -76,7 +74,7 @@ func TestMoveCarriesTheWholeSubtree(t *testing.T) {
 // doğrular.
 func TestMoveToRootClearsTheChain(t *testing.T) {
 	e := kur()
-	a := e.agacKur(t)
+	a := e.setupTree(t)
 
 	if _, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
 		ID:       a.mimari,
@@ -99,10 +97,10 @@ func TestMoveToRootClearsTheChain(t *testing.T) {
 // taşındığında iç sıranın korunduğunu doğrular.
 func TestMoveDeepSubtreeKeepsInnerOrder(t *testing.T) {
 	e := kur()
-	a := e.agacKur(t)
+	a := e.setupTree(t)
 
 	// DDD'nin altına bir seviye daha: Yazılım/Mimari/DDD/Aggregate
-	agg := e.baslikEkle(t, kullanici, a.ddd, "Aggregate",
+	agg := e.addTopic(t, kullanici, a.ddd, "Aggregate",
 		a.yazilim, a.mimari, a.ddd)
 
 	if _, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
@@ -124,7 +122,7 @@ func TestMoveDeepSubtreeKeepsInnerOrder(t *testing.T) {
 // taşınamadığını ve hiçbir kaydın değişmediğini doğrular.
 func TestMoveIntoItselfIsRejectedAndNothingChanges(t *testing.T) {
 	e := kur()
-	a := e.agacKur(t)
+	a := e.setupTree(t)
 
 	once := e.topics.rows[a.mimari]
 
@@ -144,7 +142,7 @@ func TestMoveIntoItselfIsRejectedAndNothingChanges(t *testing.T) {
 // altına taşımanın reddedildiğini doğrular.
 func TestMoveIntoOwnChildIsRejectedAndNothingChanges(t *testing.T) {
 	e := kur()
-	a := e.agacKur(t)
+	a := e.setupTree(t)
 
 	_, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
 		ID:       a.mimari,
@@ -166,9 +164,9 @@ func TestMoveIntoOwnChildIsRejectedAndNothingChanges(t *testing.T) {
 // hedefin üst başlığıne bakılsaydı bu durum kaçar ve dal ağaçtan kopardı.
 func TestMoveIntoOwnGrandchildIsRejected(t *testing.T) {
 	e := kur()
-	a := e.agacKur(t)
+	a := e.setupTree(t)
 
-	agg := e.baslikEkle(t, kullanici, a.ddd, "Aggregate",
+	agg := e.addTopic(t, kullanici, a.ddd, "Aggregate",
 		a.yazilim, a.mimari, a.ddd)
 
 	_, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
@@ -190,28 +188,28 @@ func TestMoveThatWouldOverflowTheDepthIsRejected(t *testing.T) {
 	path := []string{}
 	parent := ""
 	var derin string
-	for seviye := 1; seviye <= domain.MaxDepth; seviye++ {
-		id := e.baslikEkle(t, kullanici, parent, "s"+string(rune('a'+seviye-1)), path...)
+	for level := 1; level <= domain.MaxDepth; level++ {
+		id := e.addTopic(t, kullanici, parent, "s"+string(rune('a'+level-1)), path...)
 		path = append(append([]string{}, path...), id)
 		parent = id
-		if seviye == domain.MaxDepth-1 {
+		if level == domain.MaxDepth-1 {
 			derin = id
 		}
 	}
 
 	// Ayrı bir kökte iki seviyelik alt ağaç: kök + bir çocuk.
-	kok := e.baslikEkle(t, kullanici, "", "Taşınacak")
-	e.baslikEkle(t, kullanici, kok, "Çocuk", kok)
+	root := e.addTopic(t, kullanici, "", "Taşınacak")
+	e.addTopic(t, kullanici, root, "Çocuk", root)
 
 	// derin, on dokuzuncu seviyede. Altına taşınırsa kök yirminci,
 	// çocuk yirmi birinci seviyede olur.
 	_, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
-		ID:       kok,
+		ID:       root,
 		ParentID: derin,
 	})
 	wantCode(t, err, "topic.depth_exceeded")
 
-	if e.topics.rows[kok].ParentID != "" {
+	if e.topics.rows[root].ParentID != "" {
 		t.Errorf("reddedilen taşımada kayıt değişti")
 	}
 }
@@ -225,17 +223,17 @@ func TestMoveOfASingleTopicToTheLimitIsAllowed(t *testing.T) {
 	path := []string{}
 	parent := ""
 	var derin string
-	for seviye := 1; seviye <= domain.MaxDepth-1; seviye++ {
-		id := e.baslikEkle(t, kullanici, parent, "s"+string(rune('a'+seviye-1)), path...)
+	for level := 1; level <= domain.MaxDepth-1; level++ {
+		id := e.addTopic(t, kullanici, parent, "s"+string(rune('a'+level-1)), path...)
 		path = append(append([]string{}, path...), id)
 		parent = id
 		derin = id
 	}
 
-	kok := e.baslikEkle(t, kullanici, "", "Taşınacak")
+	root := e.addTopic(t, kullanici, "", "Taşınacak")
 
 	if _, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
-		ID:       kok,
+		ID:       root,
 		ParentID: derin,
 	}); err != nil {
 		t.Errorf("tam sınıra taşıma reddedildi: %v", err)
@@ -246,7 +244,7 @@ func TestMoveOfASingleTopicToTheLimitIsAllowed(t *testing.T) {
 // değiştirmediğini ve hata vermediğini doğrular.
 func TestMoveToTheSameParentIsANoop(t *testing.T) {
 	e := kur()
-	a := e.agacKur(t)
+	a := e.setupTree(t)
 
 	got, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
 		ID:       a.mimari,
@@ -266,7 +264,7 @@ func TestMoveToTheSameParentIsANoop(t *testing.T) {
 // doğrular.
 func TestMoveUnderMissingParentIsRejected(t *testing.T) {
 	e := kur()
-	a := e.agacKur(t)
+	a := e.setupTree(t)
 
 	_, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
 		ID:       a.mimari,
@@ -282,9 +280,9 @@ func TestMoveUnderMissingParentIsRejected(t *testing.T) {
 // sokabilirdi.
 func TestMoveUnderAnotherAccountsTopicIsRejected(t *testing.T) {
 	e := kur()
-	a := e.agacKur(t)
+	a := e.setupTree(t)
 
-	baskasinin := e.baslikEkle(t, digeri, "", "Onun Konu başlığını")
+	baskasinin := e.addTopic(t, digeri, "", "Onun Konu başlığını")
 
 	_, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
 		ID:       a.mimari,
@@ -301,9 +299,9 @@ func TestMoveUnderAnotherAccountsTopicIsRejected(t *testing.T) {
 // taşınamadığını doğrular.
 func TestMoveOfAnotherAccountsTopicIsRejected(t *testing.T) {
 	e := kur()
-	a := e.agacKur(t)
+	a := e.setupTree(t)
 
-	baskasinin := e.baslikEkle(t, digeri, "", "Onun Konu başlığını")
+	baskasinin := e.addTopic(t, digeri, "", "Onun Konu başlığını")
 
 	_, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
 		ID:       baskasinin,
@@ -320,7 +318,7 @@ func TestMoveOfAnotherAccountsTopicIsRejected(t *testing.T) {
 // doğrular.
 func TestMoveWithoutSessionIsRejected(t *testing.T) {
 	e := kur()
-	a := e.agacKur(t)
+	a := e.setupTree(t)
 
 	_, err := e.move.Handle(context.Background(), &command.MoveTopicRequest{
 		ID:       a.mimari,
@@ -334,16 +332,16 @@ func TestMoveWithoutSessionIsRejected(t *testing.T) {
 }
 
 // wantPath, bir konu başlığının ata zincirini doğrular.
-func wantPath(t *testing.T, ad string, got, want []string) {
+func wantPath(t *testing.T, name string, got, want []string) {
 	t.Helper()
 
 	if len(got) != len(want) {
-		t.Errorf("%s: ata zinciri %v, beklenen %v", ad, got, want)
+		t.Errorf("%s: ata zinciri %v, beklenen %v", name, got, want)
 		return
 	}
 	for i := range want {
 		if got[i] != want[i] {
-			t.Errorf("%s: ata zinciri %v, beklenen %v", ad, got, want)
+			t.Errorf("%s: ata zinciri %v, beklenen %v", name, got, want)
 			return
 		}
 	}

@@ -47,7 +47,7 @@ func sectionFilter(oid bson.ObjectID, userID, noteID string) bson.M {
 //
 // Bölümü OKUYARAK buluyor, ayrı bir sorgu yazmıyor: `FindByID` sahiplik
 // filtresini zaten uyguluyor ve açıklamalar kaydın içinde geliyor.
-func (r *SectionRepository) aciklamaBul(
+func (r *SectionRepository) findAnnotation(
 	ctx context.Context, userID, noteID, sectionID, annotationID string,
 ) (domain.Annotation, error) {
 	s, err := r.FindByID(ctx, userID, noteID, sectionID)
@@ -97,20 +97,20 @@ func (r *SectionRepository) AddAnnotation(
 		// İki sebep olabilir: bölüm yok/başkasının, ya da sınır dolu.
 		// AYIRT ETMEK İÇİN okuyoruz — ama yalnız hata yolunda, yani
 		// mutlu yolda fazladan sorgu yok.
-		return "", r.aciklamaEklemeNedeni(ctx, userID, noteID, sectionID)
+		return "", r.annotationAddReason(ctx, userID, noteID, sectionID)
 	}
 
 	// Yalnız işaretli cümlesi olan, hiç halkası olmayan açıklama da
 	// aranabilir: kullanıcı bir cümleyi işaretlemiş ve o cümle aramada
 	// bulunmalı.
-	if err := r.aramaTazele(ctx, userID, noteID, sectionID); err != nil {
+	if err := r.refreshSearch(ctx, userID, noteID, sectionID); err != nil {
 		return "", err
 	}
 	return a.ID, nil
 }
 
 // aciklamaEklemeNedeni, eşleşmeyen yazmanın sebebini söyler.
-func (r *SectionRepository) aciklamaEklemeNedeni(
+func (r *SectionRepository) annotationAddReason(
 	ctx context.Context, userID, noteID, sectionID string,
 ) error {
 	s, err := r.FindByID(ctx, userID, noteID, sectionID)
@@ -135,7 +135,7 @@ func (r *SectionRepository) AddTurn(
 		return "", application.ErrSectionNotFound()
 	}
 
-	a, err := r.aciklamaBul(ctx, userID, noteID, sectionID, annotationID)
+	a, err := r.findAnnotation(ctx, userID, noteID, sectionID, annotationID)
 	if err != nil {
 		return "", err
 	}
@@ -169,7 +169,7 @@ func (r *SectionRepository) AddTurn(
 		return "", application.ErrAnnotationNotFound()
 	}
 
-	if err := r.aramaTazele(ctx, userID, noteID, sectionID); err != nil {
+	if err := r.refreshSearch(ctx, userID, noteID, sectionID); err != nil {
 		return "", err
 	}
 	return t.ID, nil
@@ -187,11 +187,11 @@ func (r *SectionRepository) UpdateTurn(
 
 	// Halkanın VARLIĞI önce doğrulanıyor. Doğrulanmazsa konumsal yazma
 	// ya sessizce hiçbir şey yapıyor ya da dizi hiç yoksa hata veriyor.
-	a, err := r.aciklamaBul(ctx, userID, noteID, sectionID, annotationID)
+	a, err := r.findAnnotation(ctx, userID, noteID, sectionID, annotationID)
 	if err != nil {
 		return err
 	}
-	if !turnVarMi(a, turnID) {
+	if !hasTurn(a, turnID) {
 		return application.ErrTurnNotFound()
 	}
 
@@ -213,7 +213,7 @@ func (r *SectionRepository) UpdateTurn(
 	if res.MatchedCount == 0 {
 		return application.ErrAnnotationNotFound()
 	}
-	return r.aramaTazele(ctx, userID, noteID, sectionID)
+	return r.refreshSearch(ctx, userID, noteID, sectionID)
 }
 
 // DeleteTurn, bir ipliğin tek halkasını siler.
@@ -230,11 +230,11 @@ func (r *SectionRepository) DeleteTurn(
 		return application.ErrSectionNotFound()
 	}
 
-	a, err := r.aciklamaBul(ctx, userID, noteID, sectionID, annotationID)
+	a, err := r.findAnnotation(ctx, userID, noteID, sectionID, annotationID)
 	if err != nil {
 		return err
 	}
-	if !turnVarMi(a, turnID) {
+	if !hasTurn(a, turnID) {
 		return application.ErrTurnNotFound()
 	}
 
@@ -257,7 +257,7 @@ func (r *SectionRepository) DeleteTurn(
 
 	// Son halkası silinen açıklama yalnız işaretli cümlesiyle kalıyor;
 	// satır da o hâle dönüyor, silinmiyor.
-	return r.aramaTazele(ctx, userID, noteID, sectionID)
+	return r.refreshSearch(ctx, userID, noteID, sectionID)
 }
 
 // AddTag, bölümün açıklamasına etiket takar.
@@ -278,15 +278,15 @@ func (r *SectionRepository) AddTag(
 		return application.ErrSectionNotFound()
 	}
 
-	a, err := r.aciklamaBul(ctx, userID, noteID, sectionID, annotationID)
+	a, err := r.findAnnotation(ctx, userID, noteID, sectionID, annotationID)
 	if err != nil {
 		return err
 	}
 
 	// ZATEN TAKILIYSA SESSİZCE ÇIKILIYOR: kullanıcının istediği sonuç
 	// zaten duruyor, hata göstermek gereksiz bir engel olurdu.
-	for _, mevcut := range a.Tags {
-		if mevcut == tag {
+	for _, current := range a.Tags {
+		if current == tag {
 			return nil
 		}
 	}
@@ -359,7 +359,7 @@ func (r *SectionRepository) SetFormTurn(
 		return "", application.ErrSectionNotFound()
 	}
 
-	a, err := r.aciklamaBul(ctx, userID, noteID, sectionID, annotationID)
+	a, err := r.findAnnotation(ctx, userID, noteID, sectionID, annotationID)
 	if err != nil {
 		return "", err
 	}
@@ -367,14 +367,14 @@ func (r *SectionRepository) SetFormTurn(
 	filtre := sectionFilter(oid, userID, noteID)
 	filtre["annotations.id"] = annotationID
 
-	if mevcut := domain.FormTurn(a); mevcut != nil {
+	if current := domain.FormTurn(a); current != nil {
 		res, err := r.col.UpdateOne(ctx, filtre,
 			bson.M{"$set": bson.M{
 				"annotations.$[a].turns.$[t].form": form,
 			}},
 			options.UpdateOne().SetArrayFilters([]any{
 				bson.M{"a.id": annotationID},
-				bson.M{"t.id": mevcut.ID},
+				bson.M{"t.id": current.ID},
 			}),
 		)
 		if err != nil {
@@ -383,10 +383,10 @@ func (r *SectionRepository) SetFormTurn(
 		if res.MatchedCount == 0 {
 			return "", application.ErrAnnotationNotFound()
 		}
-		if err := r.aramaTazele(ctx, userID, noteID, sectionID); err != nil {
+		if err := r.refreshSearch(ctx, userID, noteID, sectionID); err != nil {
 			return "", err
 		}
-		return mevcut.ID, nil
+		return current.ID, nil
 	}
 
 	if len(a.Turns) >= domain.MaxTurnsPerAnnotation {
@@ -411,7 +411,7 @@ func (r *SectionRepository) SetFormTurn(
 		return "", application.ErrAnnotationNotFound()
 	}
 
-	if err := r.aramaTazele(ctx, userID, noteID, sectionID); err != nil {
+	if err := r.refreshSearch(ctx, userID, noteID, sectionID); err != nil {
 		return "", err
 	}
 	return t.ID, nil

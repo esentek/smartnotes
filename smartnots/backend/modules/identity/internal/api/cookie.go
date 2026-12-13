@@ -80,17 +80,17 @@ func (w cookieWriter) writeSession(
 // yolla gönderilen silme isteği tarayıcıda başka bir çereze karşılık gelir
 // ve asıl çerez yerinde kalır.
 func (w cookieWriter) clearSession(c fiber.Ctx) {
-	gecmis := time.Now().Add(-time.Hour)
+	past := time.Now().Add(-time.Hour)
 
-	for ad, yol := range map[string]string{
+	for name, path := range map[string]string{
 		accessCookieName:  "/",
 		refreshCookieName: RefreshPath,
 	} {
 		c.Cookie(&fiber.Cookie{
-			Name:     ad,
+			Name:     name,
 			Value:    "",
-			Path:     yol,
-			Expires:  gecmis,
+			Path:     path,
+			Expires:  past,
 			MaxAge:   -1,
 			HTTPOnly: true,
 			Secure:   w.secure,
@@ -110,16 +110,16 @@ func readRefreshToken(c fiber.Ctx) string { return c.Cookies(refreshCookieName) 
 // HTML enjeksiyonu açığı kendi jetonunu başlığa koyup çerezdeki gerçek
 // oturumu geçersiz kılabilirdi (spec → "İkisi birden geldiğinde").
 func readAccessToken(c fiber.Ctx) string {
-	if tok := c.Cookies(accessCookieName); tok != "" {
-		return tok
+	if token := c.Cookies(accessCookieName); token != "" {
+		return token
 	}
 
 	// Tarayıcı dışı istemciler için ikinci yol: masaüstü ve mobil istemci
 	// çerez yönetmek zorunda kalmıyor (ADR-0029).
-	const onek = "Bearer "
+	const prefix = "Bearer "
 	h := c.Get(fiber.HeaderAuthorization)
-	if len(h) > len(onek) && h[:len(onek)] == onek {
-		return h[len(onek):]
+	if len(h) > len(prefix) && h[:len(prefix)] == prefix {
+		return h[len(prefix):]
 	}
 	return ""
 }

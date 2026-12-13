@@ -1,7 +1,5 @@
-// ROL:     DOMAIN
-//          Bölüm kurallarının testleri. Saf fonksiyonlar; veritabanı,
-//          context ve ağ yok.
-// KALIP:   -
+// Bölüm kurallarının testleri. Saf fonksiyonlar; veritabanı,
+// context ve ağ yok.
 
 package domain_test
 
@@ -49,21 +47,21 @@ func TestEmptySectionTitleIsRejected(t *testing.T) {
 func TestSectionTitleAtLimitIsAccepted(t *testing.T) {
 	// Türkçe harf seçildi bilinçli: sınır KARAKTER üzerinden sayılıyor,
 	// bayt üzerinden olsaydı bu ad sınırın iki katı sayılıp reddedilirdi.
-	ad := strings.Repeat("ş", domain.MaxSectionTitleRunes)
+	name := strings.Repeat("ş", domain.MaxSectionTitleRunes)
 
-	got, err := domain.ValidateSectionTitle(ad)
+	got, err := domain.ValidateSectionTitle(name)
 	if err != nil {
 		t.Fatalf("sınırdaki ad reddedildi: %v", err)
 	}
-	if got != ad {
+	if got != name {
 		t.Fatalf("ad bozuldu")
 	}
 }
 
 func TestSectionTitleOverLimitIsRejected(t *testing.T) {
-	ad := strings.Repeat("ş", domain.MaxSectionTitleRunes+1)
+	name := strings.Repeat("ş", domain.MaxSectionTitleRunes+1)
 
-	_, err := domain.ValidateSectionTitle(ad)
+	_, err := domain.ValidateSectionTitle(name)
 	if !errors.Is(err, domain.ErrSectionTitleTooLong) {
 		t.Fatalf("ErrSectionTitleTooLong bekleniyordu, gelen: %v", err)
 	}
@@ -84,7 +82,7 @@ func TestSameSectionTitleTwiceIsAccepted(t *testing.T) {
 	// Aynı notun iki bölümü aynı adı taşıyabilir: bölüm sırayla anılıyor,
 	// adıyla adreslenmiyor. Konu başlığındaki tekillik kuralı buraya
 	// TAŞINMIYOR.
-	ilk, err := domain.ValidateSectionTitle("Kaynaklar")
+	first, err := domain.ValidateSectionTitle("Kaynaklar")
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
@@ -92,8 +90,8 @@ func TestSameSectionTitleTwiceIsAccepted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("aynı ad ikinci kez reddedildi: %v", err)
 	}
-	if ilk != ikinci {
-		t.Fatalf("aynı ad iki ayrı sonuç verdi: %q / %q", ilk, ikinci)
+	if first != ikinci {
+		t.Fatalf("aynı ad iki ayrı sonuç verdi: %q / %q", first, ikinci)
 	}
 }
 
@@ -143,13 +141,13 @@ func TestSectionBodyUsesTheSameWhitelist(t *testing.T) {
 		}},
 	}
 
-	temiz, err := domain.ValidateSectionBody(belge)
+	clean, err := domain.ValidateSectionBody(belge)
 	if err != nil {
 		t.Fatalf("tanınmayan düğüm hata döndürdü: %v", err)
 	}
 	// PlainText blok sonuna satır sonu koyuyor; karşılaştırma kırpılıyor.
-	if strings.TrimSpace(domain.PlainText(temiz)) != "kurtarılan metin" {
-		t.Fatalf("çocuk düğüm kurtarılmadı: %q", domain.PlainText(temiz))
+	if strings.TrimSpace(domain.PlainText(clean)) != "kurtarılan metin" {
+		t.Fatalf("çocuk düğüm kurtarılmadı: %q", domain.PlainText(clean))
 	}
 }
 
@@ -187,9 +185,9 @@ func TestSectionAnnotationCountLimitMatchesNote(t *testing.T) {
 // --- Kimlik biçimi ve sahiplik ---
 
 func TestValidSectionIDFormat(t *testing.T) {
-	gecerli := "0123456789abcdef01234567"
-	if !domain.ValidSectionID(gecerli) {
-		t.Fatalf("geçerli kimlik reddedildi: %q", gecerli)
+	valid := "0123456789abcdef01234567"
+	if !domain.ValidSectionID(valid) {
+		t.Fatalf("geçerli kimlik reddedildi: %q", valid)
 	}
 
 	for _, kotu := range []string{
@@ -230,8 +228,8 @@ func TestSectionOwnershipIsCheckedWithUserAndNote(t *testing.T) {
 
 func TestSectionWithoutOwnerIsRejected(t *testing.T) {
 	// Boş alanların boş istekle eşleşip geçmesi engelleniyor.
-	bos := domain.Section{ID: "0123456789abcdef01234567"}
-	if domain.ValidateSectionOwner(bos, "", "") {
+	empty := domain.Section{ID: "0123456789abcdef01234567"}
+	if domain.ValidateSectionOwner(empty, "", "") {
 		t.Fatalf("sahipsiz bölüm boş kimlikle eşleşti")
 	}
 }

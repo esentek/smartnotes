@@ -128,7 +128,7 @@ const markSectionRef = "sectionRef"
 // `doc` yalnız köktedir ve burada YOK: iç düğüm olarak gelirse atılıyor.
 // Başlık seviyeleri, tablo ve kod bloğu bilinçli olarak dışarıda
 // (proposal → Kapsam dışı).
-var izinliDugumler = map[string]bool{
+var allowedNodes = map[string]bool{
 	"heading":     true,
 	"codeBlock":   true,
 	"blockquote":  true,
@@ -147,7 +147,7 @@ var izinliDugumler = map[string]bool{
 }
 
 // İzinli işaret tipleri.
-var izinliIsaretler = map[string]bool{
+var allowedMarks = map[string]bool{
 	"bold":      true,
 	"italic":    true,
 	"underline": true,
@@ -169,7 +169,7 @@ var izinliIsaretler = map[string]bool{
 
 // İzinli yazı tipleri. Sistemde kurulu olanları tarayıcıdan sormak
 // mümkün değil; seçilmiş bir küme sunuluyor ve sunucu da onu tanıyor.
-var izinliYaziTipleri = map[string]bool{
+var allowedFontFamilies = map[string]bool{
 	// PAKETLE GELEN İKİ AİLE. Diğerleri işletim sisteminde kurulu
 	// geliyor; bu ikisi uygulamanın kendi dosyalarından (`@fontsource`)
 	// iniyor, yani dışarıya istek gitmiyor.
@@ -203,31 +203,31 @@ var izinliYaziTipleri = map[string]bool{
 // metni devasa yapmasına açık, `calc()` ve `var()` ise serbest CSS
 // kapısı.
 const (
-	minYaziBoyutu = 8
-	maxYaziBoyutu = 96
+	minFontSize = 8
+	maxFontSize = 96
 )
 
-// gecerliBoyut, `<sayı>px` biçimini ve aralığı denetler.
-func gecerliBoyut(s string) bool {
+// validSize, `<sayı>px` biçimini ve aralığı denetler.
+func validSize(s string) bool {
 	if !strings.HasSuffix(s, "px") {
 		return false
 	}
 
-	sayi := strings.TrimSuffix(s, "px")
-	if sayi == "" {
+	digits := strings.TrimSuffix(s, "px")
+	if digits == "" {
 		return false
 	}
-	for _, c := range sayi {
+	for _, c := range digits {
 		if c < '0' || c > '9' {
 			return false
 		}
 	}
 
-	n, err := strconv.Atoi(sayi)
+	n, err := strconv.Atoi(digits)
 	if err != nil {
 		return false
 	}
-	return n >= minYaziBoyutu && n <= maxYaziBoyutu
+	return n >= minFontSize && n <= maxFontSize
 }
 
 var (
@@ -252,10 +252,10 @@ func SanitizeDocument(d Document) (Document, error) {
 	if d.Type != "doc" {
 		return Document{}, ErrBodyNotADocument
 	}
-	return Document{Type: "doc", Content: temizDugumler(d.Content)}, nil
+	return Document{Type: "doc", Content: cleanNodes(d.Content)}, nil
 }
 
-func temizDugumler(in []Node) []Node {
+func cleanNodes(in []Node) []Node {
 	if len(in) == 0 {
 		return nil
 	}
@@ -276,20 +276,20 @@ func temizDugumler(in []Node) []Node {
 			}
 		}
 
-		if !izinliDugumler[n.Type] {
+		if !allowedNodes[n.Type] {
 			// Düğüm atılıyor ama ÇOCUKLARI KURTARILIYOR: tanınmayan bir
 			// sarmalayıcı yüzünden içindeki metnin de gitmesi,
 			// kullanıcının yazdığını kaybetmek olurdu.
-			out = append(out, temizDugumler(n.Content)...)
+			out = append(out, cleanNodes(n.Content)...)
 			continue
 		}
 
 		out = append(out, Node{
 			Type:    n.Type,
 			Text:    n.Text,
-			Attrs:   temizDugumNitelikleri(n.Type, n.Attrs),
-			Marks:   temizIsaretler(n.Marks),
-			Content: temizDugumler(n.Content),
+			Attrs:   cleanNodeAttrs(n.Type, n.Attrs),
+			Marks:   cleanMarks(n.Marks),
+			Content: cleanNodes(n.Content),
 		})
 	}
 	if len(out) == 0 {
@@ -298,18 +298,18 @@ func temizDugumler(in []Node) []Node {
 	return out
 }
 
-func temizIsaretler(in []Mark) []Mark {
+func cleanMarks(in []Mark) []Mark {
 	if len(in) == 0 {
 		return nil
 	}
 
 	out := make([]Mark, 0, len(in))
 	for _, m := range in {
-		if !izinliIsaretler[m.Type] {
+		if !allowedMarks[m.Type] {
 			continue
 		}
-		attrs, tamam := temizNitelikler(m.Type, m.Attrs)
-		if !tamam {
+		attrs, ok := cleanAttrs(m.Type, m.Attrs)
+		if !ok {
 			continue
 		}
 		out = append(out, Mark{Type: m.Type, Attrs: attrs})
@@ -325,17 +325,17 @@ func temizIsaretler(in []Mark) []Mark {
 // İkinci dönüş `false` ise işaretin KENDİSİ atılıyor: niteliği geçersiz
 // bir bağlantıyı niteliksiz bırakmak, tıklandığında hiçbir yere gitmeyen
 // bir bağlantı demek olurdu.
-func temizNitelikler(tip string, a MarkAttrs) (MarkAttrs, bool) {
+func cleanAttrs(tip string, a MarkAttrs) (MarkAttrs, bool) {
 	switch tip {
 	case "textStyle":
 		out := MarkAttrs{}
-		if a.Color != "" && gecerliRenk(a.Color) {
+		if a.Color != "" && validColor(a.Color) {
 			out.Color = a.Color
 		}
-		if izinliYaziTipleri[a.FontFamily] {
+		if allowedFontFamilies[a.FontFamily] {
 			out.FontFamily = a.FontFamily
 		}
-		if gecerliBoyut(a.FontSize) {
+		if validSize(a.FontSize) {
 			out.FontSize = a.FontSize
 		}
 		// Hiçbir niteliği kalmadıysa işaretin anlamı yok.
@@ -345,7 +345,7 @@ func temizNitelikler(tip string, a MarkAttrs) (MarkAttrs, bool) {
 		return out, true
 
 	case "highlight":
-		if a.Color == "" || !gecerliRenk(a.Color) {
+		if a.Color == "" || !validColor(a.Color) {
 			return MarkAttrs{}, false
 		}
 		return MarkAttrs{Color: a.Color}, true
@@ -396,16 +396,16 @@ func temizNitelikler(tip string, a MarkAttrs) (MarkAttrs, bool) {
 //
 // Serbest CSS rengi kabul edilseydi `url(...)`, `expression(...)` ve
 // `var(--...)` aynı kapıdan girerdi.
-func gecerliRenk(s string) bool {
+func validColor(s string) bool {
 	if len(s) != 7 || s[0] != '#' {
 		return false
 	}
 	for i := 1; i < 7; i++ {
 		c := s[i]
-		onaltilik := (c >= '0' && c <= '9') ||
+		isHex := (c >= '0' && c <= '9') ||
 			(c >= 'a' && c <= 'f') ||
 			(c >= 'A' && c <= 'F')
-		if !onaltilik {
+		if !isHex {
 			return false
 		}
 	}
@@ -434,11 +434,11 @@ func gecerliRenk(s string) bool {
 // sayabiliyor, belgenin kendi ağırlığını sayamaz.
 func PlainText(d Document) string {
 	var b strings.Builder
-	yaz(&b, d.Content)
+	write(&b, d.Content)
 	return b.String()
 }
 
-func yaz(b *strings.Builder, nodes []Node) {
+func write(b *strings.Builder, nodes []Node) {
 	for _, n := range nodes {
 		switch n.Type {
 		case "text":
@@ -446,7 +446,7 @@ func yaz(b *strings.Builder, nodes []Node) {
 		case "hardBreak":
 			b.WriteString("\n")
 		default:
-			yaz(b, n.Content)
+			write(b, n.Content)
 			// Blok düğümlerin arası satır sonu: paragrafların uç uca
 			// eklenmesi iki cümleyi tek kelime gibi gösterirdi.
 			b.WriteString("\n")
@@ -456,15 +456,15 @@ func yaz(b *strings.Builder, nodes []Node) {
 
 // ValidateDocument, gövdeyi temizler ve uzunluk sınırını uygular.
 func ValidateDocument(d Document) (Document, error) {
-	temiz, err := SanitizeDocument(d)
+	clean, err := SanitizeDocument(d)
 	if err != nil {
 		return Document{}, err
 	}
 
-	if utf8.RuneCountInString(PlainText(temiz)) > MaxBodyRunes {
+	if utf8.RuneCountInString(PlainText(clean)) > MaxBodyRunes {
 		return Document{}, ErrBodyTooLong
 	}
-	return temiz, nil
+	return clean, nil
 }
 
 // DocumentFromText, düz metni tek paragraflı bir belgeye sarar.
@@ -477,12 +477,12 @@ func DocumentFromText(s string) Document {
 		return EmptyDocument()
 	}
 
-	satirlar := strings.Split(s, "\n")
-	content := make([]Node, 0, len(satirlar))
-	for _, satir := range satirlar {
+	lines := strings.Split(s, "\n")
+	content := make([]Node, 0, len(lines))
+	for _, line := range lines {
 		p := Node{Type: "paragraph"}
-		if satir != "" {
-			p.Content = []Node{{Type: "text", Text: satir}}
+		if line != "" {
+			p.Content = []Node{{Type: "text", Text: line}}
 		}
 		content = append(content, p)
 	}
@@ -493,7 +493,7 @@ func DocumentFromText(s string) Document {
 //
 // Üçten ötesi yok: not zaten bir makale parçası, altı seviyelik bir
 // hiyerarşi orada anlam taşımıyor ve çizimde de ayırt edilemiyor.
-const MaxBaslikSeviyesi = 3
+const MaxHeadingLevel = 3
 
 // Resmin genişlik aralığı, yüzde olarak.
 //
@@ -510,7 +510,7 @@ const (
 // RESİMDE DE KULLANILIYOR: hizalama zaten her düğüm için
 // doğrulanıyor ve resim için ayrı bir nitelik uydurmak, aynı şeyi
 // iki ayrı yerde doğrulamak olurdu (07 design → karar 16).
-var izinliHizalar = map[string]bool{
+var allowedAligns = map[string]bool{
 	"left":    true,
 	"center":  true,
 	"right":   true,
@@ -523,19 +523,19 @@ var izinliHizalar = map[string]bool{
 // bozuk bir hizalama yüzünden paragrafın metnini kaybetmek olmaz.
 // Seviyesi geçersiz bir başlık ise birinci seviyeye düşüyor —
 // başlık olduğu bilgisi niteliğinden daha değerli.
-func temizDugumNitelikleri(tip string, a *NodeAttrs) *NodeAttrs {
+func cleanNodeAttrs(tip string, a *NodeAttrs) *NodeAttrs {
 	if a == nil {
 		a = &NodeAttrs{}
 	}
 	out := NodeAttrs{}
 
-	if izinliHizalar[a.TextAlign] {
+	if allowedAligns[a.TextAlign] {
 		out.TextAlign = a.TextAlign
 	}
 
 	switch tip {
 	case "heading":
-		if a.Level >= 1 && a.Level <= MaxBaslikSeviyesi {
+		if a.Level >= 1 && a.Level <= MaxHeadingLevel {
 			out.Level = a.Level
 		} else {
 			out.Level = 1
@@ -565,8 +565,8 @@ func temizDugumNitelikleri(tip string, a *NodeAttrs) *NodeAttrs {
 	case "taskItem":
 		// İşaretçi KOPYALANIYOR, paylaşılmıyor: gelen belgeyle
 		// saklanan belge aynı değişkene bakmasın.
-		isaretli := a.Checked != nil && *a.Checked
-		out.Checked = &isaretli
+		marked := a.Checked != nil && *a.Checked
+		out.Checked = &marked
 	}
 
 	if out == (NodeAttrs{}) {

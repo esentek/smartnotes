@@ -34,10 +34,10 @@ func CountSectionRefs(d Document, sectionID string) int {
 		return 0
 	}
 
-	sayac := 0
-	oncekiVarDi := false
-	sayDugum(Node{Type: d.Type, Content: d.Content}, sectionID, &sayac, &oncekiVarDi)
-	return sayac
+	count := 0
+	hadPrevious := false
+	countNode(Node{Type: d.Type, Content: d.Content}, sectionID, &count, &hadPrevious)
+	return count
 }
 
 // sayDugum, ağacı gezerek bitişik referansları tek sayar.
@@ -45,30 +45,30 @@ func CountSectionRefs(d Document, sectionID string) int {
 // `onceki` bir önceki metin düğümünün aynı referansı taşıyıp
 // taşımadığını tutuyor. Blok sınırında sıfırlanıyor: iki ayrı
 // paragraftaki aynı referans iki ayrı yerdir.
-func sayDugum(n Node, sectionID string, sayac *int, onceki *bool) {
+func countNode(n Node, sectionID string, count *int, previous *bool) {
 	if n.Type == "text" {
-		if isaretVarMi(n.Marks, sectionID) {
-			if !*onceki {
-				*sayac++
+		if hasMark(n.Marks, sectionID) {
+			if !*previous {
+				*count++
 			}
-			*onceki = true
+			*previous = true
 			return
 		}
-		*onceki = false
+		*previous = false
 		return
 	}
 
 	// Metin olmayan her düğüm bir sınır: içine girmeden önce ve
 	// çıktıktan sonra bitişiklik kopuyor.
-	*onceki = false
+	*previous = false
 	for _, c := range n.Content {
-		sayDugum(c, sectionID, sayac, onceki)
+		countNode(c, sectionID, count, previous)
 	}
-	*onceki = false
+	*previous = false
 }
 
 // isaretVarMi, işaret listesinde o bölüme referans var mı.
-func isaretVarMi(marks []Mark, sectionID string) bool {
+func hasMark(marks []Mark, sectionID string) bool {
 	for _, m := range marks {
 		if m.Type == markSectionRef && m.Attrs.SectionID == sectionID {
 			return true
@@ -91,48 +91,48 @@ func StripSectionRefs(d Document, sectionID string) (Document, bool) {
 		return d, false
 	}
 
-	kok, degisti := temizleDugum(
+	root, changed := stripNode(
 		Node{Type: d.Type, Attrs: nil, Content: d.Content}, sectionID)
 
-	return Document{Type: d.Type, Content: kok.Content}, degisti
+	return Document{Type: d.Type, Content: root.Content}, changed
 }
 
 // temizleDugum, bir düğümü ve altını temizler.
-func temizleDugum(n Node, sectionID string) (Node, bool) {
-	degisti := false
+func stripNode(n Node, sectionID string) (Node, bool) {
+	changed := false
 
-	if n.Type == "text" && isaretVarMi(n.Marks, sectionID) {
-		kalan := make([]Mark, 0, len(n.Marks))
+	if n.Type == "text" && hasMark(n.Marks, sectionID) {
+		remaining := make([]Mark, 0, len(n.Marks))
 		for _, m := range n.Marks {
 			if m.Type == markSectionRef && m.Attrs.SectionID == sectionID {
-				degisti = true
+				changed = true
 				continue
 			}
-			kalan = append(kalan, m)
+			remaining = append(remaining, m)
 		}
 
 		// BOŞ DİLİM YERİNE nil: işaretsiz bir metin düğümü `marks`
 		// alanını hiç taşımamalı, yoksa kayıtta boş dizi birikiyor.
-		if len(kalan) == 0 {
+		if len(remaining) == 0 {
 			n.Marks = nil
 		} else {
-			n.Marks = kalan
+			n.Marks = remaining
 		}
 	}
 
 	if len(n.Content) == 0 {
-		return n, degisti
+		return n, changed
 	}
 
-	cocuklar := make([]Node, 0, len(n.Content))
+	children := make([]Node, 0, len(n.Content))
 	for _, c := range n.Content {
-		temiz, d := temizleDugum(c, sectionID)
+		clean, d := stripNode(c, sectionID)
 		if d {
-			degisti = true
+			changed = true
 		}
-		cocuklar = append(cocuklar, temiz)
+		children = append(children, clean)
 	}
-	n.Content = cocuklar
+	n.Content = children
 
-	return n, degisti
+	return n, changed
 }

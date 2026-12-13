@@ -114,7 +114,7 @@ func (h *UpdateSectionBodyHandler) Handle(
 		return nil, err
 	}
 
-	temiz, err := domain.ValidateSectionBody(req.Body)
+	clean, err := domain.ValidateSectionBody(req.Body)
 	if err != nil {
 		return nil, application.FromSectionDomainError(err)
 	}
@@ -124,7 +124,7 @@ func (h *UpdateSectionBodyHandler) Handle(
 	// `UpdateBody` eşleşme bulamazsa ErrSectionNotFound döndürüyor,
 	// yani sahiplik kontrolü yazmanın kendisinde.
 	if err := h.sections.UpdateBody(
-		ctx, userID, req.NoteID, req.ID, temiz, req.RemovedAnnotationIDs,
+		ctx, userID, req.NoteID, req.ID, clean, req.RemovedAnnotationIDs,
 	); err != nil {
 		return nil, err
 	}
@@ -188,11 +188,11 @@ func (h *ReorderSectionHandler) Handle(
 	// bölümlerin sırasını değiştiriyor ve istemci tek kaydı alsa
 	// diğerlerinin sırasını eski bilirdi. Liste gövdesiz olduğu için
 	// ucuz (10 design → karar 4).
-	liste, err := h.sections.ListByNote(ctx, userID, req.NoteID)
+	rows, err := h.sections.ListByNote(ctx, userID, req.NoteID)
 	if err != nil {
 		return nil, err
 	}
-	return application.ToSectionListResponse(liste), nil
+	return application.ToSectionListResponse(rows), nil
 }
 
 // --- Silme ---

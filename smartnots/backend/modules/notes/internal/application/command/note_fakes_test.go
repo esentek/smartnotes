@@ -1,7 +1,5 @@
-// ROL:     INBOUND PORT
-//          Not handler'larının bellek içi deposu ve test ortamı. Gerçek
-//          MongoDB uyarlamasının testleri infrastructure/ altında (ADR-0019).
-// KALIP:   Test Double (Fake)
+// Not handler'larının bellek içi deposu ve test ortamı. Gerçek
+// MongoDB uyarlamasının testleri infrastructure/ altında (ADR-0019).
 
 package command_test
 
@@ -28,43 +26,43 @@ import (
 type fakeNoteStore struct {
 	rows  map[string]domain.Note
 	tik   map[string]int
-	sayac int
-	hata  map[string]error
+	count int
+	err   map[string]error
 }
 
 func newFakeNoteStore() *fakeNoteStore {
 	return &fakeNoteStore{
 		rows: map[string]domain.Note{},
 		tik:  map[string]int{},
-		hata: map[string]error{},
+		err:  map[string]error{},
 	}
 }
 
-func (f *fakeNoteStore) hataVer(metot string, err error) { f.hata[metot] = err }
+func (f *fakeNoteStore) failWith(metot string, err error) { f.err[metot] = err }
 
 func (f *fakeNoteStore) dokun(id string) {
-	f.sayac++
-	f.tik[id] = f.sayac
+	f.count++
+	f.tik[id] = f.count
 }
 
 func (f *fakeNoteStore) Create(
 	ctx context.Context, n domain.Note,
 ) (string, error) {
-	if err := f.hata["Create"]; err != nil {
+	if err := f.err["Create"]; err != nil {
 		return "", err
 	}
-	f.sayac++
-	id := "not-" + itoa(f.sayac)
+	f.count++
+	id := "not-" + itoa(f.count)
 	n.ID = id
 	f.rows[id] = n
-	f.tik[id] = f.sayac
+	f.tik[id] = f.count
 	return id, nil
 }
 
 func (f *fakeNoteStore) FindByID(
 	ctx context.Context, userID, id string,
 ) (domain.Note, error) {
-	if err := f.hata["FindByID"]; err != nil {
+	if err := f.err["FindByID"]; err != nil {
 		return domain.Note{}, err
 	}
 	row, ok := f.rows[id]
@@ -77,7 +75,7 @@ func (f *fakeNoteStore) FindByID(
 func (f *fakeNoteStore) ListByTopicAndStatus(
 	ctx context.Context, userID, topicID string, status domain.ReadingStatus,
 ) ([]domain.Note, error) {
-	if err := f.hata["ListByTopicAndStatus"]; err != nil {
+	if err := f.err["ListByTopicAndStatus"]; err != nil {
 		return nil, err
 	}
 	out := make([]domain.Note, 0)
@@ -96,23 +94,23 @@ func (f *fakeNoteStore) ListByTopicAndStatus(
 func (f *fakeNoteStore) CountByUser(
 	ctx context.Context, userID string,
 ) ([]application.NoteCount, error) {
-	if err := f.hata["CountByUser"]; err != nil {
+	if err := f.err["CountByUser"]; err != nil {
 		return nil, err
 	}
-	type anahtar struct {
+	type key struct {
 		topicID string
 		status  domain.ReadingStatus
 	}
-	toplam := map[anahtar]int{}
+	total := map[key]int{}
 	for _, row := range f.rows {
 		if row.UserID != userID {
 			continue
 		}
-		toplam[anahtar{row.TopicID, row.Status}]++
+		total[key{row.TopicID, row.Status}]++
 	}
 
-	out := make([]application.NoteCount, 0, len(toplam))
-	for k, v := range toplam {
+	out := make([]application.NoteCount, 0, len(total))
+	for k, v := range total {
 		out = append(out, application.NoteCount{
 			TopicID: k.topicID, Status: k.status, Count: v,
 		})
@@ -134,7 +132,7 @@ func (f *fakeNoteStore) UpdateTitle(
 
 func (f *fakeNoteStore) UpdateBody(
 	ctx context.Context, userID, id string,
-	body domain.Document, giden []string,
+	body domain.Document, removed []string,
 ) error {
 	// Taklit de GERÇEK gibi davranıyor: gövdeyi yazıyor ve YALNIZ giden
 	// kimlikleri çıkarıyor. Diziyi olduğu gibi bırakan bir taklit,
@@ -142,19 +140,19 @@ func (f *fakeNoteStore) UpdateBody(
 	// tutardı.
 	return f.guncelle(userID, id, func(n *domain.Note) {
 		n.Body = body
-		n.Annotations = annotationlariCikar(n.Annotations, giden)
+		n.Annotations = annotationlariCikar(n.Annotations, removed)
 	})
 }
 
 // annotationlariCikar, verilen kimlikleri diziden düşürür.
 func annotationlariCikar(
-	in []domain.Annotation, giden []string,
+	in []domain.Annotation, removed []string,
 ) []domain.Annotation {
-	if len(giden) == 0 {
+	if len(removed) == 0 {
 		return in
 	}
-	sil := make(map[string]bool, len(giden))
-	for _, id := range giden {
+	sil := make(map[string]bool, len(removed))
+	for _, id := range removed {
 		sil[id] = true
 	}
 	var out []domain.Annotation
@@ -169,8 +167,8 @@ func annotationlariCikar(
 func (f *fakeNoteStore) AddSource(
 	_ context.Context, userID, id string, s domain.Source,
 ) (domain.Source, error) {
-	f.sayac++
-	s.ID = "kaynak-" + itoa(f.sayac)
+	f.count++
+	s.ID = "kaynak-" + itoa(f.count)
 
 	err := f.guncelle(userID, id, func(n *domain.Note) {
 		n.Sources = append(n.Sources, s)
@@ -187,15 +185,15 @@ func (f *fakeNoteStore) RemoveSource(
 	bulundu := false
 
 	err := f.guncelle(userID, id, func(n *domain.Note) {
-		kalan := make([]domain.Source, 0, len(n.Sources))
+		rest := make([]domain.Source, 0, len(n.Sources))
 		for _, s := range n.Sources {
 			if s.ID == sourceID {
 				bulundu = true
 				continue
 			}
-			kalan = append(kalan, s)
+			rest = append(rest, s)
 		}
-		n.Sources = kalan
+		n.Sources = rest
 	})
 	if err != nil {
 		return err
@@ -234,7 +232,7 @@ func (f *fakeNoteStore) guncelle(
 }
 
 func (f *fakeNoteStore) Delete(ctx context.Context, userID, id string) error {
-	if err := f.hata["Delete"]; err != nil {
+	if err := f.err["Delete"]; err != nil {
 		return err
 	}
 	row, ok := f.rows[id]
@@ -313,7 +311,7 @@ func notKur() *notOrtam {
 }
 
 // baslik, test kurgusu için doğrudan depoya konu başlığı yazar.
-func (e *notOrtam) baslik(t *testing.T, userID, name string) string {
+func (e *notOrtam) title(t *testing.T, userID, name string) string {
 	t.Helper()
 
 	id, err := e.topics.Create(context.Background(), domain.Topic{
@@ -370,8 +368,8 @@ func (f *fakeNoteStore) AddAnnotation(
 		return "", application.ErrTooManyAnnotations()
 	}
 
-	f.sayac++
-	id := fmt.Sprintf("%024d", f.sayac)
+	f.count++
+	id := fmt.Sprintf("%024d", f.count)
 	n.Annotations = append(n.Annotations, domain.Annotation{
 		ID: id, SelectedText: selectedText,
 	})
@@ -383,7 +381,7 @@ func (f *fakeNoteStore) AddTurn(
 	_ context.Context, userID, noteID, annotationID string,
 	payload domain.Document,
 ) (string, error) {
-	n, i, err := f.aciklama(userID, noteID, annotationID)
+	n, i, err := f.annotation(userID, noteID, annotationID)
 	if err != nil {
 		return "", err
 	}
@@ -391,8 +389,8 @@ func (f *fakeNoteStore) AddTurn(
 		return "", application.ErrTooManyTurns()
 	}
 
-	f.sayac++
-	id := fmt.Sprintf("t%d", f.sayac)
+	f.count++
+	id := fmt.Sprintf("t%d", f.count)
 	n.Annotations[i].Turns = append(n.Annotations[i].Turns, domain.Turn{
 		ID:      id,
 		Seq:     domain.NextTurnSeq(n.Annotations[i]),
@@ -411,15 +409,15 @@ func (f *fakeNoteStore) SetFormTurn(
 	_ context.Context, userID, noteID, annotationID string,
 	form domain.Form,
 ) (string, error) {
-	n, i, err := f.aciklama(userID, noteID, annotationID)
+	n, i, err := f.annotation(userID, noteID, annotationID)
 	if err != nil {
 		return "", err
 	}
 
 	for j := range n.Annotations[i].Turns {
 		if n.Annotations[i].Turns[j].Kind == domain.TurnKindForm {
-			kopya := form
-			n.Annotations[i].Turns[j].Form = &kopya
+			copyOf := form
+			n.Annotations[i].Turns[j].Form = &copyOf
 			f.rows[noteID] = n
 			return n.Annotations[i].Turns[j].ID, nil
 		}
@@ -429,14 +427,14 @@ func (f *fakeNoteStore) SetFormTurn(
 		return "", application.ErrTooManyTurns()
 	}
 
-	f.sayac++
-	id := fmt.Sprintf("t%d", f.sayac)
-	kopya := form
+	f.count++
+	id := fmt.Sprintf("t%d", f.count)
+	copyOf := form
 	n.Annotations[i].Turns = append(n.Annotations[i].Turns, domain.Turn{
 		ID:   id,
 		Seq:  domain.NextTurnSeq(n.Annotations[i]),
 		Kind: domain.TurnKindForm,
-		Form: &kopya,
+		Form: &copyOf,
 	})
 	f.rows[noteID] = n
 	return id, nil
@@ -446,7 +444,7 @@ func (f *fakeNoteStore) SetPartOrder(
 	_ context.Context, userID, noteID, annotationID string,
 	order []string,
 ) error {
-	n, i, err := f.aciklama(userID, noteID, annotationID)
+	n, i, err := f.annotation(userID, noteID, annotationID)
 	if err != nil {
 		return err
 	}
@@ -459,7 +457,7 @@ func (f *fakeNoteStore) UpdateTurn(
 	_ context.Context, userID, noteID, annotationID, turnID string,
 	payload domain.Document,
 ) error {
-	n, i, err := f.aciklama(userID, noteID, annotationID)
+	n, i, err := f.annotation(userID, noteID, annotationID)
 	if err != nil {
 		return err
 	}
@@ -476,7 +474,7 @@ func (f *fakeNoteStore) UpdateTurn(
 func (f *fakeNoteStore) DeleteTurn(
 	_ context.Context, userID, noteID, annotationID, turnID string,
 ) error {
-	n, i, err := f.aciklama(userID, noteID, annotationID)
+	n, i, err := f.annotation(userID, noteID, annotationID)
 	if err != nil {
 		return err
 	}
@@ -492,7 +490,7 @@ func (f *fakeNoteStore) DeleteTurn(
 }
 
 // aciklama, notu ve açıklamanın dizideki yerini bulur.
-func (f *fakeNoteStore) aciklama(
+func (f *fakeNoteStore) annotation(
 	userID, noteID, annotationID string,
 ) (domain.Note, int, error) {
 	n, ok := f.rows[noteID]
@@ -518,7 +516,7 @@ func (f *fakeNoteStore) AddTag(
 	_ context.Context, userID, noteID, annotationID, tag string,
 ) error {
 	bulundu := false
-	var hata error
+	var limitErr error
 
 	err := f.guncelle(userID, noteID, func(n *domain.Note) {
 		for i := range n.Annotations {
@@ -533,7 +531,7 @@ func (f *fakeNoteStore) AddTag(
 				}
 			}
 			if len(n.Annotations[i].Tags) >= domain.MaxTagsPerAnnotation {
-				hata = application.ErrTooManyTags()
+				limitErr = application.ErrTooManyTags()
 				return
 			}
 			n.Annotations[i].Tags = append(n.Annotations[i].Tags, tag)
@@ -542,8 +540,8 @@ func (f *fakeNoteStore) AddTag(
 	if err != nil {
 		return err
 	}
-	if hata != nil {
-		return hata
+	if limitErr != nil {
+		return limitErr
 	}
 	if !bulundu {
 		return application.ErrAnnotationNotFound()
@@ -563,13 +561,13 @@ func (f *fakeNoteStore) RemoveTag(
 			}
 			bulundu = true
 
-			kalan := make([]string, 0, len(n.Annotations[i].Tags))
+			rest := make([]string, 0, len(n.Annotations[i].Tags))
 			for _, m := range n.Annotations[i].Tags {
 				if m != tag {
-					kalan = append(kalan, m)
+					rest = append(rest, m)
 				}
 			}
-			n.Annotations[i].Tags = kalan
+			n.Annotations[i].Tags = rest
 		}
 	})
 	if err != nil {

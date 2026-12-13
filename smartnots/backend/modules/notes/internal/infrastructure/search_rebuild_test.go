@@ -1,7 +1,5 @@
-// ROL:     DRIVEN ADAPTER
-//          Yeniden kurma komutunu doğrular: boş defterde, dolu defterde,
-//          iki kez koştuğunda ve 09 öncesinde yazılmış notlarda.
-// KALIP:   -
+// Yeniden kurma komutunu doğrular: boş defterde, dolu defterde,
+// iki kez koştuğunda ve 09 öncesinde yazılmış notlarda.
 
 package infrastructure_test
 
@@ -16,15 +14,15 @@ import (
 )
 
 // satirSay, arama koleksiyonundaki satır sayısını döner.
-func satirSay(t *testing.T, filtre bson.M) int64 {
+func countRows(t *testing.T, filtre bson.M) int64 {
 	t.Helper()
 
-	sayi, err := paylasilanDB.Collection(infrastructure.SearchCollection).
+	count, err := paylasilanDB.Collection(infrastructure.SearchCollection).
 		CountDocuments(context.Background(), filtre)
 	if err != nil {
 		t.Fatalf("satırlar sayılamadı: %v", err)
 	}
-	return sayi
+	return count
 }
 
 // TestRebuildOnAnEmptyNotebookWritesNothing, boş defterde komutun hata
@@ -33,14 +31,14 @@ func satirSay(t *testing.T, filtre bson.M) int64 {
 // Boş defter bir hata değil: yeni kurulan bir sisteme komut çalıştırmak
 // olağan bir iş.
 func TestRebuildOnAnEmptyNotebookWritesNothing(t *testing.T) {
-	notes, _ := aramaliNotDepo(t)
+	notes, _ := searchableNoteStore(t)
 
-	yazilan, err := notes.RebuildSearch(context.Background())
+	written, err := notes.RebuildSearch(context.Background())
 	if err != nil {
 		t.Fatalf("boş defterde hata: %v", err)
 	}
-	if yazilan != 0 {
-		t.Errorf("yazılan satır %d, beklenen 0", yazilan)
+	if written != 0 {
+		t.Errorf("yazılan satır %d, beklenen 0", written)
 	}
 }
 
@@ -51,7 +49,7 @@ func TestRebuildOnAnEmptyNotebookWritesNothing(t *testing.T) {
 // geçmiyor: eski kayıtların hiç arama satırı yok ve komut onları
 // dolduruyor.
 func TestRebuildMakesOldNotesSearchable(t *testing.T) {
-	notes, _ := aramaliNotDepo(t)
+	notes, _ := searchableNoteStore(t)
 	ctx := context.Background()
 
 	res, err := notKoleksiyonu(t).InsertOne(ctx, bson.M{
@@ -73,12 +71,12 @@ func TestRebuildMakesOldNotesSearchable(t *testing.T) {
 	// Komuttan ÖNCE aranamıyor.
 	bulunmadi(t, kullanici, domain.SearchKindBody, "transaction", id)
 
-	yazilan, err := notes.RebuildSearch(ctx)
+	written, err := notes.RebuildSearch(ctx)
 	if err != nil {
 		t.Fatalf("yeniden kurulamadı: %v", err)
 	}
-	if yazilan != 2 {
-		t.Errorf("yazılan satır %d, beklenen 2 (ad + gövde)", yazilan)
+	if written != 2 {
+		t.Errorf("yazılan satır %d, beklenen 2 (ad + gövde)", written)
 	}
 
 	// Komuttan SONRA aranabiliyor.
@@ -92,38 +90,38 @@ func TestRebuildMakesOldNotesSearchable(t *testing.T) {
 // Komut elle çalışıyor ve iki kez çalıştırılması olağan. İkinci koşu
 // satırları ikiye katlasaydı arama aynı notu iki kez gösterirdi.
 func TestRebuildIsIdempotent(t *testing.T) {
-	notes, topics := aramaliNotDepo(t)
+	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 
 	id, aid := aciklamaliNot(t, notes, topics, kullanici)
-	halkaEkle(t, notes, kullanici, id, aid, "bir yorum")
+	addTurn(t, notes, kullanici, id, aid, "bir yorum")
 	if err := notes.UpdateBody(ctx, kullanici, id,
 		domain.DocumentFromText("gövde metni"), nil); err != nil {
 		t.Fatalf("gövde yazılamadı: %v", err)
 	}
 
-	ilk, err := notes.RebuildSearch(ctx)
+	first, err := notes.RebuildSearch(ctx)
 	if err != nil {
 		t.Fatalf("ilk koşu: %v", err)
 	}
-	ilkSayi := satirSay(t, bson.M{})
+	firstCount := countRows(t, bson.M{})
 
 	ikinci, err := notes.RebuildSearch(ctx)
 	if err != nil {
 		t.Fatalf("ikinci koşu: %v", err)
 	}
-	ikinciSayi := satirSay(t, bson.M{})
+	secondCount := countRows(t, bson.M{})
 
-	if ilk != ikinci {
-		t.Errorf("iki koşu farklı sayı verdi: %d ve %d", ilk, ikinci)
+	if first != ikinci {
+		t.Errorf("iki koşu farklı sayı verdi: %d ve %d", first, ikinci)
 	}
-	if ilkSayi != ikinciSayi {
+	if firstCount != secondCount {
 		t.Errorf("koleksiyondaki satır sayısı değişti: %d -> %d",
-			ilkSayi, ikinciSayi)
+			firstCount, secondCount)
 	}
-	if ilkSayi != 3 {
+	if firstCount != 3 {
 		t.Errorf("satır sayısı %d, beklenen 3 (ad + gövde + açıklama)",
-			ilkSayi)
+			firstCount)
 	}
 
 	// Aranabilirlik ikinci koşudan sonra da duruyor.
@@ -137,11 +135,11 @@ func TestRebuildIsIdempotent(t *testing.T) {
 // ONARIM İŞİ BU: satırlar notlarla ayrı düşerse komut farkı kapatıyor.
 // Ayrı koleksiyonun bedeli (design → karar 1) burada ödeniyor.
 func TestRebuildRemovesOrphanRows(t *testing.T) {
-	notes, topics := aramaliNotDepo(t)
+	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 
-	baslik := ekle(t, topics, kullanici, "", "Mimari")
-	notEkle(t, notes, kullanici, baslik, "Gerçek Not", domain.StatusToRead)
+	title := ekle(t, topics, kullanici, "", "Mimari")
+	notEkle(t, notes, kullanici, title, "Gerçek Not", domain.StatusToRead)
 
 	// Artık var olmayan bir nota ait satır.
 	if _, err := paylasilanDB.Collection(infrastructure.SearchCollection).
@@ -158,8 +156,8 @@ func TestRebuildRemovesOrphanRows(t *testing.T) {
 		t.Fatalf("yeniden kurulamadı: %v", err)
 	}
 
-	if sayi := satirSay(t, bson.M{"text": "hayalet metin"}); sayi != 0 {
-		t.Errorf("hayalet satır kalmış: %d", sayi)
+	if count := countRows(t, bson.M{"text": "hayalet metin"}); count != 0 {
+		t.Errorf("hayalet satır kalmış: %d", count)
 	}
 }
 
@@ -169,7 +167,7 @@ func TestRebuildRemovesOrphanRows(t *testing.T) {
 // Tek hesap taranıp durulsaydı öbür hesabın araması hiç çalışmıyor
 // sanılırdı.
 func TestRebuildCoversEveryAccount(t *testing.T) {
-	notes, topics := aramaliNotDepo(t)
+	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 
 	b1 := ekle(t, topics, kullanici, "", "Mimari")

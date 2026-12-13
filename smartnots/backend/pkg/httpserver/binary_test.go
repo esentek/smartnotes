@@ -1,6 +1,4 @@
-// ROL:     DRIVING ADAPTER
-//          Bayt taşıyan uçların testleri.
-// KALIP:   -
+// Bayt taşıyan uçların testleri.
 
 package httpserver_test
 
@@ -27,32 +25,32 @@ import (
 // kaçırdı: `os.File` kapandıktan sonra okunamıyor, yani sunucu
 // dosyayı erken kapatınca istemciye BOŞ yanıt gidiyordu — tarayıcıda
 // "kırık resim" olarak görünen şey buydu.
-type sayanOkuyucu struct {
+type countingReader struct {
 	r *bytes.Reader
 
 	mu      sync.Mutex
 	kapandi int
 }
 
-func (s *sayanOkuyucu) Read(p []byte) (int, error) {
+func (s *countingReader) Read(p []byte) (int, error) {
 	s.mu.Lock()
-	kapali := s.kapandi > 0
+	closed := s.kapandi > 0
 	s.mu.Unlock()
 
-	if kapali {
-		return 0, errKapali
+	if closed {
+		return 0, errClosed
 	}
 	return s.r.Read(p)
 }
 
-func (s *sayanOkuyucu) Close() error {
+func (s *countingReader) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.kapandi++
 	return nil
 }
 
-var errKapali = errors.New("kapalı dosyadan okuma")
+var errClosed = errors.New("kapalı dosyadan okuma")
 
 type blobHandler struct {
 	r    io.ReadCloser
@@ -74,12 +72,12 @@ func (h blobHandler) Handle(
 // gövde daha yazılmadan kapanmış olur ve istemciye BOŞ yanıt gider —
 // tarayıcıda "kırık resim" olarak görünür.
 func TestServeBlobSendsTheWholeFile(t *testing.T) {
-	govde := bytes.Repeat([]byte{0x89, 'P', 'N', 'G'}, 4096)
-	okuyucu := &sayanOkuyucu{r: bytes.NewReader(govde)}
+	body := bytes.Repeat([]byte{0x89, 'P', 'N', 'G'}, 4096)
+	reader := &countingReader{r: bytes.NewReader(body)}
 
 	app := fiber.New()
 	app.Get("/f", httpserver.ServeBlob(
-		blobHandler{r: okuyucu, mime: "image/png", size: int64(len(govde))},
+		blobHandler{r: reader, mime: "image/png", size: int64(len(body))},
 		2*time.Second,
 	))
 
@@ -101,11 +99,11 @@ func TestServeBlobSendsTheWholeFile(t *testing.T) {
 		t.Fatalf("yanıt okunamadı: %v", err)
 	}
 
-	if len(gelen) != len(govde) {
+	if len(gelen) != len(body) {
 		t.Fatalf("%d bayt geldi, beklenen %d — dosya yarıda kesildi",
-			len(gelen), len(govde))
+			len(gelen), len(body))
 	}
-	if !bytes.Equal(gelen, govde) {
+	if !bytes.Equal(gelen, body) {
 		t.Error("gelen baytlar gönderilenle aynı değil")
 	}
 }
@@ -117,12 +115,12 @@ func TestServeBlobSendsTheWholeFile(t *testing.T) {
 // açık dosya tanıtıcısı sızdırıyor ve işletim sisteminin sınırı dolunca
 // sunucu hiçbir dosyayı açamaz hâle geliyor.
 func TestServeBlobClosesTheFileExactlyOnce(t *testing.T) {
-	govde := []byte("0123456789")
-	okuyucu := &sayanOkuyucu{r: bytes.NewReader(govde)}
+	body := []byte("0123456789")
+	reader := &countingReader{r: bytes.NewReader(body)}
 
 	app := fiber.New()
 	app.Get("/f", httpserver.ServeBlob(
-		blobHandler{r: okuyucu, mime: "image/png", size: int64(len(govde))},
+		blobHandler{r: reader, mime: "image/png", size: int64(len(body))},
 		2*time.Second,
 	))
 
@@ -133,9 +131,9 @@ func TestServeBlobClosesTheFileExactlyOnce(t *testing.T) {
 	_, _ = io.ReadAll(res.Body)
 	_ = res.Body.Close()
 
-	okuyucu.mu.Lock()
-	defer okuyucu.mu.Unlock()
-	if okuyucu.kapandi != 1 {
-		t.Errorf("dosya %d kere kapatıldı, beklenen 1", okuyucu.kapandi)
+	reader.mu.Lock()
+	defer reader.mu.Unlock()
+	if reader.kapandi != 1 {
+		t.Errorf("dosya %d kere kapatıldı, beklenen 1", reader.kapandi)
 	}
 }

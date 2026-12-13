@@ -1,7 +1,5 @@
-// ROL:     DRIVEN ADAPTER
-//          Not sayacının testleri. Asıl soru: henüz var olmayan bir
-//          koleksiyona sorgu atmak güvenli mi?
-// KALIP:   -
+// Not sayacının testleri. Asıl soru: henüz var olmayan bir
+// koleksiyona sorgu atmak güvenli mi?
 
 package infrastructure_test
 
@@ -21,7 +19,7 @@ import (
 // davranıyor. Bu, kuralı bugün yazıp not fazında silme tarafına hiç
 // dönmememizi sağlıyor (design → karar 8).
 func TestCountingInAMissingCollectionReturnsZero(t *testing.T) {
-	_, c := depo(t)
+	_, c := store(t)
 
 	n, err := c.CountByTopic(context.Background(), kullanici, "herhangi-bir-id")
 	if err != nil {
@@ -38,7 +36,7 @@ func TestCountingInAMissingCollectionReturnsZero(t *testing.T) {
 // Test `notes` koleksiyonuna ELLE kayıt yazıyor: not fazı gelmeden
 // kuralın çalıştığını göstermenin tek yolu bu.
 func TestNotesUnderATopicAreCounted(t *testing.T) {
-	r, c := depo(t)
+	r, c := store(t)
 	ctx := context.Background()
 
 	id := ekle(t, r, kullanici, "", "Yazılım")
@@ -58,7 +56,7 @@ func TestNotesUnderATopicAreCounted(t *testing.T) {
 // TestNotesOfAnotherTopicAreNotCounted, başka konu başlığının notlarının
 // sayılmadığını doğrular.
 func TestNotesOfAnotherTopicAreNotCounted(t *testing.T) {
-	r, c := depo(t)
+	r, c := store(t)
 	ctx := context.Background()
 
 	yazilim := ekle(t, r, kullanici, "", "Yazılım")
@@ -81,7 +79,7 @@ func TestNotesOfAnotherTopicAreNotCounted(t *testing.T) {
 // Sayım kullanıcı kimliğiyle yapılmasaydı bir kullanıcının notu başka bir
 // kullanıcının boş konu başlığını silinemez hâle getirebilirdi (ADR-0012).
 func TestNotesOfAnotherAccountAreNotCounted(t *testing.T) {
-	r, c := depo(t)
+	r, c := store(t)
 	ctx := context.Background()
 
 	id := ekle(t, r, kullanici, "", "Yazılım")

@@ -36,7 +36,7 @@ type UploadHandler[I any, O any] interface {
 // yazılacağına karar vermek handler'ın işi.
 func ServeUpload[I any, O any](
 	h UploadHandler[I, O],
-	alan string,
+	field string,
 	successStatus int,
 	timeout time.Duration,
 ) fiber.Handler {
@@ -52,7 +52,7 @@ func ServeUpload[I any, O any](
 				"request.invalid_query", "sorgu parametresi okunamadı"))
 		}
 
-		fh, err := c.FormFile(alan)
+		fh, err := c.FormFile(field)
 		if err != nil {
 			return WriteError(c, apperr.Invalid(
 				"request.file_missing", "istekte dosya yok"))

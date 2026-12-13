@@ -1,8 +1,6 @@
-// ROL:     DRIVEN ADAPTER
-//          Arama sorgusunu doğrular: dizinden mi okuyor, Türkçe harfleri
-//          nasıl katlıyor, sonuç satırı neyi taşıyor, hesaplar birbirini
-//          görüyor mu.
-// KALIP:   -
+// Arama sorgusunu doğrular: dizinden mi okuyor, Türkçe harfleri
+// nasıl katlıyor, sonuç satırı neyi taşıyor, hesaplar birbirini
+// görüyor mu.
 
 package infrastructure_test
 
@@ -19,19 +17,19 @@ import (
 )
 
 // aramaKur, bir notu verilen gövdeyle kurar ve arama nesnesini döner.
-func aramaKur(t *testing.T, govdeMetni string) (
+func setupSearch(t *testing.T, bodyText string) (
 	*infrastructure.SearchIndex, string,
 ) {
 	t.Helper()
 
-	notes, topics := aramaliNotDepo(t)
+	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 
-	baslik := ekle(t, topics, kullanici, "", "Mimari")
-	id := notEkle(t, notes, kullanici, baslik, "Not", domain.StatusToRead)
+	title := ekle(t, topics, kullanici, "", "Mimari")
+	id := notEkle(t, notes, kullanici, title, "Not", domain.StatusToRead)
 
 	if err := notes.UpdateBody(ctx, kullanici, id,
-		domain.DocumentFromText(govdeMetni), nil); err != nil {
+		domain.DocumentFromText(bodyText), nil); err != nil {
 		t.Fatalf("gövde yazılamadı: %v", err)
 	}
 
@@ -40,14 +38,14 @@ func aramaKur(t *testing.T, govdeMetni string) (
 
 // aranan, gövdede arar ve bulunan not kimliklerini döner.
 func aranan(
-	t *testing.T, x *infrastructure.SearchIndex, sorgu string,
+	t *testing.T, x *infrastructure.SearchIndex, query string,
 ) []application.SearchHit {
 	t.Helper()
 
 	hits, _, err := x.Search(context.Background(), kullanici,
-		domain.SearchKindBody, sorgu, 10)
+		domain.SearchKindBody, query, 10)
 	if err != nil {
-		t.Fatalf("%q aranamadı: %v", sorgu, err)
+		t.Fatalf("%q aranamadı: %v", query, err)
 	}
 	return hits
 }
@@ -60,7 +58,7 @@ func aranan(
 // Dizin kullanılmazsa arama her notu okur; defter büyüdükçe yavaşlar.
 // Bu yüzden sonucun değil PLANIN kendisi sınanıyor.
 func TestSearchReadsFromTheTextIndex(t *testing.T) {
-	_, _ = aramaKur(t, "aggregate tek transaction")
+	_, _ = setupSearch(t, "aggregate tek transaction")
 
 	plan, err := paylasilanDB.Collection(infrastructure.SearchCollection).
 		Find(context.Background(), bson.M{
@@ -89,11 +87,11 @@ func TestSearchReadsFromTheTextIndex(t *testing.T) {
 		t.Fatalf("plan okunamadı: %v", err)
 	}
 
-	metin, err := bson.MarshalExtJSON(acikla, false, false)
+	text, err := bson.MarshalExtJSON(acikla, false, false)
 	if err != nil {
 		t.Fatalf("plan çözülemedi: %v", err)
 	}
-	plan2 := string(metin)
+	plan2 := string(text)
 
 	if !strings.Contains(plan2, "TEXT_MATCH") {
 		t.Errorf("plan metin dizinini kullanmıyor: %s", kisalt(plan2))
@@ -118,12 +116,12 @@ func kisalt(s string) string {
 // TestUppercaseQueryFindsTurkishWord, büyük harfle yazılan sorgunun
 // bulduğunu doğrular (spec → "Büyük harfle yazılan sorgu").
 func TestUppercaseQueryFindsTurkishWord(t *testing.T) {
-	x, id := aramaKur(t, "Işık hızı sabittir")
+	x, id := setupSearch(t, "Işık hızı sabittir")
 
-	for _, sorgu := range []string{"IŞIK", "ışık", "Işık"} {
-		hits := aranan(t, x, sorgu)
+	for _, query := range []string{"IŞIK", "ışık", "Işık"} {
+		hits := aranan(t, x, query)
 		if len(hits) != 1 || hits[0].NoteID != id {
-			t.Errorf("%q bulamadı: %+v", sorgu, hits)
+			t.Errorf("%q bulamadı: %+v", query, hits)
 		}
 	}
 }
@@ -134,14 +132,14 @@ func TestUppercaseQueryFindsTurkishWord(t *testing.T) {
 // "ISIK" aranınca "ışık" bulunuyor, "ilik" bulunmuyor. Bu, İngilizce
 // katlamayla karıştırılırsa tersi olurdu.
 func TestTurkishCaseRuleIsKept(t *testing.T) {
-	notes, topics := aramaliNotDepo(t)
+	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 	x := infrastructure.NewSearchIndex(paylasilanDB)
 
-	baslik := ekle(t, topics, kullanici, "", "Mimari")
+	title := ekle(t, topics, kullanici, "", "Mimari")
 
-	isikli := notEkle(t, notes, kullanici, baslik, "Bir", domain.StatusToRead)
-	ilikli := notEkle(t, notes, kullanici, baslik, "İki", domain.StatusToRead)
+	isikli := notEkle(t, notes, kullanici, title, "Bir", domain.StatusToRead)
+	ilikli := notEkle(t, notes, kullanici, title, "İki", domain.StatusToRead)
 
 	if err := notes.UpdateBody(ctx, kullanici, isikli,
 		domain.DocumentFromText("ışık hızı"), nil); err != nil {
@@ -166,12 +164,12 @@ func TestTurkishCaseRuleIsKept(t *testing.T) {
 // eşleştiğini doğrular (spec → "Şapka ve noktalar yazılmadan da
 // eşleşir").
 func TestQueryWithoutDiacriticsFinds(t *testing.T) {
-	x, id := aramaKur(t, "Çocuk kitap okuyor, şehir büyük")
+	x, id := setupSearch(t, "Çocuk kitap okuyor, şehir büyük")
 
-	for _, sorgu := range []string{"cocuk", "çocuk", "sehir", "şehir"} {
-		hits := aranan(t, x, sorgu)
+	for _, query := range []string{"cocuk", "çocuk", "sehir", "şehir"} {
+		hits := aranan(t, x, query)
 		if len(hits) != 1 || hits[0].NoteID != id {
-			t.Errorf("%q bulamadı: %+v", sorgu, hits)
+			t.Errorf("%q bulamadı: %+v", query, hits)
 		}
 	}
 }
@@ -185,7 +183,7 @@ func TestQueryWithoutDiacriticsFinds(t *testing.T) {
 // bilinçli değiştiğini gösterir (spec → "Arama tam kelime üzerindedir"
 // ile aynı mantık).
 func TestDotlessITypedAsIIsNotFound(t *testing.T) {
-	x, _ := aramaKur(t, "ışık hızı sabittir")
+	x, _ := setupSearch(t, "ışık hızı sabittir")
 
 	if hits := aranan(t, x, "isik"); len(hits) != 0 {
 		t.Errorf("\"isik\" artık buluyor — sınır değişmiş: %+v", hits)
@@ -195,7 +193,7 @@ func TestDotlessITypedAsIIsNotFound(t *testing.T) {
 // TestPartOfAWordIsNotFound, kelime ortasının aranmadığını doğrular
 // (spec → "Arama tam kelime üzerindedir").
 func TestPartOfAWordIsNotFound(t *testing.T) {
-	x, _ := aramaKur(t, "mimari kararlar")
+	x, _ := setupSearch(t, "mimari kararlar")
 
 	if hits := aranan(t, x, "mim"); len(hits) != 0 {
 		t.Errorf("kelime parçası buluyor — sınır değişmiş: %+v", hits)
@@ -210,12 +208,12 @@ func TestPartOfAWordIsNotFound(t *testing.T) {
 // Üçü de TEK sorgudan geliyor: eşleşme başına ayrıca not ve başlık
 // sormak sekiz sonuç için on yedi tur demekti.
 func TestHitCarriesTitleTopicAndSnippet(t *testing.T) {
-	notes, topics := aramaliNotDepo(t)
+	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 	x := infrastructure.NewSearchIndex(paylasilanDB)
 
-	baslik := ekle(t, topics, kullanici, "", "Yazılım Mimarisi")
-	id := notEkle(t, notes, kullanici, baslik,
+	title := ekle(t, topics, kullanici, "", "Yazılım Mimarisi")
+	id := notEkle(t, notes, kullanici, title,
 		"Aggregate Tasarımı", domain.StatusToRead)
 
 	if err := notes.UpdateBody(ctx, kullanici, id,
@@ -247,19 +245,19 @@ func TestHitCarriesTitleTopicAndSnippet(t *testing.T) {
 // TestAnnotationHitCarriesItsID, açıklama aramasının hangi açıklamanın
 // eşleştiğini söylediğini doğrular.
 func TestAnnotationHitCarriesItsID(t *testing.T) {
-	notes, topics := aramaliNotDepo(t)
+	notes, topics := searchableNoteStore(t)
 	x := infrastructure.NewSearchIndex(paylasilanDB)
 
 	id, aid := aciklamaliNot(t, notes, topics, kullanici)
-	halkaEkle(t, notes, kullanici, id, aid, "burası önemli bir ayrıntı")
+	addTurn(t, notes, kullanici, id, aid, "burası önemli bir ayrıntı")
 
-	hits, toplam, err := x.Search(context.Background(), kullanici,
+	hits, total, err := x.Search(context.Background(), kullanici,
 		domain.SearchKindAnnotation, "ayrıntı", 10)
 	if err != nil {
 		t.Fatalf("aranamadı: %v", err)
 	}
-	if toplam != 1 || len(hits) != 1 {
-		t.Fatalf("sonuç %d/%d, beklenen 1/1", len(hits), toplam)
+	if total != 1 || len(hits) != 1 {
+		t.Fatalf("sonuç %d/%d, beklenen 1/1", len(hits), total)
 	}
 	if hits[0].AnnotationID != aid {
 		t.Errorf("açıklama kimliği %q, beklenen %q", hits[0].AnnotationID, aid)
@@ -274,20 +272,20 @@ func TestAnnotationHitCarriesItsID(t *testing.T) {
 // Açılır liste sekiz satır gösterip "yirmi sonucun tümünü gör" yazacak;
 // o yazı bu sayıya dayanıyor.
 func TestTotalCountsBeyondTheLimit(t *testing.T) {
-	notes, topics := aramaliNotDepo(t)
+	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 	x := infrastructure.NewSearchIndex(paylasilanDB)
 
-	baslik := ekle(t, topics, kullanici, "", "Mimari")
+	title := ekle(t, topics, kullanici, "", "Mimari")
 	for i := 0; i < 7; i++ {
-		id := notEkle(t, notes, kullanici, baslik, "Not", domain.StatusToRead)
+		id := notEkle(t, notes, kullanici, title, "Not", domain.StatusToRead)
 		if err := notes.UpdateBody(ctx, kullanici, id,
 			domain.DocumentFromText("aggregate geçen gövde"), nil); err != nil {
 			t.Fatalf("gövde yazılamadı: %v", err)
 		}
 	}
 
-	hits, toplam, err := x.Search(ctx, kullanici,
+	hits, total, err := x.Search(ctx, kullanici,
 		domain.SearchKindBody, "aggregate", 3)
 	if err != nil {
 		t.Fatalf("aranamadı: %v", err)
@@ -296,23 +294,23 @@ func TestTotalCountsBeyondTheLimit(t *testing.T) {
 	if len(hits) != 3 {
 		t.Errorf("dönen satır %d, beklenen 3 (limit)", len(hits))
 	}
-	if toplam != 7 {
-		t.Errorf("toplam %d, beklenen 7", toplam)
+	if total != 7 {
+		t.Errorf("toplam %d, beklenen 7", total)
 	}
 }
 
 // TestNoMatchGivesEmptyResult, eşleşme yokken boş sonuç ve sıfır
 // döndüğünü doğrular — hata değil.
 func TestNoMatchGivesEmptyResult(t *testing.T) {
-	x, _ := aramaKur(t, "aggregate tek transaction")
+	x, _ := setupSearch(t, "aggregate tek transaction")
 
-	hits, toplam, err := x.Search(context.Background(), kullanici,
+	hits, total, err := x.Search(context.Background(), kullanici,
 		domain.SearchKindBody, "bulunmayacakbirkelime", 10)
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
-	if len(hits) != 0 || toplam != 0 {
-		t.Errorf("sonuç %d/%d, beklenen 0/0", len(hits), toplam)
+	if len(hits) != 0 || total != 0 {
+		t.Errorf("sonuç %d/%d, beklenen 0/0", len(hits), total)
 	}
 }
 
@@ -326,7 +324,7 @@ func TestNoMatchGivesEmptyResult(t *testing.T) {
 // "yirmi sonuç var" yazıp sekizini gösterememek demek olurdu — ve o
 // sayı başkasının notlarını sayardı.
 func TestSearchNeverCrossesAccounts(t *testing.T) {
-	notes, topics := aramaliNotDepo(t)
+	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 	x := infrastructure.NewSearchIndex(paylasilanDB)
 
@@ -348,7 +346,7 @@ func TestSearchNeverCrossesAccounts(t *testing.T) {
 	}
 
 	for _, kind := range domain.SearchKinds() {
-		hits, toplam, err := x.Search(ctx, kullanici, kind, "aggregate", 10)
+		hits, total, err := x.Search(ctx, kullanici, kind, "aggregate", 10)
 		if err != nil {
 			t.Fatalf("%s aranamadı: %v", kind, err)
 		}
@@ -359,9 +357,9 @@ func TestSearchNeverCrossesAccounts(t *testing.T) {
 			}
 		}
 		if kind == domain.SearchKindBody {
-			if toplam != 1 {
+			if total != 1 {
 				t.Errorf("%s: toplam %d, beklenen 1 — sayı başkasının "+
-					"notlarını sayıyor", kind, toplam)
+					"notlarını sayıyor", kind, total)
 			}
 		}
 	}
@@ -371,7 +369,7 @@ func TestSearchNeverCrossesAccounts(t *testing.T) {
 // doğrular. Beyaz liste: tür domain'de sınanıyor ve sorguya hiç
 // gelinmiyor.
 func TestUnknownKindIsRefused(t *testing.T) {
-	x, _ := aramaKur(t, "aggregate")
+	x, _ := setupSearch(t, "aggregate")
 
 	if _, _, err := x.Search(context.Background(), kullanici,
 		domain.SearchKind("etiket"), "aggregate", 10); err == nil {
@@ -389,7 +387,7 @@ func TestUnknownKindIsRefused(t *testing.T) {
 //
 // Birim testleri bunu yakalamadı: testlerdeki her satırın notu vardı.
 func TestGhostRowIsNotCountedEither(t *testing.T) {
-	x, id := aramaKur(t, "aggregate tek transaction")
+	x, id := setupSearch(t, "aggregate tek transaction")
 
 	// Notu olmayan bir satır: elle yazılıyor, çünkü depo yolundan
 	// böyle bir satır doğmuyor.
@@ -403,14 +401,14 @@ func TestGhostRowIsNotCountedEither(t *testing.T) {
 		t.Fatalf("hayalet satır yazılamadı: %v", err)
 	}
 
-	hits, toplam, err := x.Search(context.Background(), kullanici,
+	hits, total, err := x.Search(context.Background(), kullanici,
 		domain.SearchKindBody, "aggregate", 10)
 	if err != nil {
 		t.Fatalf("aranamadı: %v", err)
 	}
 
-	if toplam != 1 {
-		t.Errorf("toplam %d, beklenen 1 — hayalet satır SAYIYA girmiş", toplam)
+	if total != 1 {
+		t.Errorf("toplam %d, beklenen 1 — hayalet satır SAYIYA girmiş", total)
 	}
 	if len(hits) != 1 || hits[0].NoteID != id {
 		t.Errorf("sonuç bozuk: %+v", hits)
@@ -423,34 +421,34 @@ func TestGhostRowIsNotCountedEither(t *testing.T) {
 // Not silme satırları da siliyor (depo testi onu sınıyor); bu test
 // aramanın kendi tarafından bakıyor.
 func TestRowOfADeletedNoteDisappears(t *testing.T) {
-	notes, topics := aramaliNotDepo(t)
+	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 	x := infrastructure.NewSearchIndex(paylasilanDB)
 
-	baslik := ekle(t, topics, kullanici, "", "Mimari")
-	id := notEkle(t, notes, kullanici, baslik, "Not", domain.StatusToRead)
+	title := ekle(t, topics, kullanici, "", "Mimari")
+	id := notEkle(t, notes, kullanici, title, "Not", domain.StatusToRead)
 	if err := notes.UpdateBody(ctx, kullanici, id,
 		domain.DocumentFromText("silinecek notun aggregate gövdesi"),
 		nil); err != nil {
 		t.Fatalf("gövde yazılamadı: %v", err)
 	}
 
-	_, toplam, err := x.Search(ctx, kullanici, domain.SearchKindBody,
+	_, total, err := x.Search(ctx, kullanici, domain.SearchKindBody,
 		"aggregate", 10)
-	if err != nil || toplam != 1 {
-		t.Fatalf("kurgu bozuk: toplam %d, hata %v", toplam, err)
+	if err != nil || total != 1 {
+		t.Fatalf("kurgu bozuk: toplam %d, hata %v", total, err)
 	}
 
 	if err := notes.Delete(ctx, kullanici, id); err != nil {
 		t.Fatalf("not silinemedi: %v", err)
 	}
 
-	hits, toplam, err := x.Search(ctx, kullanici, domain.SearchKindBody,
+	hits, total, err := x.Search(ctx, kullanici, domain.SearchKindBody,
 		"aggregate", 10)
 	if err != nil {
 		t.Fatalf("aranamadı: %v", err)
 	}
-	if len(hits) != 0 || toplam != 0 {
-		t.Errorf("silinen not aramada: %d/%d", len(hits), toplam)
+	if len(hits) != 0 || total != 0 {
+		t.Errorf("silinen not aramada: %d/%d", len(hits), total)
 	}
 }

@@ -90,7 +90,7 @@ func (d noteDocument) toDomain() domain.Note {
 		TopicID:     d.TopicID,
 		Title:       d.Title,
 		Sources:     domain.SourcesFromLegacy(d.Sources, d.SourceURL),
-		Body:        d.govde(),
+		Body:        d.body(),
 		Status:      domain.ReadingStatus(d.Status),
 		Annotations: d.Annotations,
 	}
@@ -101,7 +101,7 @@ func (d noteDocument) toDomain() domain.Note {
 // Çözülemeyen değer BOŞ BELGEYE düşüyor, hata değil: tek bir bozuk
 // kayıt yüzünden listenin tamamının okunamaması, kullanıcının bütün
 // notlarını kaybetmesi gibi görünürdü.
-func (d noteDocument) govde() domain.Document {
+func (d noteDocument) body() domain.Document {
 	switch d.Body.Type {
 	case bson.TypeString:
 		s, ok := d.Body.StringValueOK()
@@ -137,16 +137,16 @@ func (d noteDocument) govde() domain.Document {
 // açarsa oradaki çağrıyı unutabilir; depo metodunun kendisi tek geçiş
 // noktası.
 type NoteRepository struct {
-	col   *mongo.Collection
-	arama *SearchIndex
-	now   func() time.Time
+	col    *mongo.Collection
+	search *SearchIndex
+	now    func() time.Time
 }
 
 func NewNoteRepository(db *mongo.Database) *NoteRepository {
 	return &NoteRepository{
-		col:   db.Collection(NotesCollection),
-		arama: NewSearchIndex(db),
-		now:   time.Now,
+		col:    db.Collection(NotesCollection),
+		search: NewSearchIndex(db),
+		now:    time.Now,
 	}
 }
 
@@ -166,14 +166,14 @@ func NewNoteRepository(db *mongo.Database) *NoteRepository {
 // HATA YUTULMUYOR. Satır yazılamazsa çağıran hata görüyor; gövde o anda
 // kaydedilmiş oluyor ve oto-kayıt bir sonraki geçişte satırı da yazıyor
 // (design → karar 13).
-func (r *NoteRepository) aramaTazele(
+func (r *NoteRepository) refreshSearch(
 	ctx context.Context, userID, id string,
 ) error {
 	n, err := r.FindByID(ctx, userID, id)
 	if err != nil {
 		return err
 	}
-	return r.aramaYaz(ctx, userID, id, n)
+	return r.writeSearch(ctx, userID, id, n)
 }
 
 // aramaYaz, ELDEKİ nottan satırları yazar.
@@ -182,10 +182,10 @@ func (r *NoteRepository) aramaTazele(
 // imleçten okuyor ve her not için yeniden okuma yapmasının anlamı yok.
 // İki çağıran da aynı gövdeyi kullanıyor, yani satırların nasıl
 // üretildiği tek yerde (design → karar 14).
-func (r *NoteRepository) aramaYaz(
+func (r *NoteRepository) writeSearch(
 	ctx context.Context, userID, id string, n domain.Note,
 ) error {
-	if err := r.arama.Put(ctx, domain.SearchRow{
+	if err := r.search.Put(ctx, domain.SearchRow{
 		UserID: userID,
 		NoteID: id,
 		Kind:   domain.SearchKindTitle,
@@ -194,7 +194,7 @@ func (r *NoteRepository) aramaYaz(
 		return err
 	}
 
-	if err := r.arama.Put(ctx, domain.SearchRow{
+	if err := r.search.Put(ctx, domain.SearchRow{
 		UserID: userID,
 		NoteID: id,
 		Kind:   domain.SearchKindBody,
@@ -203,11 +203,11 @@ func (r *NoteRepository) aramaYaz(
 		return err
 	}
 
-	kalanlar := make([]string, 0, len(n.Annotations))
+	remaining := make([]string, 0, len(n.Annotations))
 	for _, a := range n.Annotations {
-		kalanlar = append(kalanlar, a.ID)
+		remaining = append(remaining, a.ID)
 
-		if err := r.arama.Put(ctx, domain.SearchRow{
+		if err := r.search.Put(ctx, domain.SearchRow{
 			UserID:       userID,
 			NoteID:       id,
 			Kind:         domain.SearchKindAnnotation,
@@ -220,7 +220,7 @@ func (r *NoteRepository) aramaYaz(
 
 	// İşareti kalkan açıklamaların satırları gidiyor. Liste boşsa
 	// notun bütün açıklama satırları siliniyor — doğrusu da bu.
-	return r.arama.PruneAnnotations(ctx, userID, id, kalanlar)
+	return r.search.PruneAnnotations(ctx, userID, id, remaining)
 }
 
 // RebuildSearch, BÜTÜN notların arama satırlarını baştan üretir ve kaç
@@ -242,7 +242,7 @@ func (r *NoteRepository) aramaYaz(
 // hesap olabiliyor ve biri atlanırsa o hesabın aramasını hiç
 // çalışmıyor sanırdı.
 func (r *NoteRepository) RebuildSearch(ctx context.Context) (int, error) {
-	if _, err := r.arama.col.DeleteMany(ctx, bson.M{}); err != nil {
+	if _, err := r.search.col.DeleteMany(ctx, bson.M{}); err != nil {
 		return 0, apperr.Unknown(
 			fmt.Errorf("eski arama satırları silinemedi: %w", err))
 	}
@@ -253,30 +253,30 @@ func (r *NoteRepository) RebuildSearch(ctx context.Context) (int, error) {
 	}
 	defer func() { _ = cur.Close(ctx) }()
 
-	yazilan := 0
+	written := 0
 	for cur.Next(ctx) {
 		var doc noteDocument
 		if err := cur.Decode(&doc); err != nil {
-			return yazilan, apperr.Unknown(
+			return written, apperr.Unknown(
 				fmt.Errorf("not çözülemedi: %w", err))
 		}
 
 		n := doc.toDomain()
 		id := doc.ID.Hex()
 
-		if err := r.aramaYaz(ctx, doc.UserID, id, n); err != nil {
-			return yazilan, err
+		if err := r.writeSearch(ctx, doc.UserID, id, n); err != nil {
+			return written, err
 		}
 
 		// Sayı SATIR sayısı, not sayısı değil: komutun çıktısı
 		// "koleksiyonda ne var" sorusuna cevap vermeli.
-		yazilan += r.satirSayisi(n)
+		written += r.rowCount(n)
 	}
 	if err := cur.Err(); err != nil {
-		return yazilan, apperr.Unknown(
+		return written, apperr.Unknown(
 			fmt.Errorf("notlar taranamadı: %w", err))
 	}
-	return yazilan, nil
+	return written, nil
 }
 
 // satirSayisi, bir nottan kaç satır doğduğunu söyler.
@@ -284,20 +284,20 @@ func (r *NoteRepository) RebuildSearch(ctx context.Context) (int, error) {
 // Boş metinli satır YAZILMIYOR (SearchIndex.Put), bu yüzden sayım da
 // boşları atlıyor — yoksa çıktı koleksiyondaki gerçek sayıdan fazla
 // görünürdü.
-func (r *NoteRepository) satirSayisi(n domain.Note) int {
-	sayi := 0
+func (r *NoteRepository) rowCount(n domain.Note) int {
+	count := 0
 	if strings.TrimSpace(n.Title) != "" {
-		sayi++
+		count++
 	}
 	if strings.TrimSpace(domain.PlainText(n.Body)) != "" {
-		sayi++
+		count++
 	}
 	for _, a := range n.Annotations {
 		if strings.TrimSpace(domain.AnnotationSearchText(a)) != "" {
-			sayi++
+			count++
 		}
 	}
-	return sayi
+	return count
 }
 
 // Create, yeni not yazar.
@@ -311,7 +311,7 @@ func (r *NoteRepository) Create(
 		UserID:    n.UserID,
 		TopicID:   n.TopicID,
 		Title:     n.Title,
-		Sources:   kimlikVer(n.Sources),
+		Sources:   assignID(n.Sources),
 		Body:      n.Body,
 		Status:    string(n.Status),
 		UpdatedAt: r.now().UTC(),
@@ -327,7 +327,7 @@ func (r *NoteRepository) Create(
 
 	// Not YAZILDIKTAN sonra arama satırları. Önce satır yazılsaydı
 	// henüz kimliği olmayan bir nota satır bağlanırdı.
-	if err := r.aramaTazele(ctx, n.UserID, id.Hex()); err != nil {
+	if err := r.refreshSearch(ctx, n.UserID, id.Hex()); err != nil {
 		return "", err
 	}
 	return id.Hex(), nil
@@ -452,7 +452,7 @@ func (r *NoteRepository) UpdateTitle(
 	if err := r.set(ctx, userID, id, bson.M{"title": title}, "not adı"); err != nil {
 		return err
 	}
-	return r.aramaTazele(ctx, userID, id)
+	return r.refreshSearch(ctx, userID, id)
 }
 
 // UpdateBody, notun gövdesini değiştirir.
@@ -475,7 +475,7 @@ func (r *NoteRepository) UpdateBody(
 		); err != nil {
 			return err
 		}
-		return r.aramaTazele(ctx, userID, id)
+		return r.refreshSearch(ctx, userID, id)
 	}
 
 	oid, err := bson.ObjectIDFromHex(id)
@@ -496,7 +496,7 @@ func (r *NoteRepository) UpdateBody(
 	if res.MatchedCount == 0 {
 		return application.ErrNoteNotFound()
 	}
-	return r.aramaTazele(ctx, userID, id)
+	return r.refreshSearch(ctx, userID, id)
 }
 
 // UpdateSourceURL, notun kaynak linkini değiştirir.
@@ -514,19 +514,19 @@ func (r *NoteRepository) UpdateBody(
 func (r *NoteRepository) AddSource(
 	ctx context.Context, userID, id string, s domain.Source,
 ) (domain.Source, error) {
-	mevcut, err := r.kaynaklar(ctx, userID, id)
+	current, err := r.sources(ctx, userID, id)
 	if err != nil {
 		return domain.Source{}, err
 	}
 
-	if len(mevcut) >= domain.MaxSources {
+	if len(current) >= domain.MaxSources {
 		return domain.Source{}, domain.ErrTooManySources
 	}
 
 	s.ID = bson.NewObjectID().Hex()
-	yeni := append(mevcut, s)
+	updated := append(current, s)
 
-	if err := r.kaynaklariYaz(ctx, userID, id, yeni); err != nil {
+	if err := r.writeSources(ctx, userID, id, updated); err != nil {
 		return domain.Source{}, err
 	}
 	return s, nil
@@ -536,29 +536,29 @@ func (r *NoteRepository) AddSource(
 func (r *NoteRepository) RemoveSource(
 	ctx context.Context, userID, id, sourceID string,
 ) error {
-	mevcut, err := r.kaynaklar(ctx, userID, id)
+	current, err := r.sources(ctx, userID, id)
 	if err != nil {
 		return err
 	}
 
-	kalan := make([]domain.Source, 0, len(mevcut))
-	for _, s := range mevcut {
+	rest := make([]domain.Source, 0, len(current))
+	for _, s := range current {
 		if s.ID != sourceID {
-			kalan = append(kalan, s)
+			rest = append(rest, s)
 		}
 	}
 
-	if len(kalan) == len(mevcut) {
+	if len(rest) == len(current) {
 		return domain.ErrSourceNotFound
 	}
-	return r.kaynaklariYaz(ctx, userID, id, kalan)
+	return r.writeSources(ctx, userID, id, rest)
 }
 
 // kaynaklar, notun o anki kaynak listesi.
 //
 // Eski tek alanlı `sourceUrl` burada listeye çevriliyor, yani
 // çağıranlar onu hiç görmüyor.
-func (r *NoteRepository) kaynaklar(
+func (r *NoteRepository) sources(
 	ctx context.Context, userID, id string,
 ) ([]domain.Source, error) {
 	n, err := r.FindByID(ctx, userID, id)
@@ -573,8 +573,8 @@ func (r *NoteRepository) kaynaklar(
 // `$unset` aynı güncellemede: eski alan kalsaydı okuma tarafındaki
 // çevirici onu bir daha hiç kullanmayacak olsa da kayıtta iki ayrı
 // doğru kaynak bilgisi dururdu.
-func (r *NoteRepository) kaynaklariYaz(
-	ctx context.Context, userID, id string, liste []domain.Source,
+func (r *NoteRepository) writeSources(
+	ctx context.Context, userID, id string, rows []domain.Source,
 ) error {
 	oid, err := bson.ObjectIDFromHex(id)
 	if err != nil {
@@ -584,7 +584,7 @@ func (r *NoteRepository) kaynaklariYaz(
 	res, err := r.col.UpdateOne(ctx,
 		bson.M{"_id": oid, "userId": userID},
 		bson.M{
-			"$set":   bson.M{"sources": liste, "updatedAt": r.now().UTC()},
+			"$set":   bson.M{"sources": rows, "updatedAt": r.now().UTC()},
 			"$unset": bson.M{"sourceUrl": ""},
 		},
 	)
@@ -662,7 +662,7 @@ func (r *NoteRepository) Delete(ctx context.Context, userID, id string) error {
 
 	// Not gitti, aranabilir metni de gidiyor. Kalsaydı arama silinmiş
 	// bir notu sonuç olarak gösterirdi.
-	return r.arama.DeleteByNote(ctx, userID, id)
+	return r.search.DeleteByNote(ctx, userID, id)
 }
 
 // --- Açıklama ---
@@ -725,7 +725,7 @@ func (r *NoteRepository) AddAnnotation(
 	// Yalnız işaretli cümlesi olan, hiç halkası olmayan açıklama da
 	// aranabilir: kullanıcı bir cümleyi işaretlemiş ve o cümle
 	// aramada bulunmalı.
-	if err := r.aramaTazele(ctx, userID, noteID); err != nil {
+	if err := r.refreshSearch(ctx, userID, noteID); err != nil {
 		return "", err
 	}
 	return a.ID, nil
@@ -773,7 +773,7 @@ func (r *NoteRepository) addAnnotationNedeni(
 // (07 design → karar 10).
 
 // aciklamaBul, notu okur ve açıklamayı bulur.
-func (r *NoteRepository) aciklamaBul(
+func (r *NoteRepository) findAnnotation(
 	ctx context.Context, userID, noteID, annotationID string,
 ) (domain.Annotation, error) {
 	n, err := r.FindByID(ctx, userID, noteID)
@@ -805,15 +805,15 @@ func (r *NoteRepository) AddTag(
 		return application.ErrNoteNotFound()
 	}
 
-	a, err := r.aciklamaBul(ctx, userID, noteID, annotationID)
+	a, err := r.findAnnotation(ctx, userID, noteID, annotationID)
 	if err != nil {
 		return err
 	}
 
 	// ZATEN TAKILIYSA SESSİZCE ÇIKILIYOR: kullanıcının istediği sonuç
 	// zaten duruyor, hata göstermek gereksiz bir engel olurdu.
-	for _, mevcut := range a.Tags {
-		if mevcut == tag {
+	for _, current := range a.Tags {
+		if current == tag {
 			return nil
 		}
 	}
@@ -881,7 +881,7 @@ func (r *NoteRepository) AddTurn(
 		return "", application.ErrNoteNotFound()
 	}
 
-	a, err := r.aciklamaBul(ctx, userID, noteID, annotationID)
+	a, err := r.findAnnotation(ctx, userID, noteID, annotationID)
 	if err != nil {
 		return "", err
 	}
@@ -915,7 +915,7 @@ func (r *NoteRepository) AddTurn(
 		return "", application.ErrAnnotationNotFound()
 	}
 
-	if err := r.aramaTazele(ctx, userID, noteID); err != nil {
+	if err := r.refreshSearch(ctx, userID, noteID); err != nil {
 		return "", err
 	}
 	return t.ID, nil
@@ -933,11 +933,11 @@ func (r *NoteRepository) UpdateTurn(
 
 	// Halkanın VARLIĞI önce doğrulanıyor. Doğrulanmazsa konumsal yazma
 	// ya sessizce hiçbir şey yapıyor ya da dizi hiç yoksa hata veriyor.
-	a, err := r.aciklamaBul(ctx, userID, noteID, annotationID)
+	a, err := r.findAnnotation(ctx, userID, noteID, annotationID)
 	if err != nil {
 		return err
 	}
-	if !turnVarMi(a, turnID) {
+	if !hasTurn(a, turnID) {
 		return application.ErrTurnNotFound()
 	}
 
@@ -958,7 +958,7 @@ func (r *NoteRepository) UpdateTurn(
 	if res.MatchedCount == 0 {
 		return application.ErrAnnotationNotFound()
 	}
-	return r.aramaTazele(ctx, userID, noteID)
+	return r.refreshSearch(ctx, userID, noteID)
 }
 
 // DeleteTurn, bir ipliğin tek halkasını siler.
@@ -973,11 +973,11 @@ func (r *NoteRepository) DeleteTurn(
 		return application.ErrNoteNotFound()
 	}
 
-	a, err := r.aciklamaBul(ctx, userID, noteID, annotationID)
+	a, err := r.findAnnotation(ctx, userID, noteID, annotationID)
 	if err != nil {
 		return err
 	}
-	if !turnVarMi(a, turnID) {
+	if !hasTurn(a, turnID) {
 		return application.ErrTurnNotFound()
 	}
 
@@ -998,10 +998,10 @@ func (r *NoteRepository) DeleteTurn(
 
 	// Son halkası silinen açıklama yalnız işaretli cümlesiyle kalıyor;
 	// satır da o hâle dönüyor, silinmiyor.
-	return r.aramaTazele(ctx, userID, noteID)
+	return r.refreshSearch(ctx, userID, noteID)
 }
 
-func turnVarMi(a domain.Annotation, turnID string) bool {
+func hasTurn(a domain.Annotation, turnID string) bool {
 	for _, t := range a.Turns {
 		if t.ID == turnID {
 			return true
@@ -1046,7 +1046,7 @@ func NoteIndexes() mongodb.IndexSet {
 // KİMLİK ÜRETİMİ BURADA, domain'de değil: domain hiçbir şey import
 // etmiyor ve kimliğin biçimi veritabanının seçimiyle geliyor
 // (ADR-0005).
-func kimlikVer(in []domain.Source) []domain.Source {
+func assignID(in []domain.Source) []domain.Source {
 	if len(in) == 0 {
 		return nil
 	}
@@ -1080,14 +1080,14 @@ func (r *NoteRepository) SetFormTurn(
 		return "", application.ErrNoteNotFound()
 	}
 
-	a, err := r.aciklamaBul(ctx, userID, noteID, annotationID)
+	a, err := r.findAnnotation(ctx, userID, noteID, annotationID)
 	if err != nil {
 		return "", err
 	}
 
 	filtre := bson.M{"_id": oid, "userId": userID, "annotations.id": annotationID}
 
-	if mevcut := domain.FormTurn(a); mevcut != nil {
+	if current := domain.FormTurn(a); current != nil {
 		res, err := r.col.UpdateOne(ctx, filtre,
 			bson.M{"$set": bson.M{
 				"annotations.$[a].turns.$[t].form": form,
@@ -1095,7 +1095,7 @@ func (r *NoteRepository) SetFormTurn(
 			}},
 			options.UpdateOne().SetArrayFilters([]any{
 				bson.M{"a.id": annotationID},
-				bson.M{"t.id": mevcut.ID},
+				bson.M{"t.id": current.ID},
 			}),
 		)
 		if err != nil {
@@ -1104,10 +1104,10 @@ func (r *NoteRepository) SetFormTurn(
 		if res.MatchedCount == 0 {
 			return "", application.ErrAnnotationNotFound()
 		}
-		if err := r.aramaTazele(ctx, userID, noteID); err != nil {
+		if err := r.refreshSearch(ctx, userID, noteID); err != nil {
 			return "", err
 		}
-		return mevcut.ID, nil
+		return current.ID, nil
 	}
 
 	if len(a.Turns) >= domain.MaxTurnsPerAnnotation {
@@ -1135,7 +1135,7 @@ func (r *NoteRepository) SetFormTurn(
 		return "", application.ErrAnnotationNotFound()
 	}
 
-	if err := r.aramaTazele(ctx, userID, noteID); err != nil {
+	if err := r.refreshSearch(ctx, userID, noteID); err != nil {
 		return "", err
 	}
 	return t.ID, nil

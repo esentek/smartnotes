@@ -178,33 +178,33 @@ func SchemaFields(schemaID string) []string {
 //
 // Sıra verilmemişse ya da hiçbir adı tanınmıyorsa varsayılana düşülüyor.
 func NormalizeFieldOrder(schemaID string, verilen []string) []string {
-	alanlar := SchemaFields(schemaID)
-	if len(alanlar) == 0 {
+	fields := SchemaFields(schemaID)
+	if len(fields) == 0 {
 		return nil
 	}
 
-	gecerli := make(map[string]bool, len(alanlar))
-	for _, a := range alanlar {
-		gecerli[a] = true
+	valid := make(map[string]bool, len(fields))
+	for _, a := range fields {
+		valid[a] = true
 	}
 
-	sira := make([]string, 0, len(alanlar))
-	kondu := make(map[string]bool, len(alanlar))
+	order := make([]string, 0, len(fields))
+	placed := make(map[string]bool, len(fields))
 	for _, a := range verilen {
-		if gecerli[a] && !kondu[a] {
-			sira = append(sira, a)
-			kondu[a] = true
+		if valid[a] && !placed[a] {
+			order = append(order, a)
+			placed[a] = true
 		}
 	}
-	if len(sira) == 0 {
-		return alanlar
+	if len(order) == 0 {
+		return fields
 	}
-	for _, a := range alanlar {
-		if !kondu[a] {
-			sira = append(sira, a)
+	for _, a := range fields {
+		if !placed[a] {
+			order = append(order, a)
 		}
 	}
-	return sira
+	return order
 }
 
 // FormText, dil notunun BÜTÜN metnini tek dizgede döner.
@@ -215,7 +215,7 @@ func NormalizeFieldOrder(schemaID string, verilen []string) []string {
 func FormText(f Form) string {
 	var b strings.Builder
 
-	yaz := func(s string) {
+	write := func(s string) {
 		if strings.TrimSpace(s) == "" {
 			return
 		}
@@ -225,35 +225,35 @@ func FormText(f Form) string {
 		b.WriteString(s)
 	}
 
-	yaz(f.Label)
+	write(f.Label)
 
-	yaz(f.Text)
-	yaz(f.Translation)
-	yaz(f.Meaning)
+	write(f.Text)
+	write(f.Translation)
+	write(f.Meaning)
 
-	yaz(f.Sentence)
-	yaz(f.SentenceTranslation)
-	yaz(f.Sense)
+	write(f.Sentence)
+	write(f.SentenceTranslation)
+	write(f.Sense)
 	for _, s := range f.OtherSenses {
-		yaz(s)
+		write(s)
 	}
 	for _, e := range f.Examples {
-		yaz(e.Text)
-		yaz(e.Translation)
+		write(e.Text)
+		write(e.Translation)
 	}
 	for _, w := range f.Words {
-		yaz(w.Word)
-		yaz(w.Sense)
+		write(w.Word)
+		write(w.Sense)
 	}
-	yaz(f.Combined)
+	write(f.Combined)
 
 	for _, e := range f.Entries {
-		yaz(e.Title)
-		yaz(e.Question)
-		yaz(e.Answer)
+		write(e.Title)
+		write(e.Question)
+		write(e.Answer)
 	}
 	for _, g := range f.Groups {
-		yaz(g.Title)
+		write(g.Title)
 	}
 
 	return b.String()
@@ -270,46 +270,46 @@ func ValidateForm(f Form) (Form, error) {
 		return Form{}, ErrSchemaInvalid
 	}
 
-	temiz := Form{SchemaID: f.SchemaID}
+	clean := Form{SchemaID: f.SchemaID}
 
-	temiz.Label = strings.TrimSpace(f.Label)
-	if utf8.RuneCountInString(temiz.Label) > MaxFormLabelRunes {
+	clean.Label = strings.TrimSpace(f.Label)
+	if utf8.RuneCountInString(clean.Label) > MaxFormLabelRunes {
 		return Form{}, ErrFormLabelTooLong
 	}
 
 	switch f.SchemaID {
 	case SchemaSentence:
-		temiz.Text = strings.TrimSpace(f.Text)
-		temiz.Translation = strings.TrimSpace(f.Translation)
-		temiz.Meaning = strings.TrimSpace(f.Meaning)
+		clean.Text = strings.TrimSpace(f.Text)
+		clean.Translation = strings.TrimSpace(f.Translation)
+		clean.Meaning = strings.TrimSpace(f.Meaning)
 	case SchemaWord:
-		temiz.Sentence = strings.TrimSpace(f.Sentence)
-		temiz.SentenceTranslation = strings.TrimSpace(f.SentenceTranslation)
-		temiz.Sense = strings.TrimSpace(f.Sense)
-		temiz.Combined = strings.TrimSpace(f.Combined)
+		clean.Sentence = strings.TrimSpace(f.Sentence)
+		clean.SentenceTranslation = strings.TrimSpace(f.SentenceTranslation)
+		clean.Sense = strings.TrimSpace(f.Sense)
+		clean.Combined = strings.TrimSpace(f.Combined)
 
 		for _, s := range f.OtherSenses {
 			if k := strings.TrimSpace(s); k != "" {
-				temiz.OtherSenses = append(temiz.OtherSenses, k)
+				clean.OtherSenses = append(clean.OtherSenses, k)
 			}
 		}
 		for _, e := range f.Examples {
-			metin := strings.TrimSpace(e.Text)
-			if metin == "" {
+			text := strings.TrimSpace(e.Text)
+			if text == "" {
 				continue
 			}
-			temiz.Examples = append(temiz.Examples, Example{
-				Text:        metin,
+			clean.Examples = append(clean.Examples, Example{
+				Text:        text,
 				Translation: strings.TrimSpace(e.Translation),
 			})
 		}
 		for _, w := range f.Words {
-			sozcuk := strings.TrimSpace(w.Word)
-			if sozcuk == "" {
+			word := strings.TrimSpace(w.Word)
+			if word == "" {
 				continue
 			}
-			temiz.Words = append(temiz.Words, WordSense{
-				Word:  sozcuk,
+			clean.Words = append(clean.Words, WordSense{
+				Word:  word,
 				Sense: strings.TrimSpace(w.Sense),
 			})
 		}
@@ -317,37 +317,37 @@ func ValidateForm(f Form) (Form, error) {
 
 	// Kuyruk: sorusu ya da cevabı olmayan kayıt atılıyor.
 	for _, e := range f.Entries {
-		soru := strings.TrimSpace(e.Question)
-		cevap := strings.TrimSpace(e.Answer)
-		if soru == "" || cevap == "" {
+		question := strings.TrimSpace(e.Question)
+		answer := strings.TrimSpace(e.Answer)
+		if question == "" || answer == "" {
 			continue
 		}
-		temiz.Entries = append(temiz.Entries, Entry{
+		clean.Entries = append(clean.Entries, Entry{
 			Title:    strings.TrimSpace(e.Title),
-			Question: soru,
-			Answer:   cevap,
+			Question: question,
+			Answer:   answer,
 		})
 	}
-	if len(temiz.Entries) > MaxEntriesPerForm {
+	if len(clean.Entries) > MaxEntriesPerForm {
 		return Form{}, ErrTooManyEntries
 	}
 
-	temiz.Groups = normalizeGroups(temiz.Entries, f.Groups)
-	if len(temiz.Groups) > MaxGroupsPerForm {
+	clean.Groups = normalizeGroups(clean.Entries, f.Groups)
+	if len(clean.Groups) > MaxGroupsPerForm {
 		return Form{}, ErrTooManyGroups
 	}
 
-	temiz.FieldOrder = NormalizeFieldOrder(f.SchemaID, f.FieldOrder)
+	clean.FieldOrder = NormalizeFieldOrder(f.SchemaID, f.FieldOrder)
 
-	metin := FormText(temiz)
-	if strings.TrimSpace(metin) == "" {
+	text := FormText(clean)
+	if strings.TrimSpace(text) == "" {
 		return Form{}, ErrTurnEmpty
 	}
-	if utf8.RuneCountInString(metin) > MaxFormTurnRunes {
+	if utf8.RuneCountInString(text) > MaxFormTurnRunes {
 		return Form{}, ErrFormTooLong
 	}
 
-	return temiz, nil
+	return clean, nil
 }
 
 // normalizeGroups, grupları var olan kayıtlara göre temizler.
@@ -357,41 +357,41 @@ func ValidateForm(f Form) (Form, error) {
 //  1. Kuyrukta karşılığı olmayan soru metni gruptan DÜŞER.
 //  2. Bir kayıt en fazla bir grupta bulunur; ikinci grup onu almaz.
 //  3. Hiç kaydı kalmayan grup atılır — boş başlık gösterilmez.
-func normalizeGroups(kayitlar []Entry, gruplar []EntryGroup) []EntryGroup {
+func normalizeGroups(entries []Entry, gruplar []EntryGroup) []EntryGroup {
 	if len(gruplar) == 0 {
 		return nil
 	}
 
-	var mevcut map[string]bool
-	if len(kayitlar) > 0 {
-		mevcut = make(map[string]bool, len(kayitlar))
-		for _, k := range kayitlar {
-			mevcut[k.Question] = true
+	var current map[string]bool
+	if len(entries) > 0 {
+		current = make(map[string]bool, len(entries))
+		for _, k := range entries {
+			current[k.Question] = true
 		}
 	}
 
-	alinan := map[string]bool{}
-	var temiz []EntryGroup
+	taken := map[string]bool{}
+	var clean []EntryGroup
 
 	for _, g := range gruplar {
-		baslik := strings.TrimSpace(g.Title)
-		if baslik == "" {
+		title := strings.TrimSpace(g.Title)
+		if title == "" {
 			continue
 		}
 
-		var sorular []string
+		var questions []string
 		for _, s := range g.Questions {
-			soru := strings.TrimSpace(s)
-			if soru == "" || !mevcut[soru] || alinan[soru] {
+			question := strings.TrimSpace(s)
+			if question == "" || !current[question] || taken[question] {
 				continue
 			}
-			alinan[soru] = true
-			sorular = append(sorular, soru)
+			taken[question] = true
+			questions = append(questions, question)
 		}
-		if len(sorular) == 0 {
+		if len(questions) == 0 {
 			continue
 		}
-		temiz = append(temiz, EntryGroup{Title: baslik, Questions: sorular})
+		clean = append(clean, EntryGroup{Title: title, Questions: questions})
 	}
-	return temiz
+	return clean
 }
