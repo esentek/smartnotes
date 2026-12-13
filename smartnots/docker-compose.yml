@@ -1,10 +1,22 @@
-# SmartNots 0.3.0 — yeni ağacın çalıştırma dosyası.
+# SmartNots çalıştırma dosyası. Üç servis (ADR-0028):
 #
-# Kökteki docker-compose.yml ESKİ yığını (PostgreSQL + eski backend + web)
-# ayağa kaldırmaya devam ediyor ve bu değişiklikte ona dokunulmadı. Eski ağaç
-# son fazda silinince bu dosya köke taşınır.
+#   mongo   veritabanı
+#   api     tek binary — bütün iş mantığı burada
+#   web     nginx: derlenmiş istemciyi sunuyor, /api/'yi api'ye geçiriyor
 #
-# Çalıştırma:  cd smartnots && docker compose up
+# TARAYICIDA AÇILAN ADRES `web`. api'nin kendi portu yalnız teşhis için
+# yayınlanıyor; oradan açılan sayfa çalışmaz, çünkü oturum çerezi
+# SameSite=Strict taşıyor ve istemciyle API aynı kaynakta görünmek zorunda.
+#
+# Çalıştırma:
+#
+#   cd smartnots
+#   cp .env.example .env          # sırlar BURAYA yazılır, koda değil
+#   docker compose up -d --build
+#
+# .env OLMADAN AÇILMIYOR ve bu bilinçli: aşağıdaki `:?` işaretli değişkenler
+# eksikse compose hata veriyor. Varsayılan bir şifre konsaydı kurulumların
+# bir kısmı o şifreyle çalışır hâlde kalırdı.
 
 services:
   mongo:
@@ -55,6 +67,20 @@ services:
       AUTH_VERIFICATION_MODE: ${AUTH_VERIFICATION_MODE:-dev}
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
 
+      # POSTA GÖNDERİMİ (ADR-0037). AUTH_VERIFICATION_MODE=smtp seçilince
+      # beşi de ZORUNLU: eksikse uygulama açılmıyor ve hangi AYARIN eksik
+      # olduğunu söylüyor — değerini değil.
+      #
+      # Sunucu, port ve gönderen adresi sır DEĞİL; kullanıcı adı ve şifre
+      # SIR ve yalnız .env dosyasında duruyor. Varsayılanları BOŞ: dev
+      # kipinde bu beş ayarın hiçbiri okunmuyor, dolayısıyla boş kalmaları
+      # sorun değil.
+      AUTH_SMTP_HOST: ${AUTH_SMTP_HOST:-}
+      AUTH_SMTP_PORT: ${AUTH_SMTP_PORT:-587}
+      AUTH_SMTP_FROM: ${AUTH_SMTP_FROM:-}
+      AUTH_SMTP_USERNAME: ${AUTH_SMTP_USERNAME:-}
+      AUTH_SMTP_PASSWORD: ${AUTH_SMTP_PASSWORD:-}
+
       # Erişim jetonunun ömrü. Normalde config.yaml geçerli (15 dakika);
       # burada ezilebilir olması uçtan uca doğrulama içindir — süreyi
       # saniyelere çekip sessiz yenilemenin çalıştığı görülüyor.
@@ -84,6 +110,28 @@ services:
     # süresinden (SHUTDOWN_TIMEOUT) fazlası verilir; yoksa Docker uygulamayı
     # graceful shutdown'ı bitirmeden SIGKILL ile öldürür (ADR-0016).
     stop_grace_period: 15s
+
+  # --- İSTEMCİ ---
+  #
+  # Derlenmiş React çıktısını nginx sunuyor ve `/api/` isteklerini api
+  # servisine vekil olarak geçiriyor (frontend/nginx.conf).
+  #
+  # VEKİL ŞART, kolaylık için değil: oturum çerezi SameSite=Strict taşıyor,
+  # yani tarayıcı onu başka bir kaynağa (origin) giden istekle GÖNDERMİYOR.
+  # İstemci doğrudan api'nin portuna istek atsaydı çerez hiç gitmez ve
+  # kullanıcı giriş yaptıktan sonra bile oturumsuz görünürdü (ADR-0029).
+  #
+  # SPA YOLLARI: `try_files $uri /index.html` olmadan /hesap gibi bir adres
+  # doğrudan açıldığında nginx dosya arar ve 404 döner. Yolların tamamı
+  # istemcide çözülüyor (ADR-0036 ve sonrası); sunucunun hepsini index.html'e
+  # vermesi gerekiyor.
+  web:
+    build: ./frontend
+    ports:
+      - "${WEB_PORT:-18091}:80"
+    depends_on:
+      - api
+    restart: unless-stopped
 
 volumes:
   smartnots_mongo:
