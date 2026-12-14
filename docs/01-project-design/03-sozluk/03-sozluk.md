@@ -49,7 +49,7 @@ ata zinciri | `Path` | Kökten o başlığa kadarki başlık kimlikleri. Alt ağ
 kök | *(boş `ParentID`)* | Ayrı bir tip değil; üst başlığı olmayan konu başlığı |
 not | `Note` | Bir konu başlığı altında duran kayıt |
 not adı | `Note.Title` | Kullanıcının yazdığı ad |
-kaynak linki | `Note.SourceURL` | Yalnızca künye. İçeriği çekilmez |
+kaynak linki | `Note.Sources` | Yalnızca künye, içeriği çekilmez. **Liste**: bir notun birden çok kaynağı olabiliyor. Tek alanlı eski `sourceUrl` okuma yolunda hâlâ tanınıyor, ilk yazmada listeye çevriliyor |
 gövde | `Note.Body` | Kullanıcının yapıştırdığı **biçimli belge** (ADR-0032) |
 bölüm | `Section` | Notun ayrı bir sayfası. Kendi gövdesi var, iç içe geçmez (ADR-0036) |
 bölüm adı | `Section.Title` | Kullanıcının yazdığı ad |
@@ -67,8 +67,8 @@ parça | `ThreadPart` | İplik kutusunun üç ana kısmından biri: Etiketler, A
 parça sırası | `Annotation.PartOrder` | Parçaların kullanıcının verdiği sırası. Parça **adıyla** saklanır, konumla değil |
 etiket | `Tag` | Açıklamaya takılan ad. Ayrı koleksiyon yok, gömülü |
 paylaşım | `NoteShare` | Bir notun bir hesaba salt okunur verilmesi. **Sürüm 1'de yok**; terim tasarım için duruyor |
-sahip | `OwnerID` | Notu oluşturan hesap |
-alıcı | `RecipientID` | Paylaşımı alan hesap |
+sahip | `OwnerID` | Notu oluşturan hesap. **Kodda yok** — paylaşımla birlikte gelecek |
+alıcı | `RecipientID` | Paylaşımı alan hesap. **Kodda yok** — paylaşımla birlikte gelecek |
 
 ## Okuma statüleri
 
@@ -171,11 +171,13 @@ yazının kendi yolu vardır.
 |---|---|---|
 hesap, kullanıcı | `User` | E-posta + şifre özütü |
 şifre özütü | `PasswordHash` | bcrypt çıktısı. Şifrenin kendisi saklanmaz |
-oturum | `Session` | Jeton + kullanıcı + son kullanma |
-jeton | `Token` | Rastgele değer. İstemci her istekte gönderir |
+oturum | `Session` | Yenileme jetonunun **özütü** + kullanıcı + aile kimliği + son kullanma (ADR-0029) |
+erişim jetonu | *(JWT; ayrı tip yok)* | 15 dakikalık imzalı jeton. `HttpOnly` çerezde taşınıyor, her istekte veritabanına sorulmuyor (ADR-0029) |
+yenileme jetonu | `Session._id` | `crypto/rand` ile 32 bayt. Veritabanında açık değil, **SHA-256 özütü** duruyor; her kullanımda dönüyor (ADR-0029) |
+jeton ailesi | `FamilyID` | Aynı girişten türeyen yenileme zinciri. Kullanılmış bir jeton ikinci kez gelirse o ailenin tamamı iptal oluyor |
 doğrulama kodu | `Verification` | Posta kutusuna giden kod. Özütü saklanır, kendisi değil |
 kodun amacı | `Purpose` | `register` ya da `password-reset`. İkisi ayrı kayıt |
-hesap sayfası | `AccountPage` | Kullanıcı bilgileri ve defter özeti |
+hesap sayfası | `AccountPage` *(istemci bileşeni)* | Kullanıcı bilgileri ve defter özeti. Sunucuda tek bir karşılığı yok: `/me`, `/account/*` uçları ve `DeskSummary` |
 defter özeti | `DeskSummary` | Dört sayı: not, konu başlığı, açıklama, etiket |
 
 **"Defter" neden `Desk`:** arayüzde kullanıcının bütün kayıtlarının toplamına
@@ -188,11 +190,12 @@ Bu kelimeler kodda **geçmez**; geçiyorsa yanlıştır:
 
 | Geçmez | Neden | Yerine |
 |---|---|---|
-`Folder`, `Category` | Dizin ağacı `Heading` | `Heading` |
+`Folder`, `Category` | Konu ağacındaki düğüm `Topic` (ADR-0031) | `Topic` |
 `Bookmark` | Not yer imi değil, metin taşır | `Note` |
 `Highlight` | Vurgulama değil, açıklama taşır | `Annotation` |
 `Comment` | Yorum ekip aracı çağrısı yapıyor | `Turn` |
 `Aggregate`, `ValueObject`, `DomainEvent` | DDD-lite; bu yapılar yok | — |
 `port`, `adapter` *(dosya/klasör adında)* | Hexagonal yalnız yorumda | — |
 `FetchedTitle`, `TitleFetcher` | Dışa ağ çağrısı kaldırıldı | — |
+`Heading` *(konu ağacı anlamında)* | ADR-0031 ile `Topic` oldu. Kodda kalan tek `Heading`, zengin metnin h1–h6 **ara başlık** düğümü | `Topic` |
 `Service` | `service.go` yazılmaz | `<UseCase>Handler` |

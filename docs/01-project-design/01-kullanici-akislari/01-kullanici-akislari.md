@@ -10,7 +10,7 @@ yaşar.
 flowchart TD
     A[Giriş] --> B[Defter açılır]
     B --> C{Konu başlığı var mı?}
-    C -- yok --> D[Konu başlığı Ekle]
+    C -- yok --> D[Konu Başlığı Ekle]
     C -- var --> E[Not Ekle]
     D --> E
     E --> F[Not açılır - gövde boş]
@@ -21,7 +21,7 @@ flowchart TD
     J --> K{Devam?}
     K -- başka cümle --> H
     K -- bitti --> L[Statüyü Okunanlar yap]
-    L --> M[Konu başlığıden etiketleri topla]
+    L --> M[Konu başlığından etiketleri topla]
 ```
 
 ## 1. Hesap
@@ -98,7 +98,7 @@ Konu başlığı, konuların iç içe ağacıdır.
   Spor
 ```
 
-`Konu başlığı / Not ekle` menüsünden **Konu başlığı Ekle** seçilir. İki şey sorulur:
+`Konu başlığı / Not ekle` menüsünden **Konu Başlığı Ekle** seçilir. İki şey sorulur:
 
 ```
   Ad:         "Clean Architecture"
@@ -123,7 +123,7 @@ silme yoktur — bir konu başlığını silmek yüzlerce notu götürebilir.
 
 Yeni not **Okunacaklar** statüsüne düşer.
 
-Konu başlığı seçilmeden kayıt kabul edilmez. Hiç konu başlığı yoksa kullanıcı `Konu başlığı Ekle`'ye
+Konu başlığı seçilmeden kayıt kabul edilmez. Hiç konu başlığı yoksa kullanıcı `Konu Başlığı Ekle`'ye
 yönlendirilir.
 
 **Kaynak linki hakkında:** sunucu bu adrese istek atmaz. Not sayfasında
@@ -325,9 +325,127 @@ Dört ad sabittir, kullanıcı silip değiştiremez. Her konu başlığı altın
 görünür.
 
 **Notu başka konu başlığına taşımak statüyü değiştirmez.** Okunacaklar'daki bir not
-"Spor" konu başlığınıne taşınırsa Spor / Okunacaklar'da durur.
+"Spor" konu başlığına taşınırsa Spor / Okunacaklar'da durur.
 
-## 9. Paylaşım — sürüm 1'in dışında
+## 9. Bölümler — uzun notu sayfalara ayırma
+
+Uzun bir metin tek gövdeye sığmıyor: kullanıcı aşağı kaydırmaktan yoruluyor ve
+aradığı yeri bulamıyor. Bölüm, notu **sayfalara** ayırıyor.
+
+```
+  Deneme 1  (not)
+   |
+   +-- SAYFA 1   notun KENDISI — adi notun adi, govdesi notun govdesi
+   |     |-- ara baslik
+   |     |-- ara baslik
+   |
+   +-- SAYFA 2   bolum "Aggregate" — kendi govdesi
+   |
+   +-- SAYFA 3   bolum "Kaynaklar" — kendi govdesi
+```
+
+**Notun kendisi birinci sayfadır.** Bölüm eklemek notun gövdesini bir yere
+taşımıyor; ikinci sayfadan itibaren yeni sayfalar açılıyor.
+
+```
+  Bolum Ekle  ->  ad yazilir  ->  not listesinin altina yeni sayfa duser
+  Sayfaya tiklanir  ->  o sayfanin govdesi acilir
+```
+
+Dört işlem var: **ekle**, **adını değiştir**, **sırasını değiştir**, **sil**.
+
+**Numarayı kullanıcı yazmaz.** Saklanan şey sıradır; ekranda görünen
+`1. · 2. · 3.` o sıradan hesaplanıyor. Sıra değişince numaralar kendiliğinden
+kayıyor.
+
+**Bölüm içinde bölüm yok.** Bir bölüm bir sayfaysa "sayfa içindeki sayfa" diye
+bir şey yok. Derinlik sayfanın içinde **ara başlıkla** sağlanıyor: gövdedeki
+başlık düğümleri her çizimde okunup yan listeye çıkıyor, ayrıca saklanmıyor.
+Ara başlığa tıklamak sayfa değiştirmiyor, sayfayı kaydırıyor.
+
+**Bölümden bölüme referans.** Kullanıcı bir sayfanın gövdesinden başka bir
+sayfaya bağ kurabiliyor. Bu bağ normal bir link değil: adres değil **bölümün
+kimliği** saklanıyor, böylece rota biçimi değişse de saklanmış notlar
+bozulmuyor. Bir bölüm silindiğinde ona işaret eden bağlar gövdelerden
+sökülüyor; "bana kimler bağ vermiş" sorusu da sorulabiliyor.
+
+**Dolu bölüm silinebiliyor** — konu ağacının tersi. Dolu bir konu başlığını
+silmek yüzlerce notu götürebilir; dolu bir bölümü silmek yalnız o sayfayı
+götürür ve kullanıcı neyi sildiğini ekranda görür.
+
+Bölümün gövdesi notun gövdesiyle **aynı** belge tipi: aynı araç çubuğu, aynı
+sunucu beyaz listesi, aynı açıklama ve etiket düzeni
+([ADR-0036](../../02-architecture/adr/tr/0036-not-bolumleri.md)).
+
+## 10. Arama
+
+```
+  Ust bantta arama kutusu  ->  kapsam secilir  ->  yazilir
+            |
+            +--> ACILIR LISTE   ilk sekiz sonuc, aninda
+            |
+            +--> TUM SONUCLAR   tam sayfa
+```
+
+Dört kapsam var ve kullanıcı hangisinde aradığını görüyor:
+
+| Arayüzde | Nerede arıyor |
+|---|---|
+Not adı | notların ve bölümlerin adlarında |
+Not | gövde metninde |
+Açıklama | kullanıcının kendi açıklama metinlerinde |
+Etiket | etiket adlarında |
+
+**Kapsam adresin parçası.** Tam sonuç sayfasının adresi hem kapsamı hem
+sorguyu taşıyor, yani sonuç sayfası paylaşılabilir ve geri tuşu çalışıyor.
+
+**Türkçe harfler doğru eşleşiyor.** "cocuk" yazan "Çocuk"u buluyor, "ISIK"
+yazan "ışık"ı buluyor. Bu Go tarafında bir küçültmeyle değil, veritabanının
+Türkçe metin diliyle yapılıyor — `strings.ToLower` Türkçeyi bilmiyor ve `I`
+harfini `i` yapıyor
+([ADR-0034](../../02-architecture/adr/tr/0034-turkce-metin-karsilastirma.md),
+[ADR-0035](../../02-architecture/adr/tr/0035-arama-karsilastirmasi.md)).
+
+**Arama kelime birimiyle çalışıyor.** "aggr" yazmak "aggregate"i bulmuyor;
+"aggregate" yazmak buluyor. Etiket kutusundaki öneri listesi ise kelime
+ortasından da süzüyor — orada kullanıcı var olan bir adı arıyor, metin değil.
+
+**Eşleşen söz sonuçta vurgulu görünüyor.** Hangi notun eşleştiğine veritabanı
+karar veriyor; istemci yalnız hangi harflerin boyanacağını hesaplıyor.
+
+## 11. Resim
+
+```
+  Kullanici resme sag tiklar  ->  Kopyala  ->  govdeye YAPISTIRIR
+            |
+            v
+  resim once SUNUCUYA yuklenir, sonra govdeye konur
+```
+
+**Tek yol yapıştırmadır.** Araç çubuğunda resim düğmesi yok; sürükle-bırak da
+yok. Panoda dosya varsa o yol koşuyor.
+
+**Sıra önemli: önce yükle, sonra gövdeye koy.** Tersi daha hızlı görünürdü
+(önce yer tutucu, sonra yükleme) ama yükleme başarısız olduğunda gövdede kırık
+bir resim kalırdı — ve o gövde otomatik kayıtla sunucuya giderdi.
+
+**Gövde resmin kendisini taşımıyor, adresini taşıyor.** Dosya diskte duruyor,
+gövdede yalnız `/api/v1/files/<kimlik>` yazıyor. Resim gövdeye gömülseydi her
+otomatik kayıtta bütün resimler yeniden yukarı giderdi ve belge boyut sınırına
+çarpardı.
+
+**Sınır:** tek dosya en fazla 10 MB; yalnız PNG, JPEG, GIF ve WebP. Tür
+dosyanın **içeriğinden** okunuyor, uzantısından ya da tarayıcının söylediğinden
+değil.
+
+**Resim gizli kalıyor.** Adres tahmin edilse bile oturumsuz açılmıyor ve
+başkasının resmi için `404` dönüyor
+([ADR-0033](../../02-architecture/adr/tr/0033-resim-deposu.md)).
+
+**Video yüklenmez.** Açıklamaya YouTube ya da Vimeo bağlantısı yazılabiliyor;
+videoyu oynatan taraf kullanıcının tarayıcısı, sunucu o siteye hiç gitmiyor.
+
+## 12. Paylaşım — sürüm 1'in dışında
 
 Bu akış **yazılmadı**. Tarif burada duruyor çünkü ürünün parçası; yapılmamış
 olan spec ve koddur. Gerekçe ve neyin baştan düşünülmesi gerektiği

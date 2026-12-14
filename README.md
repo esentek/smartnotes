@@ -3,8 +3,9 @@
 Tarayıcıda çalışan, tek kullanıcılık **açıklamalı okuma defteri**. Okuduğun
 metni içine alıyor, cümlelerine açıklama bağlıyor, etiketliyor ve arıyorsun.
 
-Kişisel bir araç olarak yazıldı: bir kurulum bir kişiye ait, paylaşım yok,
-dışarıdan bağlanan bir servis yok.
+Kişisel bir araç olarak yazıldı: bir kurulum bir kişiye ait, paylaşım yok.
+Uygulama kullanıcının verisini hiçbir üçüncü tarafa göndermiyor — tek dışa
+bağlantısı kendi posta sunucusu (aşağıda).
 
 ---
 
@@ -137,7 +138,7 @@ go test ./... -timeout 40m # depo testleri gerçek MongoDB konteynerine karşı 
 # istemci
 cd smartnots/frontend
 npm install
-npx vitest run             # 646 test
+npx vitest run             # 667 test
 npm run build
 ```
 
@@ -177,7 +178,7 @@ Hiçbir kimlik bilgisi koda, belgeye, log'a ya da commit'e yazılmıyor.
 [`docs/03-development-stages/`](docs/03-development-stages/README.md) | Ne bitti ve nasıl çalışıyor?
 
 Kod İngilizce, yorumlar ve belgeler Türkçe
-([ADR-0022](docs/02-architecture/adr/tr/0022-api-sozlesmesi.md) ve
+([ADR-0024](docs/02-architecture/adr/tr/0024-kod-ve-belge-dili.md) ve
 sözlük: [`docs/01-project-design/03-sozluk/`](docs/01-project-design/03-sozluk/)).
 
 ---
