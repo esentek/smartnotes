@@ -10,7 +10,7 @@ import { request } from "./client.js";
 // zaten yirmi çağrı taşıyor. Adresler yine `/notes/...` altında, çünkü
 // bölüm notun dışında yaşamıyor (10 design → karar 9).
 
-// bolumYolu, bir bölümün adres öneki.
+// sectionPath, bir bölümün adres öneki.
 //
 // Hem not hem bölüm kimliği KAÇIRILIYOR (`encodeURIComponent`): kimlik
 // sunucudan geliyor ve onaltılık ama adres kurma alışkanlığı her yerde
@@ -180,14 +180,14 @@ export const sections = {
     ),
 };
 
-// SAYFA_BIR, notun kendi gövdesinin sayfa numarası.
+// PAGE_ONE, notun kendi gövdesinin sayfa numarası.
 //
 // Not birinci sayfadır (ADR-0036 madde 2), yani bölümler İKİNCİ
 // sayfadan başlıyor. Sabit olarak duruyor çünkü üç yer buna dayanıyor:
 // sol ray, bölüm kutusundaki liste ve bölüm sayfasının künyesi.
 export const PAGE_ONE = 1;
 
-// numarala, bölüm listesine SAYFA numaralarını ekler.
+// withNumbers, bölüm listesine SAYFA numaralarını ekler.
 //
 // NUMARA SUNUCUDAN GELMİYOR, sıradan hesaplanıyor (ADR-0036 madde 6).
 // Saklanmasının bedeli her ekleme ve taşımada bütün numaraların
@@ -202,11 +202,11 @@ export const PAGE_ONE = 1;
 // Tek kural: NOT BİRİNCİ SAYFA, bölümler ondan sonra. Hesap burada,
 // çizim bileşenlerinde değil — üç yer aynı numarayı gösteriyor ve üç
 // ayrı hesap biri değiştiğinde ötekileri sessizce ayrı düşürürdü.
-export function numarala(list) {
-  return (list || []).map((s, i) => ({ ...s, numara: i + PAGE_ONE + 1 }));
+export function withNumbers(list) {
+  return (list || []).map((s, i) => ({ ...s, number: i + PAGE_ONE + 1 }));
 }
 
-// sayfaSayisi, notun toplam sayfa sayısı: birinci sayfa + bölümler.
+// pageCount, notun toplam sayfa sayısı: birinci sayfa + bölümler.
 export function pageCount(sections) {
   return (sections || []).length + PAGE_ONE;
 }

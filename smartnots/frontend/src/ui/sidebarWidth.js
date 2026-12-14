@@ -9,7 +9,7 @@
 // gezmezse biri değişip diğeri kalır ve saklanan değer sınırların
 // dışında kalabilir.
 
-// AGAC, sol konu ağacı rayı.
+// TREE, sol konu ağacı rayı.
 export const TREE = {
   key: "smartnots.sidebarWidth",
   collapseKey: "smartnots.sidebarCollapsed",
@@ -18,7 +18,7 @@ export const TREE = {
   def: 240,
 };
 
-// ETIKET, sağ etiket rayı. Sınırları daha dar: etiketler kısa kelimeler,
+// TAG, sağ etiket rayı. Sınırları daha dar: etiketler kısa kelimeler,
 // 480 piksel boşa gidiyor.
 export const TAG = {
   key: "smartnots.tagsWidth",
@@ -28,14 +28,14 @@ export const TAG = {
   def: 220,
 };
 
-// SERIT, üst şerit. GENİŞLİĞİ YOK, yalnız açık/kapalı durumu var:
+// BAND, üst şerit. GENİŞLİĞİ YOK, yalnız açık/kapalı durumu var:
 // şerit ekranın tamamını kaplıyor ve sürüklenecek bir kenarı yok.
 //
 // Yine de buraya yazıldı: aynı cinsten bir tercih (tek değer, o
 // tarayıcıya ait, eskiyen bir kimlik tutmuyor) ve deposu olan tek
 // dosya burası — ikinci bir depo dosyası açmak, güvenlik testinin
 // izinli listesini de ikiye bölerdi.
-export const SERIT = {
+export const BAND = {
   collapseKey: "smartnots.headerCollapsed",
 };
 
@@ -43,11 +43,11 @@ export const SERIT = {
 //
 // Alt sınır olmasaydı kullanıcı rayı sıfıra indirip içeriğini
 // kaybedebilirdi; üst sınır olmasaydı ekranın tamamını kaplatabilirdi.
-export function clampWidth(ayar, value) {
+export function clampWidth(settings, value) {
   const n = Math.round(Number(value));
-  if (!Number.isFinite(n)) return ayar.def;
-  if (n < ayar.min) return ayar.min;
-  if (n > ayar.max) return ayar.max;
+  if (!Number.isFinite(n)) return settings.def;
+  if (n < settings.min) return settings.min;
+  if (n > settings.max) return settings.max;
   return n;
 }
 
@@ -62,24 +62,27 @@ export function clampWidth(ayar, value) {
 //
 // Bozuk ya da eksik değer yok sayılıyor: kullanıcı depoyu elle kurcalamış
 // olabilir ve bu yüzden uygulama açılmamazlık etmemeli.
-export function readWidth(ayar) {
+export function readWidth(settings) {
   try {
-    const raw = window.localStorage.getItem(ayar.key);
-    if (raw === null) return ayar.def;
+    const raw = window.localStorage.getItem(settings.key);
+    if (raw === null) return settings.def;
     const n = Number(raw);
-    if (!Number.isFinite(n)) return ayar.def;
-    return clampWidth(ayar, n);
+    if (!Number.isFinite(n)) return settings.def;
+    return clampWidth(settings, n);
   } catch {
     // Depo kapalı olabilir (gizli sekme, katı gizlilik ayarı).
-    return ayar.def;
+    return settings.def;
   }
 }
 
 // writeWidth, genişliği saklar. Saklanamazsa sessizce geçiyor: genişlik
 // tercihi uğruna bir işlem kesilmemeli.
-export function writeWidth(ayar, value) {
+export function writeWidth(settings, value) {
   try {
-    window.localStorage.setItem(ayar.key, String(clampWidth(ayar, value)));
+    window.localStorage.setItem(
+      settings.key,
+      String(clampWidth(settings, value)),
+    );
   } catch {
     // yok sayılıyor
   }
@@ -91,18 +94,18 @@ export function writeWidth(ayar, value) {
 // tutmuyor, o tarayıcıya ait. Ağacın hangi düğümlerinin açık olduğu ise
 // HÂLÂ saklanmıyor — orada silinen başlıkların kimlikleri birikirdi
 // (03-topic-tree design → karar 9).
-export function readCollapsed(ayar) {
+export function readCollapsed(settings) {
   try {
-    return window.localStorage.getItem(ayar.collapseKey) === "1";
+    return window.localStorage.getItem(settings.collapseKey) === "1";
   } catch {
     return false;
   }
 }
 
 // writeCollapsed, kapalılık durumunu saklar.
-export function writeCollapsed(ayar, kapali) {
+export function writeCollapsed(settings, closed) {
   try {
-    window.localStorage.setItem(ayar.collapseKey, kapali ? "1" : "0");
+    window.localStorage.setItem(settings.collapseKey, closed ? "1" : "0");
   } catch {
     // yok sayılıyor
   }

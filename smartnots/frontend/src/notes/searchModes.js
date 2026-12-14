@@ -5,7 +5,7 @@
 // hepsi bu listeden okuyor. İki yerde yazılsaydı biri değişince öteki
 // sessizce eskide kalırdı.
 
-// MODLAR, dört kapsam SABİT SIRAYLA.
+// MODES, dört kapsam SABİT SIRAYLA.
 //
 // Sıra çiplerin ekrandaki sırası. Rastgele ya da alfabetik olsaydı
 // kullanıcı her açılışta farklı bir sıra görürdü.
@@ -13,43 +13,43 @@
 // `value` DEĞERLERİ İNGİLİZCE: veritabanındaki `kind` ve ucun `mode`
 // parametresi aynı sözcükler (ADR-0024, ADR-0035). Ekranda görünen
 // adlar Türkçe — `label` onlar.
-export const MODLAR = [
+export const MODES = [
   {
     value: "title",
     label: "Not adı",
-    ipucu: "Not adında ara…",
+    hint: "Not adında ara…",
   },
   {
     value: "body",
     label: "Not",
-    ipucu: "Notların içinde ara…",
+    hint: "Notların içinde ara…",
   },
   {
     value: "annotation",
     label: "Açıklama",
-    ipucu: "Kendi açıklamalarında ara…",
+    hint: "Kendi açıklamalarında ara…",
   },
   {
     // ETİKET MODU AYRI ÇALIŞIYOR: var olan `/tags` ucunu okuyup adları
     // süzüyor, `/notes/search` ucuna hiç gitmiyor (09 design → karar 6).
     value: "tag",
     label: "Etiket",
-    ipucu: "Etiket adı ara…",
+    hint: "Etiket adı ara…",
   },
 ];
 
-// VARSAYILAN_MOD, açılışta seçili olan kapsam.
+// DEFAULT_MODE, açılışta seçili olan kapsam.
 //
 // Gövde: ürünün en büyük boşluğu buydu ve kullanıcı çoğu zaman
 // "makalede şöyle bir şey vardı" diye arıyor (spec → "Açılışta gövde
 // seçili").
 export const DEFAULT_MODE = "body";
 
-// ETIKET_MODU, etiket kapsamının değeri. Kodun içinde "tag" dizesini
+// TAG_MODE, etiket kapsamının değeri. Kodun içinde "tag" dizesini
 // elle yazmamak için.
 export const TAG_MODE = "tag";
 
-// modBul, bir değerin karşılığındaki kapsamı döner; tanınmayan değer
+// findMode, bir değerin karşılığındaki kapsamı döner; tanınmayan değer
 // için varsayılanı.
 //
 // Adresten gelen değer DOĞRULANIYOR, olduğu gibi alınmıyor: uydurma
@@ -57,12 +57,12 @@ export const TAG_MODE = "tag";
 // düşüyor.
 export function findMode(value) {
   return (
-    MODLAR.find((m) => m.value === value) ||
-    MODLAR.find((m) => m.value === DEFAULT_MODE)
+    MODES.find((m) => m.value === value) ||
+    MODES.find((m) => m.value === DEFAULT_MODE)
   );
 }
 
-// modGecerli, verilen değerin dört kapsamdan biri olduğunu söyler.
+// modeValid, verilen değerin dört kapsamdan biri olduğunu söyler.
 export function modeValid(value) {
-  return MODLAR.some((m) => m.value === value);
+  return MODES.some((m) => m.value === value);
 }

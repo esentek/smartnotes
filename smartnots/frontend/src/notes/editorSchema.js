@@ -25,7 +25,7 @@ import { ImageView } from "./ImageView.jsx";
 // sessizce atılıyor ve kullanıcı yazdığı şeyin kaybolduğunu görüyor.
 // İkisi AYNI change içinde değişiyor ve bir test aynılığı sınıyor.
 
-// YAZI_TIPLERI, seçilebilen yazı tipleri.
+// FONT_FAMILIES, seçilebilen yazı tipleri.
 //
 // İLK İKİSİ PAKETLE GELİYOR, gerisi işletim sisteminde kurulu.
 //
@@ -47,47 +47,51 @@ export const FONT_FAMILIES = [
   {
     name: "Literata",
     value: '"Literata Variable", Georgia, serif',
-    grup: "Tırnaklı",
+    group: "Tırnaklı",
   },
   {
     name: "Inter",
     value: '"Inter Variable", system-ui, sans-serif',
-    grup: "Tırnaksız",
+    group: "Tırnaksız",
   },
 
-  { name: "Georgia", value: "Georgia, serif", grup: "Tırnaklı" },
+  { name: "Georgia", value: "Georgia, serif", group: "Tırnaklı" },
   {
     name: "Times New Roman",
     value: '"Times New Roman", serif',
-    grup: "Tırnaklı",
+    group: "Tırnaklı",
   },
-  { name: "Palatino", value: '"Palatino Linotype", serif', grup: "Tırnaklı" },
-  { name: "Book Antiqua", value: '"Book Antiqua", serif', grup: "Tırnaklı" },
+  { name: "Palatino", value: '"Palatino Linotype", serif', group: "Tırnaklı" },
+  { name: "Book Antiqua", value: '"Book Antiqua", serif', group: "Tırnaklı" },
 
-  { name: "Arayüz", value: "system-ui, sans-serif", grup: "Tırnaksız" },
-  { name: "Segoe UI", value: '"Segoe UI", sans-serif', grup: "Tırnaksız" },
-  { name: "Arial", value: "Arial, Helvetica, sans-serif", grup: "Tırnaksız" },
-  { name: "Verdana", value: "Verdana, sans-serif", grup: "Tırnaksız" },
-  { name: "Tahoma", value: "Tahoma, sans-serif", grup: "Tırnaksız" },
-  { name: "Trebuchet", value: '"Trebuchet MS", sans-serif', grup: "Tırnaksız" },
+  { name: "Arayüz", value: "system-ui, sans-serif", group: "Tırnaksız" },
+  { name: "Segoe UI", value: '"Segoe UI", sans-serif', group: "Tırnaksız" },
+  { name: "Arial", value: "Arial, Helvetica, sans-serif", group: "Tırnaksız" },
+  { name: "Verdana", value: "Verdana, sans-serif", group: "Tırnaksız" },
+  { name: "Tahoma", value: "Tahoma, sans-serif", group: "Tırnaksız" },
+  {
+    name: "Trebuchet",
+    value: '"Trebuchet MS", sans-serif',
+    group: "Tırnaksız",
+  },
   {
     name: "Lucida Sans",
     value: '"Lucida Sans Unicode", sans-serif',
-    grup: "Tırnaksız",
+    group: "Tırnaksız",
   },
 
-  { name: "Daktilo", value: "ui-monospace, monospace", grup: "Eş aralıklı" },
+  { name: "Daktilo", value: "ui-monospace, monospace", group: "Eş aralıklı" },
   {
     name: "Courier New",
     value: '"Courier New", monospace',
-    grup: "Eş aralıklı",
+    group: "Eş aralıklı",
   },
 
-  { name: "Comic Sans", value: '"Comic Sans MS", cursive', grup: "Diğer" },
-  { name: "Impact", value: "Impact, fantasy", grup: "Diğer" },
+  { name: "Comic Sans", value: '"Comic Sans MS", cursive', group: "Diğer" },
+  { name: "Impact", value: "Impact, fantasy", group: "Diğer" },
 ];
 
-// BOYUTLAR, hazır yazı boyutları.
+// SIZES, hazır yazı boyutları.
 //
 // Sunucu artık sabit liste değil ARALIK doğruluyor (8–96 px), yani bu
 // liste sunucuya dokunmadan genişleyebiliyor. Hazır değerler kelime
@@ -108,7 +112,7 @@ export const SIZES = [
   "64px",
 ];
 
-// RENKLER, hazır renk kutucukları.
+// COLORS, hazır renk kutucukları.
 //
 // Hazır kutucuklar hızlı seçim için; bunların dışında kullanıcı KENDİ
 // rengini seçebiliyor. Sunucu sabit bir liste değil `#rrggbb` BİÇİMİ
@@ -136,9 +140,9 @@ export const COLORS = [
   "#831843",
 ];
 
-// VURGULAR, zemin için hazır renkler. Yazı renklerinden AYRI ve daha
+// HIGHLIGHTS, zemin için hazır renkler. Yazı renklerinden AYRI ve daha
 // açık: koyu bir zemin üstündeki metin okunmuyor.
-export const VURGULAR = [
+export const HIGHLIGHTS = [
   "#fef08a",
   "#fed7aa",
   "#bbf7d0",
@@ -151,7 +155,7 @@ export const VURGULAR = [
   "#e2e8f0",
 ];
 
-// ACIKLAMA_ISARETI, açıklama işaretinin tip adı.
+// ANNOTATION_MARK, açıklama işaretinin tip adı.
 //
 // Sunucuda `domain/document.go` içindeki `markAnnotation` sabitiyle
 // AYNI olmak zorunda; bir test aynılığı sınıyor. Ad değişirse iki
@@ -159,13 +163,13 @@ export const VURGULAR = [
 // listeden geçmez ve sessizce atılır.
 export const ANNOTATION_MARK = "annotation";
 
-// BOLUM_REFERANSI, bölüm referansı işaretinin tip adı.
+// SECTION_REF, bölüm referansı işaretinin tip adı.
 //
 // Sunucuda `domain/document.go` içindeki `markSectionRef` sabitiyle
 // AYNI olmak zorunda; bir test aynılığı sınıyor.
 export const SECTION_REF = "sectionRef";
 
-// BolumReferansi, bir metin aralığını aynı notun başka bir bölümüne
+// SectionRef, bir metin aralığını aynı notun başka bir bölümüne
 // bağlayan işaret (ADR-0036).
 //
 // NEDEN `link` DEĞİL: bağlantı işareti yalnız `http`/`https` kabul
@@ -216,7 +220,7 @@ export const SectionRef = Mark.create({
   },
 });
 
-// Aciklama, bir metin aralığını açıklamaya bağlayan işaret.
+// Annotation, bir metin aralığını açıklamaya bağlayan işaret.
 //
 // İŞARET METNE YAPIŞIK DURUYOR, aralık olarak saklanmıyor: kullanıcı
 // açıklamalı cümlenin başına kelime eklediğinde işaret metinle birlikte
@@ -281,12 +285,12 @@ export const Annotation = Mark.create({
 // zorunda; bir test aynılığı sınıyor.
 export const IMAGE_PREFIX = "/api/v1/files/";
 
-// kendiResmimizMi, adresin BİZİM dosya ucumuza ait olup olmadığı.
+// isOwnImage, adresin BİZİM dosya ucumuza ait olup olmadığı.
 //
 // Serbest adres kabul edilseydi gövde hotlink taşırdı: başka bir
 // siteden çekilen her resim, o siteye "bu kullanıcı bu notu şu an
 // açtı" demek olurdu. Burası gizli bir defter (ADR-0020, ADR-0033).
-export function kendiResmimizMi(src) {
+export function isOwnImage(src) {
   if (typeof src !== "string") return false;
   if (!src.startsWith(IMAGE_PREFIX)) return false;
 
@@ -306,7 +310,7 @@ export function kendiResmimizMi(src) {
 export const IMAGE_MIN = 10;
 export const IMAGE_MAX = 100;
 
-// Resim, gövdeye gömülen resim düğümü.
+// Image, gövdeye gömülen resim düğümü.
 //
 // `@tiptap/extension-image` KULLANILMIYOR, elle yazılıyor. Sebebi tek
 // satır: o eklenti her `img[src]` etiketini kabul ediyor, yani
@@ -374,7 +378,7 @@ export const Image = Node.create({
         // (07 design → karar 14).
         getAttrs: (el) => {
           const src = el.getAttribute("src") || "";
-          if (!kendiResmimizMi(src)) return false;
+          if (!isOwnImage(src)) return false;
           return { src, alt: el.getAttribute("alt") || null };
         },
       },
@@ -395,18 +399,18 @@ export const Image = Node.create({
     return ReactNodeViewRenderer(ImageView);
   },
 });
-// eklentiler, editörün tanıdığı biçimler.
+// extensions, editörün tanıdığı biçimler.
 //
 // StarterKit'in getirdiklerinden BAŞLIK, ALINTI, KOD ve YATAY ÇİZGİ
 // kapatılıyor: sunucunun beyaz listesinde yoklar (proposal → Kapsam
 // dışı). Açık bırakılsalardı kullanıcı onları yazabilir, kayıtta
 // sessizce kaybolurlardı.
-export function eklentiler(yerTutucu) {
+export function extensions(placeholder) {
   return [
     // Yer tutucu, boş gövdede "buraya yapıştır" yazısını çiziyor.
     // Eskiden yazı kutusunun `placeholder` özelliğiydi; editörde
     // eşdeğeri bir eklenti olarak geliyor.
-    Placeholder.configure({ placeholder: yerTutucu || "" }),
+    Placeholder.configure({ placeholder: placeholder || "" }),
 
     // BAŞLIK, KOD VE ALINTI AÇIK.
     //
@@ -489,11 +493,11 @@ export function eklentiler(yerTutucu) {
   ];
 }
 
-// BASLIKLAR, seçilebilen başlık seviyeleri. Sunucu 1–3 arasını kabul
+// HEADINGS, seçilebilen başlık seviyeleri. Sunucu 1–3 arasını kabul
 // ediyor; dördüncüsü bir makale parçasında ayırt edilemiyor.
 export const HEADINGS = [1, 2, 3];
 
-// HIZALAR, metin hizalaması.
+// ALIGNS, metin hizalaması.
 export const ALIGNS = [
   { name: "Sola", value: "left" },
   { name: "Ortaya", value: "center" },
@@ -501,7 +505,7 @@ export const ALIGNS = [
   { name: "İki yana", value: "justify" },
 ];
 
-// renkNormalle, tarayıcıdan gelen rengi `#rrggbb` biçimine çevirir.
+// normalizeColor, tarayıcıdan gelen rengi `#rrggbb` biçimine çevirir.
 //
 // YAPIŞTIRMA YÜZÜNDEN VAR. Web sayfasından kopyalanan metin rengi
 // `rgb(14, 116, 144)` olarak geliyor; sunucu yalnız `#rrggbb` kabul
@@ -517,11 +521,11 @@ export function normalizeColor(value) {
   if (/^#[0-9a-f]{6}$/.test(s)) return s;
 
   // Üç haneli kısa biçim: #abc -> #aabbcc
-  const kisa = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(s);
-  if (kisa)
+  const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(s);
+  if (short)
     return (
       "#" +
-      kisa
+      short
         .slice(1)
         .map((c) => c + c)
         .join("")
@@ -546,7 +550,7 @@ export function normalizeColor(value) {
 export const SIZE_MIN = 8;
 export const SIZE_MAX = 96;
 
-// boyutNormalle, yazı boyutunu tam sayı `px` hâline getirir.
+// normalizeSize, yazı boyutunu tam sayı `px` hâline getirir.
 //
 // Bu da yapıştırma yüzünden: web sayfalarından `13.3333px` gibi ondalık
 // değerler geliyor ve sunucunun aralık denetiminden geçmiyordu.

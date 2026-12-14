@@ -5,7 +5,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { eklentiler } from "./editorSchema.js";
+import { extensions } from "./editorSchema.js";
 import { LinkBubble } from "./LinkBubble.jsx";
 
 let editor = null;
@@ -15,26 +15,23 @@ afterEach(() => {
   editor = null;
 });
 
-function kur(content) {
+function setup(content) {
   const el = document.createElement("div");
   document.body.appendChild(el);
-  editor = new Editor({ element: el, extensions: eklentiler(), content });
+  editor = new Editor({ element: el, extensions: extensions(), content });
   return editor;
 }
 
-// duzeCevir, BodyEditor'daki aynı dönüşüm.
+// toPlain, BodyEditor'daki aynı dönüşüm.
 //
 // Bileşenin kendisi jsdom'da sürülemiyor (contenteditable düzenleme
 // uygulanmıyor), o yüzden dönüşüm editör üzerinde doğrudan sınanıyor.
-function duzeCevir(e, head, last, duz) {
-  const paragraflar = duz.split(/\r?\n/).map((row) => ({
+function toPlain(e, head, last, plain) {
+  const paragraphs = plain.split(/\r?\n/).map((row) => ({
     type: "paragraph",
     content: row ? [{ type: "text", text: row }] : [],
   }));
-  e.chain()
-    .focus()
-    .insertContentAt({ from: head, to: last }, paragraflar)
-    .run();
+  e.chain().focus().insertContentAt({ from: head, to: last }, paragraphs).run();
 }
 
 describe("düz metne çevirme", () => {
@@ -42,10 +39,10 @@ describe("düz metne çevirme", () => {
     // Düz metin DİZE olarak eklendiğinde ProseMirror onu tek bir metin
     // parçası sayıyordu: satır sonları gidiyor ve bütün paragraflar
     // tek bloğa çöküyordu.
-    const e = kur("<p>bas</p>");
+    const e = setup("<p>bas</p>");
     e.commands.insertContentAt(4, "<p>bir</p><p>iki</p><p>uc</p>");
 
-    duzeCevir(e, 4, e.state.selection.from, "bir\niki\nuc");
+    toPlain(e, 4, e.state.selection.from, "bir\niki\nuc");
 
     expect(e.getHTML()).toBe("<p>bas</p><p>bir</p><p>iki</p><p>uc</p>");
   });
@@ -54,9 +51,9 @@ describe("düz metne çevirme", () => {
     // Belge tek bloğa çöktüğünde alıntıya basmak o dev bloğu
     // sarmalıyordu; ekranda "bütün sayfa etkilendi" diye görünen şey
     // buydu.
-    const e = kur("<p>bas</p>");
+    const e = setup("<p>bas</p>");
     e.commands.insertContentAt(4, "<p>bir</p><p>iki</p><p>uc</p>");
-    duzeCevir(e, 4, e.state.selection.from, "bir\niki\nuc");
+    toPlain(e, 4, e.state.selection.from, "bir\niki\nuc");
 
     e.chain().focus().toggleBlockquote().run();
 
@@ -66,9 +63,9 @@ describe("düz metne çevirme", () => {
   });
 
   it("boş satır boş paragraf oluyor", () => {
-    const e = kur("<p>x</p>");
+    const e = setup("<p>x</p>");
 
-    duzeCevir(e, 1, 2, "bir\n\nuc");
+    toPlain(e, 1, 2, "bir\n\nuc");
 
     expect(e.getHTML()).toContain("<p></p>");
   });
@@ -76,7 +73,7 @@ describe("düz metne çevirme", () => {
 
 describe("satır içi kod", () => {
   it("seçili parçayı koda çeviriyor", () => {
-    const e = kur("<p>birinci ikinci</p>");
+    const e = setup("<p>birinci ikinci</p>");
     e.commands.setTextSelection({ from: 1, to: 8 });
 
     e.chain().focus().toggleCode().run();
@@ -88,7 +85,7 @@ describe("satır içi kod", () => {
     // ProseMirror'da `code` işareti diğerlerini dışlıyor. Standart
     // davranış ama şaşırtıcı: kalın bir metni koda çevirince kalınlık
     // gidiyor. Test bunu kayda geçiriyor ki kazara değişmesin.
-    const e = kur("<p><strong>kalin metin</strong></p>");
+    const e = setup("<p><strong>kalin metin</strong></p>");
     e.commands.setTextSelection({ from: 1, to: 6 });
 
     e.chain().focus().toggleCode().run();
@@ -101,7 +98,7 @@ describe("satır içi kod", () => {
   it("seçim yokken görünür bir şey yapmıyor", () => {
     // Kullanıcı düğmeye basıp "çalışmıyor" sanıyordu. Çalışıyor ama
     // işaret SAKLI duruyor ve ancak yazmaya başlayınca görünüyor.
-    const e = kur("<p>abc</p>");
+    const e = setup("<p>abc</p>");
     e.commands.setTextSelection({ from: 2, to: 2 });
 
     e.chain().focus().toggleCode().run();
@@ -113,7 +110,7 @@ describe("satır içi kod", () => {
 
 describe("bağlantı", () => {
   it("seçili kelimeye bağlantı takıyor", () => {
-    const e = kur("<p>bir iki</p>");
+    const e = setup("<p>bir iki</p>");
     e.commands.setTextSelection({ from: 1, to: 4 });
 
     e.chain().focus().setLink({ href: "https://example.com/a" }).run();
@@ -126,7 +123,7 @@ describe("bağlantı", () => {
     // `contenteditable` içinde imleç metin imleci kalıyor; kullanıcı
     // bağlantının bozuk olduğunu sanıyordu. `title` ne yapması
     // gerektiğini söylüyor.
-    const e = kur("<p>bir</p>");
+    const e = setup("<p>bir</p>");
     e.commands.setTextSelection({ from: 1, to: 4 });
 
     e.chain().focus().setLink({ href: "https://example.com" }).run();
@@ -135,7 +132,7 @@ describe("bağlantı", () => {
   });
 
   it("yasak şemayı bağlantı olarak KABUL ETMİYOR", () => {
-    const e = kur("<p>bir</p>");
+    const e = setup("<p>bir</p>");
     e.commands.setTextSelection({ from: 1, to: 4 });
 
     e.chain().focus().setLink({ href: "javascript:alert(1)" }).run();
@@ -145,7 +142,7 @@ describe("bağlantı", () => {
 
   it("ayrı kelimelere ayrı bağlantı takılabiliyor", () => {
     // Kullanıcı sordu: farklı kelimelere ayrı ayrı bağlantı oluyor mu.
-    const e = kur("<p>bir iki uc</p>");
+    const e = setup("<p>bir iki uc</p>");
 
     e.commands.setTextSelection({ from: 1, to: 4 });
     e.chain().focus().setLink({ href: "https://bir.example" }).run();
@@ -164,7 +161,7 @@ describe("bağlantı kutusu", () => {
   function renderAt(content) {
     const el = document.createElement("div");
     document.body.appendChild(el);
-    editor = new Editor({ element: el, extensions: eklentiler(), content });
+    editor = new Editor({ element: el, extensions: extensions(), content });
     render(<LinkBubble editor={editor} />);
     return editor;
   }

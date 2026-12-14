@@ -8,12 +8,12 @@ import { ParentPicker } from "../topics/ParentPicker.jsx";
 import { EmptyScreen } from "../ui/EmptyScreen.jsx";
 import { Sheet } from "../ui/Sheet.jsx";
 import { btn, btnSoft, field, ghost, column } from "../ui.js";
-import { EMPTY_DOC, ayniMi, plainText, inlineImages } from "./document.js";
-import { numarala, sections as sectionsApi } from "../api/sections.js";
+import { EMPTY_DOC, isSame, plainText, inlineImages } from "./document.js";
+import { withNumbers, sections as sectionsApi } from "../api/sections.js";
 import { subheadings } from "./subheadings.js";
 import { AddHeadingDialog } from "./AddHeadingDialog.jsx";
 import { AddSectionDialog } from "./AddSectionDialog.jsx";
-import { notKapisi } from "./annotationGate.js";
+import { noteGate } from "./annotationGate.js";
 import { MAX_BODY } from "./limits.js";
 import { noteContents } from "./noteContents.js";
 import { BodyEditor } from "./BodyEditor.jsx";
@@ -22,7 +22,7 @@ import { NoteActions } from "./NoteActions.jsx";
 import { SourcesSection } from "./SourcesSection.jsx";
 import { TagRail } from "./TagRail.jsx";
 
-// GOVDE_TIPI, gövdenin tipografisi.
+// BODY_TYPE, gövdenin tipografisi.
 //
 // 19px / 1.8. Önce 17px / 1.7 idi ve ekranda SIKIŞIK duruyordu:
 // okunacak bir sayfadan çok bir form alanı gibi. Uzun metin okunan
@@ -32,7 +32,7 @@ import { TagRail } from "./TagRail.jsx";
 // satırları ayırıyor ama koparmıyor.
 const BODY_TYPE = "font-content text-[1.1875rem] leading-[1.8]";
 
-// OTO_KAYIT_MS, yazma durduktan sonra kaydetmeye kadar beklenen süre.
+// AUTOSAVE_MS, yazma durduktan sonra kaydetmeye kadar beklenen süre.
 //
 // Her tuşta kaydetmek yüz istek/dakika demek olurdu. Çok uzun tutmak ise
 // sekmeyi kapatan kullanıcının son cümlesini kaybettiriyor.
@@ -68,13 +68,13 @@ export function NotePage({
 
   // yok, "adresteki kimlik bu kullanıcıda karşılık bulmadı" demek.
   // `err`'den AYRI tutuluyor: err ekrana yazılıyor, bu yazılmıyor.
-  const [yok, setYok] = useState(false);
+  const [missing, setMissing] = useState(false);
   const [draft, setDraft] = useState(EMPTY_DOC);
 
   // editor, araç çubuğunun da gördüğü editör örneği. Araçlar künyenin
   // SAĞINDA, yani editör bileşeninin dışında duruyor.
   const [editor, setEditor] = useState(null);
-  const [entry, setKayit] = useState("");
+  const [entry, setEntry] = useState("");
   const [dialog, setDialog] = useState(null);
 
   // bolumler, notun bölüm listesi — GÖVDESİZ.
@@ -82,13 +82,13 @@ export function NotePage({
   // İki şey için gerekiyor: etiket rayının notun BÜTÜN sayfalarının
   // etiketlerini göstermesi (`tag-index` spec'i) ve silme onayının kaç
   // bölümün gideceğini sayması (`reading-notes` spec'i).
-  const [sections, setBolumler] = useState([]);
+  const [sections, setSections] = useState([]);
 
-  // zamanlayici, bekleyen oto-kayıt. sonYazilan, sunucuya en son giden
+  // timer, bekleyen oto-kayıt. sonYazilan, sunucuya en son giden
   // metin: aynı metni iki kere göndermemek için.
-  const zamanlayici = useRef(null);
+  const timer = useRef(null);
   const lastWritten = useRef(EMPTY_DOC);
-  const canli = useRef(true);
+  const live = useRef(true);
 
   // Kutu İÇERİĞE GÖRE büyüyor: yüksekliği sıfırlanıp `scrollHeight`
   // kadar veriliyor. Sabit yükseklikteyken kutu kendi içinde kayıyordu
@@ -98,19 +98,19 @@ export function NotePage({
   // silindiğinde küçülmezdi.
 
   useEffect(() => {
-    canli.current = true;
+    live.current = true;
     return () => {
-      canli.current = false;
+      live.current = false;
     };
   }, []);
 
   useEffect(() => {
-    let iptal = false;
+    let cancel = false;
 
     setNote(null);
     setErr("");
-    setYok(false);
-    setKayit("");
+    setMissing(false);
+    setEntry("");
 
     // Bölüm listesi AYRI İSTEK ve hatası YUTULUYOR: liste gelmezse
     // ray yalnız bu sayfanın etiketlerini gösterir ve silme onayı
@@ -119,16 +119,16 @@ export function NotePage({
     sectionsApi
       .list(noteId)
       .then((l) => {
-        if (!iptal) setBolumler(numarala(l?.sections));
+        if (!cancel) setSections(withNumbers(l?.sections));
       })
       .catch(() => {
-        if (!iptal) setBolumler([]);
+        if (!cancel) setSections([]);
       });
 
     notesApi
       .get(noteId)
       .then((n) => {
-        if (iptal) return;
+        if (cancel) return;
         setNote(n);
 
         // ESKİ KAYITLARDAKİ BLOK RESİMLER paragrafa alınıyor.
@@ -140,7 +140,7 @@ export function NotePage({
         lastWritten.current = body;
       })
       .catch((ex) => {
-        if (iptal) return;
+        if (cancel) return;
 
         // 404 HATA SAYILMIYOR, boş ekrana düşüyor. Sunucu "yok" ile
         // "senin değil" ayrımını yapmıyor; istemci de yapmamalı, yoksa
@@ -148,15 +148,15 @@ export function NotePage({
         //
         // Başka durum kodları GÖSTERİLİYOR: sunucu çökmüşse ya da ağ
         // kopmuşsa kullanıcı bunu bilmeli, yoksa notu boş sanır.
-        if (ex?.status === 404) setYok(true);
+        if (ex?.status === 404) setMissing(true);
         else setErr(ex.message);
       });
 
     // Not değişirken eski istek dönerse yeni notun üstüne yazmasın.
     // Bekleyen oto-kayıt da iptal ediliyor: o metin eski nota aitti.
     return () => {
-      iptal = true;
-      if (zamanlayici.current) clearTimeout(zamanlayici.current);
+      cancel = true;
+      if (timer.current) clearTimeout(timer.current);
     };
   }, [noteId]);
 
@@ -185,7 +185,7 @@ export function NotePage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noteId, note, sections, draft]);
 
-  // bolumVarMi, bir referans hedefinin bu notta var olup olmadığı.
+  // hasSection, bir referans hedefinin bu notta var olup olmadığı.
   //
   // `useCallback` ZORUNLU: BodyEditor bu işlevi effect bağımlılığında
   // taşıyor ve her çizimde yeni bir işlev verilirse effect her
@@ -195,7 +195,7 @@ export function NotePage({
     [sections],
   );
 
-  // onBolumReferansi, referansa tıklanınca o bölümün sayfasına gider.
+  // onSectionRef, referansa tıklanınca o bölümün sayfasına gider.
   const onSectionRef = useCallback(
     (id) => {
       if (onSelectSection) onSelectSection(id);
@@ -203,19 +203,19 @@ export function NotePage({
     [onSelectSection],
   );
 
-  // govdeKaydet, gövdeyi sunucuya yazar.
+  // saveBody, gövdeyi sunucuya yazar.
   //
   // `id` PARAMETRE olarak geliyor, kapanıştan okunmuyor: bekleyen bir
   // kayıt varken kullanıcı başka nota geçerse metin doğru nota gitmeli.
   async function saveBody(id, text, refreshList) {
-    if (ayniMi(text, lastWritten.current)) return;
+    if (isSame(text, lastWritten.current)) return;
 
-    setKayit("kaydediliyor");
+    setEntry("kaydediliyor");
     try {
       const n = await notesApi.updateBody(id, text);
       lastWritten.current = text;
-      if (!canli.current) return;
-      setKayit("kaydedildi");
+      if (!live.current) return;
+      setEntry("kaydedildi");
       if (id === noteId) setNote(n);
 
       // Liste YALNIZ odak gidince tazeleniyor. Her oto-kayıtta
@@ -224,39 +224,39 @@ export function NotePage({
       // kullanıcı yazarken satırlar altından kayardı.
       if (refreshList) await onChanged();
     } catch (ex) {
-      if (canli.current) {
+      if (live.current) {
         setErr(ex.message);
-        setKayit("");
+        setEntry("");
       }
     }
   }
 
   function bodyChanged(text) {
     setDraft(text);
-    setKayit("");
+    setEntry("");
     setErr("");
 
-    if (zamanlayici.current) clearTimeout(zamanlayici.current);
+    if (timer.current) clearTimeout(timer.current);
     if (plainText(text).length > MAX_BODY) return;
 
     const id = noteId;
-    zamanlayici.current = setTimeout(() => {
+    timer.current = setTimeout(() => {
       saveBody(id, text, false);
     }, AUTOSAVE_MS);
   }
 
-  // govdeBirakildi, odak gövdeden çıkınca bekleyeni HEMEN yazar.
+  // bodyBlurred, odak gövdeden çıkınca bekleyeni HEMEN yazar.
   //
   // Kullanıcının listeden başka bir nota tıklaması önce odağı
   // düşürüyor, sonra sayfayı değiştiriyor — yani son cümle bu yolla
   // kurtuluyor.
   function bodyBlurred() {
-    if (zamanlayici.current) clearTimeout(zamanlayici.current);
+    if (timer.current) clearTimeout(timer.current);
     if (plainText(draft).length > MAX_BODY) return;
     saveBody(noteId, draft, true);
   }
 
-  async function statuDegistir(value) {
+  async function changeStatus(value) {
     setErr("");
     try {
       const n = await notesApi.setStatus(noteId, value);
@@ -270,7 +270,7 @@ export function NotePage({
   // Seçim yapılmamış ekranın AYNISI. Ayrı bir ekran olsaydı, uydurma bir
   // kimlikle gelen kullanıcı "bu adres bir şeye denk geldi mi" sorusunun
   // cevabını ekranın şeklinden okurdu.
-  if (yok) return <EmptyScreen />;
+  if (missing) return <EmptyScreen />;
 
   if (err && !note) {
     return (
@@ -287,7 +287,7 @@ export function NotePage({
   // kullanıcı yazdığını sayabiliyor, JSON'un ağırlığını sayamıyor.
   // Kural sunucudakiyle aynı.
   const bodyText = plainText(draft);
-  const asim = bodyText.length > MAX_BODY;
+  const overflow = bodyText.length > MAX_BODY;
 
   return (
     <div>
@@ -309,7 +309,7 @@ export function NotePage({
             <NoteActions
               note={note}
               statuses={statuses}
-              onPickStatus={statuDegistir}
+              onPickStatus={changeStatus}
               onRename={() => setDialog("rename")}
               onMove={() => setDialog("move")}
               onDelete={() => setDialog("delete")}
@@ -383,12 +383,12 @@ export function NotePage({
               gider. */}
           <div className={BODY_TYPE} data-field="govde" onBlur={bodyBlurred}>
             <BodyEditor
-              belge={draft}
+              doc={draft}
               onChanged={bodyChanged}
               onEditor={setEditor}
-              yerTutucu="Makaleyi buraya yapıştır…"
+              placeholder="Makaleyi buraya yapıştır…"
               noteId={noteId}
-              kapi={notKapisi(noteId)}
+              gate={noteGate(noteId)}
               annotations={note.annotations}
               onAnnotationChange={setNote}
               onSectionRef={onSectionRef}
@@ -407,7 +407,7 @@ export function NotePage({
           <p className="mt-3 text-xs text-muted">
             {entry === "kaydediliyor" && "Kaydediliyor…"}
             {entry === "kaydedildi" && "Kaydedildi"}
-            {asim && (
+            {overflow && (
               <span className="text-red-700">
                 Gövde en fazla {MAX_BODY.toLocaleString("tr")} karakter olabilir
                 — şu an {bodyText.length.toLocaleString("tr")}. Kaydedilmiyor.
@@ -467,7 +467,9 @@ export function NotePage({
           onClose={() => setDialog(null)}
           onDone={async () => {
             setDialog(null);
-            setBolumler(numarala((await sectionsApi.list(noteId))?.sections));
+            setSections(
+              withNumbers((await sectionsApi.list(noteId))?.sections),
+            );
             await onChanged();
           }}
         />
@@ -608,12 +610,12 @@ function DeleteNoteDialog({ note, body, sections, onClose, onDone }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
-  // icerik, notun NE TAŞIDIĞI. Onayın asıl işi bunu söylemek:
+  // content, notun NE TAŞIDIĞI. Onayın asıl işi bunu söylemek:
   // "silinecek" cümlesi tek başına neyin gittiğini anlatmıyordu ve
   // çöp kutusu yok (ADR-0010) — öğrenmenin ikinci bir şansı yok.
   const content = noteContents(note, body, sections);
 
-  async function sil() {
+  async function remove() {
     setErr("");
     setBusy(true);
     try {
@@ -740,7 +742,7 @@ function DeleteNoteDialog({ note, body, sections, onClose, onDone }) {
               <button className={ghost} onClick={onClose}>
                 Vazgeç
               </button>
-              <button className={btn} onClick={sil} disabled={busy}>
+              <button className={btn} onClick={remove} disabled={busy}>
                 Sil
               </button>
             </>

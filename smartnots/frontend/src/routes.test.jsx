@@ -23,14 +23,14 @@ const TREE = [
   { id: "b", parentId: "a", name: "Mimari" },
 ];
 
-const STATULER = [
+const STATUSES = [
   { value: "to-read", label: "Okunacaklar" },
   { value: "read", label: "Okunanlar" },
 ];
 
 const NOTES = [{ id: "n1", title: "Aggregate nedir", sourceUrl: "" }];
 
-const NOT = {
+const NOTE = {
   id: "n1",
   topicId: "b",
   title: "Aggregate nedir",
@@ -43,10 +43,10 @@ const NOT = {
 //
 // `ekstra` ile tek bir ucun cevabı değiştirilebiliyor: geçersiz adres
 // testleri 404 döndürmek için onu kullanıyor.
-function sunucu(ekstra) {
+function sunucu(overrides) {
   return installFetch((path, init) => {
-    const ozel = ekstra && ekstra(path, init);
-    if (ozel) return ozel;
+    const custom = overrides && overrides(path, init);
+    if (custom) return custom;
 
     if (path.includes("/tags/")) {
       return ok({
@@ -81,9 +81,9 @@ function sunucu(ekstra) {
       });
     }
     if (path.endsWith("/tags")) return ok({ tags: [] });
-    if (path.includes("/reading-statuses")) return ok({ statuses: STATULER });
+    if (path.includes("/reading-statuses")) return ok({ statuses: STATUSES });
     if (path.includes("/notes/counts")) return ok({ counts: [] });
-    if (path.includes("/notes/n1")) return ok(NOT);
+    if (path.includes("/notes/n1")) return ok(NOTE);
     if (path.includes("/notes?status=") || path.includes("/notes?"))
       return ok({ notes: NOTES });
     if (path.includes("/topics/") && path.includes("/notes"))
@@ -93,13 +93,13 @@ function sunucu(ekstra) {
   });
 }
 
-function renderAt(path, { oturum = AUTH_AUTHENTICATED } = {}) {
+function renderAt(path, { session = AUTH_AUTHENTICATED } = {}) {
   return render(
     <AuthContext.Provider
       value={{
-        status: oturum,
+        status: session,
         user:
-          oturum === AUTH_AUTHENTICATED
+          session === AUTH_AUTHENTICATED
             ? { id: "u1", email: "a@b.c", displayName: "A" }
             : null,
         logout: vi.fn(),
@@ -194,7 +194,7 @@ describe("Yollar", () => {
     "%s adresi oturumsuz ziyaretçiyi girişe gönderiyor",
     async (path) => {
       sunucu();
-      renderAt(path, { oturum: AUTH_ANONYMOUS });
+      renderAt(path, { session: AUTH_ANONYMOUS });
 
       expect(await screen.findByText("Giriş yap")).toBeTruthy();
 
@@ -277,14 +277,7 @@ describe("Geçersiz adres", () => {
   //
   // Sınanan şey ekranın BOŞ olması değil yalnız; ekranda kaydın
   // varlığını ele veren bir ifadenin OLMAMASI.
-  const SIZDIRAN = [
-    /bulunamadı/i,
-    /yetki/i,
-    /erişim/i,
-    /izin/i,
-    /yok/i,
-    /err/i,
-  ];
+  const LEAKING = [/bulunamadı/i, /yetki/i, /erişim/i, /izin/i, /yok/i, /err/i];
 
   async function isEmpty(container) {
     // ÖNCE VERİNİN GELMESİ BEKLENİYOR, sonra ekran okunuyor.
@@ -297,15 +290,15 @@ describe("Geçersiz adres", () => {
 
     // Orta kolon sınanıyor, bütün sayfa değil: ağaçta ve başlıkta
     // adresle ilgisi olmayan ifadeler var.
-    const orta = container.querySelector("main");
+    const middle = container.querySelector("main");
 
     // `waitFor`: not yolunda 404'ün dönmesi ağaçtan sonraya düşebiliyor.
     await waitFor(() =>
-      expect(/Soldan bir statü seç/.test(orta.textContent)).toBe(true),
+      expect(/Soldan bir statü seç/.test(middle.textContent)).toBe(true),
     );
 
-    for (const kalip of SIZDIRAN) {
-      expect(kalip.test(orta.textContent)).toBe(false);
+    for (const pattern of LEAKING) {
+      expect(pattern.test(middle.textContent)).toBe(false);
     }
   }
 

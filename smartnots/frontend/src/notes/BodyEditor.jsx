@@ -13,19 +13,19 @@ import {
   removedAnnotations,
   markType,
 } from "./annotations.js";
-import { ANNOTATION_MARK, eklentiler } from "./editorSchema.js";
+import { ANNOTATION_MARK, extensions } from "./editorSchema.js";
 import { LinkBubble } from "./LinkBubble.jsx";
-import { normalleBicimler } from "./pasteNormalize.js";
+import { normalizedFormats } from "./pasteNormalize.js";
 import { imageFiles, uploadImages } from "./uploadImage.js";
 import { ThreadView } from "./ThreadView.jsx";
 
-// SILME_ONAYI, "bu işlemin açıklama silme onayı alınmış" işareti.
+// DELETE_CONFIRM, "bu işlemin açıklama silme onayı alınmış" işareti.
 //
 // Hem kullanıcının onayladığı işlem hem de PROGRAMLA yapılan içerik
 // değişiklikleri bunu taşıyor. İkincisi zorunlu: nota geçildiğinde
 // gövde komple değişiyor ve o işlem eski notun bütün açıklamalarını
 // "gidiyor" gösterirdi — her not değişiminde onay penceresi çıkardı.
-const SILME_ONAYI = "aciklamaSilmeOnayi";
+const DELETE_CONFIRM = "aciklamaSilmeOnayi";
 
 // BodyEditor, gövdeyi biçimli olarak yazdırır.
 //
@@ -39,29 +39,29 @@ const SILME_ONAYI = "aciklamaSilmeOnayi";
 // `onEditor` yukarı veriliyor çünkü araç çubuğu künyenin SAĞINDA, yani
 // bu bileşenin dışında. Editör örneğini orası da görmek zorunda.
 export function BodyEditor({
-  belge,
+  doc,
   onChanged,
   onEditor,
-  yerTutucu,
+  placeholder,
   annotations,
   noteId,
-  kapi,
+  gate,
   onAnnotationChange,
   onSectionRef,
   hasSection,
 }) {
   // sonYapistirma, en son yapıştırılan parçanın yeri ve düz metni.
   // "Düz metin olarak yapıştır" şeridi bunu kullanıyor.
-  const [sonYapistirma, setSonYapistirma] = useState(null);
-  const bekleyen = useRef(null);
+  const [lastPaste, setLastPaste] = useState(null);
+  const pending = useRef(null);
 
   // resimDurumu, yükleme sırasındaki şerit: kaç dosya, hata ne.
-  const [resimDurumu, setResimDurumu] = useState(null);
+  const [imageStatus, setImageStatus] = useState(null);
 
   // acik, o an ipliği açık olan açıklamanın kimliği. Aynı işarete
   // tekrar tıklamak kapatıyor ve İŞARET KALIYOR: iplik kapanınca
   // açıklama silinmiyor.
-  const [open, setAcik] = useState(null);
+  const [open, setOpen] = useState(null);
 
   // acilis, ipliğin HANGİ İŞ İÇİN açıldığı: "aciklama", "etiket" ya
   // da işarete tıklanarak açıldıysa null.
@@ -70,21 +70,21 @@ export function BodyEditor({
   // kapalı açılıp aynı kararı bir daha sordurması gereksizdi.
   // `acik` ile AYRI duruyor çünkü aynı ipliği işarete tıklayarak
   // açmak başka bir şey — o zaman hiçbir kutu açılmıyor.
-  const [acilis, setAcilis] = useState(null);
+  const [opening, setOpening] = useState(null);
 
-  // acikRef, eklentinin okuduğu güncel değer. Eklenti editörle BİR KERE
+  // openRef, eklentinin okuduğu güncel değer. Eklenti editörle BİR KERE
   // kuruluyor, yani durumu doğrudan göremiyor — ref üzerinden okuyor.
   const openRef = useRef(null);
   openRef.current = open;
 
-  // kayitlar, dekorasyonun okuduğu güncel açıklama listesi.
+  // entriesRef, dekorasyonun okuduğu güncel açıklama listesi.
   //
   // Ref üzerinden: eklenti editörle birlikte BİR KERE kuruluyor,
   // kayıtlar ise her etiket eklemede değişiyor.
   const entriesRef = useRef(annotations);
   entriesRef.current = annotations;
 
-  // kutu, ipliğin gövdenin akışına yerleştirilen kapsayıcısı.
+  // box, ipliğin gövdenin akışına yerleştirilen kapsayıcısı.
   //
   // BİR KERE kuruluyor ve hiç değişmiyor: dekorasyon her çizimde aynı
   // DOM düğümünü alıyor, yani içindeki yazı kutusu odağını
@@ -102,14 +102,14 @@ export function BodyEditor({
   }, []);
 
   // bekleyenSilme, onay bekleyen açıklama silme işlemi.
-  const [bekleyenSilme, setBekleyenSilme] = useState(null);
+  const [pendingDelete, setPendingDelete] = useState(null);
 
-  // onaySor, filtreden çağrılan işlev. Ref üzerinden: filtre editörle
+  // askConfirm, filtreden çağrılan işlev. Ref üzerinden: filtre editörle
   // birlikte bir kere kuruluyor.
-  const onaySor = useRef(null);
-  onaySor.current = (idler, tr) => setBekleyenSilme({ idler, tr });
+  const askConfirm = useRef(null);
+  askConfirm.current = (idler, tr) => setPendingDelete({ idler, tr });
 
-  // suzgec, her işlemin geçtiği kapı.
+  // filter, her işlemin geçtiği kapı.
   //
   // AÇIKLAMA SİLME TEK YERDE YAKALANIYOR (07 design → karar 8).
   // Kullanıcının bir açıklamayı yok edebileceği yol bir değil:
@@ -123,7 +123,7 @@ export function BodyEditor({
   // her harf silmede pencere açmak yazmayı imkânsız yapardı.
   const filter = useRef(null);
   filter.current = (tr, state) => {
-    if (tr.getMeta(SILME_ONAYI)) return true;
+    if (tr.getMeta(DELETE_CONFIRM)) return true;
     if (!tr.docChanged) return true;
 
     const removed = removedAnnotations(state.doc, tr.doc);
@@ -132,28 +132,28 @@ export function BodyEditor({
     // İşlem REDDEDİLİYOR ve saklanıyor. Onaylanırsa aynı işlem
     // onay işaretiyle yeniden veriliyor — silme kodu ikinci kere
     // yazılmıyor, kullanıcının yaptığı işlemin kendisi koşuyor.
-    onaySor.current?.(removed, tr);
+    askConfirm.current?.(removed, tr);
     return false;
   };
 
   const editor = useEditor({
     extensions: [
-      ...eklentiler(yerTutucu),
+      ...extensions(placeholder),
       AnnotationLayer.configure({
         open: () => openRef.current,
         box: () => box,
-        suz: (tr, state) => filter.current(tr, state),
+        filter: (tr, state) => filter.current(tr, state),
 
         // İKON NE TAŞIDIĞINA BAKIYOR (08 design → karar 2).
         //
         // Kaydı HENÜZ GELMEMİŞ bir işaret olabilir: açıklama yeni
         // açıldı ve notun son hâli tazelenmedi. O aralıkta `(i)`
         // çiziliyor — yazı eklemek en olağan devam.
-        tur: (id) =>
+        kind: (id) =>
           markType((entriesRef.current || []).find((x) => x.id === id)),
       }),
     ],
-    content: belge && belge.type === "doc" ? belge : "",
+    content: doc && doc.type === "doc" ? doc : "",
     editorProps: {
       attributes: {
         "aria-label": "Gövde",
@@ -182,12 +182,12 @@ export function BodyEditor({
             // `preventDefault` YOK: imleç yine cümlenin içine
             // yerleşiyor. Gövde her zaman yazılabilir ve tıklamanın
             // imleci taşımaması kullanıcıyı şaşırtırdı.
-            setAcik((o) => (o === id ? null : id));
+            setOpen((o) => (o === id ? null : id));
 
             // İŞARETE TIKLAYARAK AÇMAK bir niyet bildirmiyor:
             // kullanıcı yazmaya da gelmiş olabilir, yazılanı okumaya
             // da. Hiçbir kutu açılmıyor.
-            setAcilis(null);
+            setOpening(null);
             return false;
           }
 
@@ -199,16 +199,16 @@ export function BodyEditor({
           // işaretiyle aynı kalıp.
           const r = event.target?.closest?.("[data-section-ref]");
           if (r && onSectionRef) {
-            const hedef = r.getAttribute("data-section-ref");
+            const target = r.getAttribute("data-section-ref");
 
             // KIRIK REFERANS DÜZ METİN GİBİ DAVRANIYOR: hedefi bu
             // notun bölümleri arasında yoksa tıklama hiçbir şey
             // yapmıyor ve hata GÖSTERMİYOR (`section-references`
             // spec'i). Kullanıcının yazdığı yerinde duruyor, yalnız
             // tıklanabilirliği gitmiş oluyor.
-            if (!hasSection || hasSection(hedef)) {
+            if (!hasSection || hasSection(target)) {
               event.preventDefault();
-              onSectionRef(hedef);
+              onSectionRef(target);
               return true;
             }
             return false;
@@ -230,7 +230,7 @@ export function BodyEditor({
       // Çevrilmeseydi `rgb(...)` renkler ve ondalık boyutlar kayıt
       // sırasında sessizce atılırdı (pasteNormalize.js).
       transformPasted(slice, view) {
-        return normalleBicimler(slice, view.state.schema);
+        return normalizedFormats(slice, view.state.schema);
       },
 
       handlePaste(view, event) {
@@ -243,11 +243,11 @@ export function BodyEditor({
         const files = imageFiles(event.clipboardData);
         if (files.length > 0) {
           event.preventDefault();
-          uploadImages(view, noteId, files, setResimDurumu);
+          uploadImages(view, noteId, files, setImageStatus);
           return true;
         }
 
-        const duz = event.clipboardData?.getData("text/plain") || "";
+        const plain = event.clipboardData?.getData("text/plain") || "";
         const html = event.clipboardData?.getData("text/html") || "";
 
         // SAYFA KOPYASINDAKİ RESİMLER GELMİYOR ve bu SÖYLENİYOR.
@@ -260,11 +260,11 @@ export function BodyEditor({
         // Buradaki iş yalnız kullanıcıya söylemek: söylenmezse
         // "resimlerim kayboldu" diye okunuyor.
         if (/<img[\s>]/i.test(html)) {
-          setResimDurumu({ tur: "sayfa" });
+          setImageStatus({ kind: "sayfa" });
         }
 
         // Biçim taşımayan yapıştırmada seçenek sunmanın anlamı yok.
-        if (!html || !duz) return false;
+        if (!html || !plain) return false;
 
         const head = view.state.selection.from;
 
@@ -272,15 +272,15 @@ export function BodyEditor({
         // kendi işini yapmasına izin veriyoruz. Parçanın nerede bittiği
         // ancak o iş bittikten sonra belli oluyor, o yüzden ölçüm bir
         // sonraki turda alınıyor.
-        bekleyen.current = { head, duz };
+        pending.current = { head, plain };
         setTimeout(() => {
-          const b = bekleyen.current;
+          const b = pending.current;
           if (!b) return;
-          bekleyen.current = null;
-          setSonYapistirma({
+          pending.current = null;
+          setLastPaste({
             head: b.head,
             last: view.state.selection.from,
-            duz: b.duz,
+            plain: b.plain,
           });
         }, 0);
 
@@ -306,25 +306,25 @@ export function BodyEditor({
     if (!editor) return;
 
     const dom = editor.view.dom;
-    const SINIF = "baglanti-acilabilir";
+    const CLASS_NAME = "baglanti-acilabilir";
 
-    function guncelle(e) {
-      dom.classList.toggle(SINIF, e.ctrlKey || e.metaKey);
+    function update(e) {
+      dom.classList.toggle(CLASS_NAME, e.ctrlKey || e.metaKey);
     }
-    function birak() {
-      dom.classList.remove(SINIF);
+    function release() {
+      dom.classList.remove(CLASS_NAME);
     }
 
-    window.addEventListener("keydown", guncelle);
-    window.addEventListener("keyup", guncelle);
+    window.addEventListener("keydown", update);
+    window.addEventListener("keyup", update);
     // Sekme değişince `keyup` gelmiyor ve sınıf asılı kalıyor.
-    window.addEventListener("blur", birak);
+    window.addEventListener("blur", release);
 
     return () => {
-      window.removeEventListener("keydown", guncelle);
-      window.removeEventListener("keyup", guncelle);
-      window.removeEventListener("blur", birak);
-      birak();
+      window.removeEventListener("keydown", update);
+      window.removeEventListener("keyup", update);
+      window.removeEventListener("blur", release);
+      release();
     };
   }, [editor]);
 
@@ -346,21 +346,21 @@ export function BodyEditor({
   useEffect(() => {
     if (!editor || !hasSection) return;
 
-    function isaretle() {
+    function mark() {
       const nodes = editor.view.dom.querySelectorAll("[data-section-ref]");
       for (const d of nodes) {
-        const hedef = d.getAttribute("data-section-ref");
-        d.classList.toggle("kirik", !hasSection(hedef));
+        const target = d.getAttribute("data-section-ref");
+        d.classList.toggle("kirik", !hasSection(target));
       }
     }
 
-    isaretle();
+    mark();
 
     // Gövde her değiştiğinde yeniden bakılıyor: kullanıcı yeni bir
     // referans ekleyebilir ya da metni yapıştırabilir.
-    editor.on("update", isaretle);
+    editor.on("update", mark);
     return () => {
-      editor.off("update", isaretle);
+      editor.off("update", mark);
     };
   }, [editor, hasSection]);
 
@@ -371,8 +371,8 @@ export function BodyEditor({
   // yeni notun üstüne eskisini yazmaya kalkardı.
   useEffect(() => {
     if (!editor) return;
-    const gelen = belge && belge.type === "doc" ? belge : { type: "doc" };
-    if (JSON.stringify(editor.getJSON()) === JSON.stringify(gelen)) return;
+    const incoming = doc && doc.type === "doc" ? doc : { type: "doc" };
+    if (JSON.stringify(editor.getJSON()) === JSON.stringify(incoming)) return;
 
     // ONAY İŞARETİ SAVUNMA AMAÇLI. Bu işlem gövdeyi KOMPLE
     // değiştiriyor; eski belgede olup yeni belgede olmayan her
@@ -389,18 +389,18 @@ export function BodyEditor({
     // Kanıtlanmamış olduğu burada yazılı ki yanlış güven vermesin.
     editor
       .chain()
-      .setMeta(SILME_ONAYI, true)
-      .setContent(gelen, { emitUpdate: false })
+      .setMeta(DELETE_CONFIRM, true)
+      .setContent(incoming, { emitUpdate: false })
       .run();
 
-    setSonYapistirma(null);
-    setAcik(null);
-    setAcilis(null);
-  }, [editor, belge]);
+    setLastPaste(null);
+    setOpen(null);
+    setOpening(null);
+  }, [editor, doc]);
 
-  function duzeCevir() {
-    if (!editor || !sonYapistirma) return;
-    const { head, last, duz } = sonYapistirma;
+  function toPlain() {
+    if (!editor || !lastPaste) return;
+    const { head, last, plain } = lastPaste;
 
     // Düz metin PARAGRAF DÜĞÜMLERİNE çevriliyor, dize olarak
     // eklenmiyor.
@@ -410,7 +410,7 @@ export function BodyEditor({
     // TEK BLOĞA çöküyor. Sonrasında alıntıya ya da kod bloğuna
     // basıldığında o tek dev blok sarmalanıyor — "bütün sayfa
     // etkilendi" diye görünen şey buydu.
-    const paragraflar = duz.split(/\r?\n/).map((row) => ({
+    const paragraphs = plain.split(/\r?\n/).map((row) => ({
       type: "paragraph",
       content: row ? [{ type: "text", text: row }] : [],
     }));
@@ -418,9 +418,9 @@ export function BodyEditor({
     editor
       .chain()
       .focus()
-      .insertContentAt({ from: head, to: last }, paragraflar)
+      .insertContentAt({ from: head, to: last }, paragraphs)
       .run();
-    setSonYapistirma(null);
+    setLastPaste(null);
   }
 
   // Açık iplik değişince dekorasyonlar YENİDEN HESAPLANIYOR.
@@ -430,10 +430,10 @@ export function BodyEditor({
   // duruyor. Boş bir işlem göndermek o yeniden sormayı tetikliyor.
   useEffect(() => {
     if (!editor) return;
-    editor.view.dispatch(editor.state.tr.setMeta(SILME_ONAYI, true));
+    editor.view.dispatch(editor.state.tr.setMeta(DELETE_CONFIRM, true));
   }, [editor, open, annotations]);
 
-  // acikKayit, açık ipliğin sunucudaki kaydı.
+  // openEntry, açık ipliğin sunucudaki kaydı.
   //
   // İşaret gövdede olup kaydı GELMEMİŞ olabilir: açıklama yeni açıldı
   // ve notun son hâli henüz tazelenmedi. O durumda kutu boş kalıyor,
@@ -442,7 +442,7 @@ export function BodyEditor({
     ? (annotations || []).find((a) => a.id === open) || null
     : null;
 
-  // aciklamaKaldir, bir açıklamanın İŞARETİNİ gövdeden söker.
+  // removeAnnotation, bir açıklamanın İŞARETİNİ gövdeden söker.
   //
   // KAYDI SİLEN BİR UÇ YOK ve olmayacak (07 design → karar 13).
   // İşaret kalkınca gövde kaydı kaydı da düşürüyor: sunucu, gövdede
@@ -456,25 +456,25 @@ export function BodyEditor({
     if (!editor) return;
 
     const range = annotationRanges(editor.state.doc).get(id);
-    setAcik(null);
-    setAcilis(null);
+    setOpen(null);
+    setOpening(null);
     if (!range) return;
 
-    const tip = editor.state.schema.marks[ANNOTATION_MARK];
-    if (!tip) return;
+    const kind = editor.state.schema.marks[ANNOTATION_MARK];
+    if (!kind) return;
 
     // ONAY İŞARETİ: kullanıcı zaten ipliğin içinde onayladı. Olmasa
     // süzgeç ikinci bir pencere açardı.
     editor.view.dispatch(
       editor.state.tr
-        .removeMark(range.head, range.last, tip)
-        .setMeta(SILME_ONAYI, true),
+        .removeMark(range.head, range.last, kind)
+        .setMeta(DELETE_CONFIRM, true),
     );
   }
 
-  function onayla() {
-    const b = bekleyenSilme;
-    setBekleyenSilme(null);
+  function confirm() {
+    const b = pendingDelete;
+    setPendingDelete(null);
     if (!b || !editor) return;
 
     // İŞLEM BAŞKA BİR BELGEYE AİTSE UYGULANMIYOR. Pencere açıkken
@@ -482,7 +482,7 @@ export function BodyEditor({
     // metni bozardı.
     if (b.tr.before !== editor.state.doc) return;
 
-    editor.view.dispatch(b.tr.setMeta(SILME_ONAYI, true));
+    editor.view.dispatch(b.tr.setMeta(DELETE_CONFIRM, true));
   }
 
   return (
@@ -505,28 +505,28 @@ export function BodyEditor({
             // artık yazı kutusunu açmazdı.
             key={openEntry.id}
             annotation={openEntry}
-            kapi={kapi}
-            start={acilis}
+            gate={gate}
+            start={opening}
             onClose={() => {
-              setAcik(null);
-              setAcilis(null);
+              setOpen(null);
+              setOpening(null);
             }}
-            onKaldir={() => removeAnnotation(openEntry.id)}
+            onDrop={() => removeAnnotation(openEntry.id)}
             onChanged={onAnnotationChange}
           />,
           box,
         )}
 
-      {bekleyenSilme && (
+      {pendingDelete && (
         <Sheet
           title="Açıklama Silinecek"
-          onClose={() => setBekleyenSilme(null)}
+          onClose={() => setPendingDelete(null)}
         >
           <div className="space-y-4">
             <p className="text-sm leading-6 text-stone-700">
               Sildiğin metinle birlikte{" "}
               <span className="font-medium">
-                {bekleyenSilme.idler.length} açıklama
+                {pendingDelete.idler.length} açıklama
               </span>{" "}
               gidecek. İplikleri de silinir.
             </p>
@@ -538,11 +538,11 @@ export function BodyEditor({
               <button
                 type="button"
                 className={ghost}
-                onClick={() => setBekleyenSilme(null)}
+                onClick={() => setPendingDelete(null)}
               >
                 Vazgeç
               </button>
-              <button type="button" className={btn} onClick={onayla}>
+              <button type="button" className={btn} onClick={confirm}>
                 Sil
               </button>
             </div>
@@ -562,9 +562,9 @@ export function BodyEditor({
           yukarı taşımak ya da bu bileşene emir vermek gerekirdi. */}
       <AnnotationBubble
         editor={editor}
-        kapi={kapi}
+        gate={gate}
         annotations={annotations}
-        onEklendi={(n, id2, option) => {
+        onAdded={(n, id2, option) => {
           onAnnotationChange(n);
 
           // İPLİK HER İKİ DÜĞMEDE DE HEMEN AÇILIYOR ve yapılacak işe
@@ -575,8 +575,8 @@ export function BodyEditor({
           // kullanıcı cümleyi seçip düğmeye basıyor, sonra kutudaki
           // ikinci bir düğmeye daha basmak zorunda kalıyordu. Aynı
           // karar iki kere soruluyordu.
-          setAcik(id2);
-          setAcilis(option?.tag ? "etiket" : "aciklama");
+          setOpen(id2);
+          setOpening(option?.tag ? "etiket" : "aciklama");
         }}
       />
 
@@ -584,30 +584,30 @@ export function BodyEditor({
           Üç şey söylüyor ve üçü de sessiz kalsa kullanıcı neyin
           olduğunu anlamıyor: yükleniyor, olmadı, ya da sayfa
           kopyasının resimleri gelmedi. */}
-      {resimDurumu && (
+      {imageStatus && (
         <div className="sticky bottom-3 z-10 mt-3 flex items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-xs shadow-lg">
-          {resimDurumu.tur === "yukleniyor" && (
+          {imageStatus.kind === "yukleniyor" && (
             <span className="text-muted">
-              {resimDurumu.count > 1
-                ? `${resimDurumu.count} resim yükleniyor…`
+              {imageStatus.count > 1
+                ? `${imageStatus.count} resim yükleniyor…`
                 : "Resim yükleniyor…"}
             </span>
           )}
 
-          {resimDurumu.tur === "hata" && (
-            <span className="text-red-700">{resimDurumu.mesaj}</span>
+          {imageStatus.kind === "hata" && (
+            <span className="text-red-700">{imageStatus.message}</span>
           )}
 
-          {resimDurumu.tur === "sayfa" && (
+          {imageStatus.kind === "sayfa" && (
             <span className="text-muted">
               Sayfadaki resimler gelmedi — resme sağ tıklayıp ayrıca yapıştır.
             </span>
           )}
 
-          {resimDurumu.tur !== "yukleniyor" && (
+          {imageStatus.kind !== "yukleniyor" && (
             <button
               type="button"
-              onClick={() => setResimDurumu(null)}
+              onClick={() => setImageStatus(null)}
               aria-label="Kapat"
               className="ml-auto rounded-lg px-1.5 py-1 text-muted hover:bg-card"
             >
@@ -622,19 +622,19 @@ export function BodyEditor({
           pencere açmak, en sık yapılan işi en yavaş iş hâline
           getirirdi. Şerit yapıştırmadan sonra beliriyor ve tek tıkla
           geri alınabiliyor — Google Docs'un yaptığı da bu. */}
-      {sonYapistirma && (
+      {lastPaste && (
         <div className="sticky bottom-3 z-10 mt-3 flex items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-xs shadow-lg">
           <span className="text-muted">Biçimiyle yapıştırıldı.</span>
           <button
             type="button"
-            onClick={duzeCevir}
+            onClick={toPlain}
             className="rounded-lg bg-accentSoft px-2 py-1 text-accent hover:opacity-90"
           >
             Düz metin olarak yapıştır
           </button>
           <button
             type="button"
-            onClick={() => setSonYapistirma(null)}
+            onClick={() => setLastPaste(null)}
             aria-label="Kapat"
             className="ml-auto rounded-lg px-1.5 py-1 text-muted hover:bg-card"
           >

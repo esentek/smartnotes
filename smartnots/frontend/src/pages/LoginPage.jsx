@@ -14,35 +14,35 @@ export function LoginPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [err, setHata] = useState("");
-  const [gonderiliyor, setGonderiliyor] = useState(false);
+  const [err, setError] = useState("");
+  const [sending, setSending] = useState(false);
 
   if (status === AUTH_AUTHENTICATED) {
-    const hedef = location.state?.from || "/";
-    return <Navigate to={hedef} replace />;
+    const target = location.state?.from || "/";
+    return <Navigate to={target} replace />;
   }
 
-  async function gonder(e) {
+  async function send(e) {
     e.preventDefault();
-    setHata("");
+    setError("");
     dismissExpired();
-    setGonderiliyor(true);
+    setSending(true);
     try {
       await login(email, password);
     } catch (ex) {
       // Sunucu "e-posta yok" ile "şifre yanlış" arasında AYRIM YAPMIYOR
       // ve istemci de yapmıyor: ayrım saldırgana hangi adreslerin kayıtlı
       // olduğunu söylerdi (ADR-0027 kural 12).
-      setHata(ex.message || "Giriş yapılamadı.");
+      setError(ex.message || "Giriş yapılamadı.");
     } finally {
-      setGonderiliyor(false);
+      setSending(false);
     }
   }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-paper p-6">
       <form
-        onSubmit={gonder}
+        onSubmit={send}
         className="w-full max-w-sm rounded-2xl border border-stone-200 bg-white/90 p-8 shadow-sm space-y-4"
       >
         <div>
@@ -91,12 +91,8 @@ export function LoginPage() {
           </p>
         )}
 
-        <button
-          type="submit"
-          className={btn + " w-full"}
-          disabled={gonderiliyor}
-        >
-          {gonderiliyor ? "Giriliyor…" : "Giriş yap"}
+        <button type="submit" className={btn + " w-full"} disabled={sending}>
+          {sending ? "Giriliyor…" : "Giriş yap"}
         </button>
 
         <p className="text-center text-sm text-stone-500">

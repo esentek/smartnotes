@@ -12,10 +12,10 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { installFetch, ok } from "../test/fetchMock.js";
 import { AnnotationBubble } from "./AnnotationBubble.jsx";
-import { removedAnnotations, kesisiyorMu } from "./annotations.js";
-import { ANNOTATION_MARK, eklentiler } from "./editorSchema.js";
+import { removedAnnotations, doesOverlap } from "./annotations.js";
+import { ANNOTATION_MARK, extensions } from "./editorSchema.js";
 import { NotePage } from "./NotePage.jsx";
-import { notKapisi } from "./annotationGate.js";
+import { noteGate } from "./annotationGate.js";
 
 let editor = null;
 let box = null;
@@ -27,20 +27,20 @@ afterEach(() => {
   box = null;
 });
 
-// kur, gerçek bir editör kurar.
+// setup, gerçek bir editör kurar.
 //
 // Kutu BELGEYE EKLENİYOR: balon imlecin koordinatını editörün
 // görünümünden soruyor ve kopuk bir eleman üzerinde o soru
 // cevaplanamıyor.
-function kur(content) {
+function setup(content) {
   box = document.createElement("div");
   document.body.appendChild(box);
-  editor = new Editor({ element: box, extensions: eklentiler(), content });
+  editor = new Editor({ element: box, extensions: extensions(), content });
   return editor;
 }
 
-// isaretle, verilen aralığa açıklama işareti koyar.
-function isaretle(e, from, to, id) {
+// mark, verilen aralığa açıklama işareti koyar.
+function mark(e, from, to, id) {
   e.chain()
     .setTextSelection({ from, to })
     .setMark(ANNOTATION_MARK, { id })
@@ -55,18 +55,18 @@ describe("seçim balonu", () => {
   it("seçim yokken ÇIKMIYOR", () => {
     // Boş seçimde düğme göstermek, basıldığında "önce metin seç" demek
     // zorunda kalmak demekti (07 design → karar 6).
-    const e = kur("<p>bir iki uc</p>");
+    const e = setup("<p>bir iki uc</p>");
     render(
-      <AnnotationBubble editor={e} kapi={notKapisi("n1")} annotations={[]} />,
+      <AnnotationBubble editor={e} gate={noteGate("n1")} annotations={[]} />,
     );
 
     expect(screen.queryByText("Açıklama ekle")).toBeNull();
   });
 
   it("temiz seçimde düğme ETKİN", async () => {
-    const e = kur("<p>bir iki uc</p>");
+    const e = setup("<p>bir iki uc</p>");
     render(
-      <AnnotationBubble editor={e} kapi={notKapisi("n1")} annotations={[]} />,
+      <AnnotationBubble editor={e} gate={noteGate("n1")} annotations={[]} />,
     );
 
     act(() => e.commands.setTextSelection({ from: 1, to: 4 }));
@@ -82,11 +82,11 @@ describe("seçim balonu", () => {
     //
     // Düğme GİZLENMİYOR: gizlenen düğme "neden olmuyor" sorusunun
     // cevabını ekranda bırakmıyor.
-    const e = kur("<p>bir iki uc</p>");
-    isaretle(e, 1, 4, A1);
+    const e = setup("<p>bir iki uc</p>");
+    mark(e, 1, 4, A1);
 
     render(
-      <AnnotationBubble editor={e} kapi={notKapisi("n1")} annotations={[]} />,
+      <AnnotationBubble editor={e} gate={noteGate("n1")} annotations={[]} />,
     );
 
     // Seçim işaretli bölgeyi İÇİNE ALIYOR.
@@ -101,11 +101,11 @@ describe("seçim balonu", () => {
     // Kesişme hassas ölçülüyor: açıklamalı kısmı seçimin DIŞINDA kalan
     // metin düğümünü kesişme saymak, açıklamanın yanındaki cümleyi de
     // işaretlenemez yapardı.
-    const e = kur("<p>bir iki uc</p>");
-    isaretle(e, 1, 4, A1);
+    const e = setup("<p>bir iki uc</p>");
+    mark(e, 1, 4, A1);
 
     render(
-      <AnnotationBubble editor={e} kapi={notKapisi("n1")} annotations={[]} />,
+      <AnnotationBubble editor={e} gate={noteGate("n1")} annotations={[]} />,
     );
 
     // "iki uc" — işaretin dışı.
@@ -117,7 +117,7 @@ describe("seçim balonu", () => {
 
   it("düğmeye basınca uca GİDİYOR ve işaret konuyor", async () => {
     const user = userEvent.setup();
-    const e = kur("<p>bir iki uc</p>");
+    const e = setup("<p>bir iki uc</p>");
 
     const { calls } = installFetch((path) => {
       if (/\/annotations$/.test(path)) {
@@ -130,7 +130,7 @@ describe("seçim balonu", () => {
     });
 
     render(
-      <AnnotationBubble editor={e} kapi={notKapisi("n1")} annotations={[]} />,
+      <AnnotationBubble editor={e} gate={noteGate("n1")} annotations={[]} />,
     );
     act(() => e.commands.setTextSelection({ from: 1, to: 4 }));
 
@@ -151,7 +151,7 @@ describe("seçim balonu", () => {
     // yeniden çizilir, bu sefer "seçimde açıklamalı metin var"
     // derdi — kullanıcı kendi yaptığı işin reddedildiğini sanıyordu.
     const user = userEvent.setup();
-    const e = kur("<p>bir iki uc</p>");
+    const e = setup("<p>bir iki uc</p>");
 
     installFetch((path) => {
       if (path.endsWith("/annotations")) {
@@ -164,7 +164,7 @@ describe("seçim balonu", () => {
     });
 
     render(
-      <AnnotationBubble editor={e} kapi={notKapisi("n1")} annotations={[]} />,
+      <AnnotationBubble editor={e} gate={noteGate("n1")} annotations={[]} />,
     );
     act(() => e.commands.setTextSelection({ from: 1, to: 4 }));
     await user.click(await screen.findByText("Açıklama ekle"));
@@ -183,14 +183,14 @@ describe("seçim balonu", () => {
   it("SONRADAN üstüne gelen seçim uyarıyı YİNE alıyor", async () => {
     // Kural değişmedi; değişen şey eklemenin kendisinin o uyarıyı
     // tetiklememesi.
-    const e = kur("<p>bir iki uc</p>");
+    const e = setup("<p>bir iki uc</p>");
     e.chain()
       .setTextSelection({ from: 1, to: 4 })
       .setMark(ANNOTATION_MARK, { id: A1 })
       .run();
 
     render(
-      <AnnotationBubble editor={e} kapi={notKapisi("n1")} annotations={[]} />,
+      <AnnotationBubble editor={e} gate={noteGate("n1")} annotations={[]} />,
     );
     act(() => e.commands.setTextSelection({ from: 2, to: 8 }));
 
@@ -200,10 +200,10 @@ describe("seçim balonu", () => {
 
   it("çarpı balonu kapatıyor, seçim DURUYOR", async () => {
     const user = userEvent.setup();
-    const e = kur("<p>bir iki uc</p>");
+    const e = setup("<p>bir iki uc</p>");
 
     render(
-      <AnnotationBubble editor={e} kapi={notKapisi("n1")} annotations={[]} />,
+      <AnnotationBubble editor={e} gate={noteGate("n1")} annotations={[]} />,
     );
     act(() => e.commands.setTextSelection({ from: 1, to: 4 }));
     await screen.findByText("Açıklama ekle");
@@ -226,7 +226,7 @@ describe("seçim balonu", () => {
     // Burada yanıt yeniyi BAŞA koyuyor: sıraya güvenen kod yanlış
     // kimliği işaretler.
     const user = userEvent.setup();
-    const e = kur("<p>bir iki uc</p>");
+    const e = setup("<p>bir iki uc</p>");
 
     installFetch((path) => {
       if (path.endsWith("/annotations")) {
@@ -244,7 +244,7 @@ describe("seçim balonu", () => {
     render(
       <AnnotationBubble
         editor={e}
-        kapi={notKapisi("n1")}
+        gate={noteGate("n1")}
         annotations={[{ id: A2, selectedText: "eski", turns: [] }]}
       />,
     );
@@ -264,8 +264,8 @@ describe("silme kararı", () => {
   // uygulanırsa hangi açıklamalar gövdeden TAMAMEN kalkar.
 
   it("TAM silme açıklamayı götürüyor", () => {
-    const e = kur("<p>bir iki uc</p>");
-    isaretle(e, 1, 4, A1);
+    const e = setup("<p>bir iki uc</p>");
+    mark(e, 1, 4, A1);
 
     const tr = e.state.tr.delete(1, 4);
 
@@ -276,8 +276,8 @@ describe("silme kararı", () => {
     // İşaretin bir harfi silindiğinde açıklama gövdede duruyor.
     // Her harf silmede pencere açmak yazmayı imkânsız yapardı
     // (07 design → karar 8).
-    const e = kur("<p>bir iki uc</p>");
-    isaretle(e, 1, 8, A1);
+    const e = setup("<p>bir iki uc</p>");
+    mark(e, 1, 8, A1);
 
     const tr = e.state.tr.delete(1, 3);
 
@@ -288,10 +288,10 @@ describe("silme kararı", () => {
     // Pencere açıklama başına değil İŞLEM başına çıkıyor: üç
     // açıklamalı bir paragrafı silen kullanıcı üç pencereyle
     // karşılaşmıyor.
-    const e = kur("<p>bir iki uc dort</p>");
-    isaretle(e, 1, 4, A1);
-    isaretle(e, 5, 8, A2);
-    isaretle(e, 9, 11, A3);
+    const e = setup("<p>bir iki uc dort</p>");
+    mark(e, 1, 4, A1);
+    mark(e, 5, 8, A2);
+    mark(e, 9, 11, A3);
 
     const last = e.state.doc.content.size;
     const tr = e.state.tr.delete(1, last - 1);
@@ -301,12 +301,12 @@ describe("silme kararı", () => {
   });
 
   it("dokunulmayan açıklama kararda GEÇMİYOR", () => {
-    const e = kur("<p>bir iki</p><p>uc dort</p>");
-    isaretle(e, 1, 4, A1);
+    const e = setup("<p>bir iki</p><p>uc dort</p>");
+    mark(e, 1, 4, A1);
 
     // İkinci paragraftaki metin işaretleniyor.
-    const ikinci = e.state.doc.child(0).nodeSize + 1;
-    isaretle(e, ikinci, ikinci + 2, A2);
+    const second = e.state.doc.child(0).nodeSize + 1;
+    mark(e, second, second + 2, A2);
 
     // Yalnız BİRİNCİ paragraf siliniyor.
     const tr = e.state.tr.delete(1, 4);
@@ -317,17 +317,17 @@ describe("silme kararı", () => {
 
 describe("kesişme ölçümü", () => {
   it("işaretin TAM ÜSTÜ kesişiyor", () => {
-    const e = kur("<p>bir iki uc</p>");
-    isaretle(e, 1, 4, A1);
-    expect(kesisiyorMu(e.state.doc, 1, 4)).toBe(true);
+    const e = setup("<p>bir iki uc</p>");
+    mark(e, 1, 4, A1);
+    expect(doesOverlap(e.state.doc, 1, 4)).toBe(true);
   });
 
   it("işarete DOKUNAN ama örtüşmeyen seçim kesişmiyor", () => {
     // `nodesBetween` bu düğümü de veriyor; örtüşme ölçülmezse yanlış
     // kesişme çıkardı.
-    const e = kur("<p>bir iki uc</p>");
-    isaretle(e, 1, 4, A1);
-    expect(kesisiyorMu(e.state.doc, 4, 8)).toBe(false);
+    const e = setup("<p>bir iki uc</p>");
+    mark(e, 1, 4, A1);
+    expect(doesOverlap(e.state.doc, 4, 8)).toBe(false);
   });
 });
 

@@ -18,10 +18,10 @@ export function installFetch(handler) {
     const path = String(url);
     calls.push({ path, init });
 
-    const sonuc = (await handler(path, init)) || { status: 200, body: null };
-    const text = sonuc.body == null ? "" : JSON.stringify(sonuc.body);
+    const result = (await handler(path, init)) || { status: 200, body: null };
+    const text = result.body == null ? "" : JSON.stringify(result.body);
 
-    return makeResponse(sonuc.status ?? 200, text);
+    return makeResponse(result.status ?? 200, text);
   });
 
   globalThis.fetch = fake;

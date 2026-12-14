@@ -8,13 +8,13 @@
 // Düğme KAPALIYKEN DE görünüyor: ray kapandığında yerinde ince bir şerit
 // kalıyor ve düğme orada duruyor. Tamamen kaybolsaydı rayı geri açmanın
 // yolu başka bir yere taşınırdı — aynı işin iki ayrı yeri olurdu.
-export function RailToggle({ kapali, onToggle, label }) {
+export function RailToggle({ closed, onToggle, label }) {
   return (
     <button
       type="button"
       onClick={onToggle}
       aria-label={label}
-      aria-expanded={!kapali}
+      aria-expanded={!closed}
       title={label}
       className="shrink-0 rounded-full p-2 text-muted transition-colors duration-150 hover:bg-card hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
     >

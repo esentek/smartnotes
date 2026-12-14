@@ -8,12 +8,12 @@ import { OpenNoteRows } from "./OpenNoteRows.jsx";
 import { countOf } from "../notes/counts.js";
 import { buildTree, flattenVisible } from "./tree.js";
 
-// GIRINTI, her seviyenin soldan kayması (piksel).
+// INDENT, her seviyenin soldan kayması (piksel).
 //
 // 12'den 10'a indi: kenar çubuğu 240px ve girinti her seviyede birikiyor.
 // Derin konu başlıklarında ada kalan yer bu iki pikselle gözle görülür biçimde
 // artıyor, sığ ağaçta fark edilmiyor (design → karar 13).
-export const GIRINTI = 10;
+export const INDENT = 10;
 
 // TopicTree, konu başlıklarını iç içe ağaç olarak çizer.
 //
@@ -38,7 +38,7 @@ export function TopicTree({
   onMove,
   onDelete,
   openPage,
-  onNot,
+  onNote,
   onSection,
   onSubheading,
 }) {
@@ -67,7 +67,7 @@ export function TopicTree({
     });
   }
 
-  function menuAc(id, kind) {
+  function openMenu(id, kind) {
     setMenu((prev) =>
       prev && prev.id === id && prev.kind === kind ? null : { id, kind },
     );
@@ -105,7 +105,7 @@ export function TopicTree({
         // Düğmeler HER ZAMAN DOM'da; yalnız görünürlükleri değişiyor.
         // Koşullu çizilseydi klavyeyle gezen kullanıcı onlara hiç
         // ulaşamazdı.
-        const gorunurluk =
+        const visibility =
           selected || menuOpen
             ? "opacity-100"
             : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100";
@@ -117,7 +117,7 @@ export function TopicTree({
                 "group relative flex items-center rounded-xl " +
                 (selected ? "bg-mist" : "hover:bg-mist focus-within:bg-mist")
               }
-              style={{ paddingLeft: row.depth * GIRINTI + "px" }}
+              style={{ paddingLeft: row.depth * INDENT + "px" }}
             >
               <button
                 className="h-8 w-6 shrink-0 text-stone-400"
@@ -166,20 +166,20 @@ export function TopicTree({
                 <div
                   className={
                     "absolute right-0 inset-y-0 flex items-center gap-0.5 pl-4 pr-1 rounded-r-xl bg-mist transition-opacity " +
-                    gorunurluk
+                    visibility
                   }
                 >
                   <button
                     className="h-8 w-8 flex items-center justify-center rounded-lg text-stone-500 hover:bg-white"
                     aria-label={row.name + " altına ekle"}
-                    onClick={() => menuAc(row.id, "add")}
+                    onClick={() => openMenu(row.id, "add")}
                   >
                     +
                   </button>
                   <button
                     className="h-8 w-8 flex items-center justify-center rounded-lg text-stone-500 hover:bg-white"
                     aria-label={row.name + " işlemleri"}
-                    onClick={() => menuAc(row.id, "actions")}
+                    onClick={() => openMenu(row.id, "actions")}
                   >
                     ⋯
                   </button>
@@ -253,7 +253,7 @@ export function TopicTree({
                 selected={noteSelection}
                 onPick={onPickStatus}
                 openPage={openPage}
-                onNot={onNot}
+                onNote={onNote}
                 onSection={onSection}
                 onSubheading={onSubheading}
               />
@@ -306,14 +306,14 @@ function StatusList({
   selected,
   onPick,
   openPage,
-  onNot,
+  onNote,
   onSection,
   onSubheading,
 }) {
   if (!statuses || statuses.length === 0) return null;
 
   return (
-    <ul style={{ paddingLeft: depth * GIRINTI + 28 + "px" }}>
+    <ul style={{ paddingLeft: depth * INDENT + 28 + "px" }}>
       {statuses.map((st) => {
         const count = countOf(counts, topicId, st.value);
         const isPicked =
@@ -354,7 +354,7 @@ function StatusList({
                   sections={openPage.sections}
                   openSectionId={openPage.sectionId}
                   subheadings={openPage.subheadings}
-                  onNot={onNot}
+                  onNote={onNote}
                   onSection={onSection}
                   onSubheading={onSubheading}
                 />

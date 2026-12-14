@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installFetch, ok } from "../test/fetchMock.js";
 import { AnnotationBubble } from "./AnnotationBubble.jsx";
-import { notKapisi, sectionGate } from "./annotationGate.js";
+import { noteGate, sectionGate } from "./annotationGate.js";
 import { SECTION_REF, SectionRef } from "./editorSchema.js";
 import { SectionRefPicker } from "./SectionRefPicker.jsx";
 
@@ -15,46 +15,46 @@ const SECTIONS = [
   { id: "b2", noteId: "n1", order: 1, title: "Aggregate" },
 ];
 
-// sahteEditor, `setMark` zincirini kaydeden en küçük editör taklidi.
+// fakeEditor, `setMark` zincirini kaydeden en küçük editör taklidi.
 //
 // Gerçek TipTap örneği kurulmuyor: sınanan şey HANGİ işaretin HANGİ
 // nitelikle konulduğu, editörün kendi davranışı değil.
 function fakeEditor() {
-  const cagrilar = [];
-  const zincir = {
-    focus: () => zincir,
-    setMark: (tip, attrs) => {
-      cagrilar.push({ is: "setMark", tip, attrs });
-      return zincir;
+  const calls = [];
+  const chain = {
+    focus: () => chain,
+    setMark: (kind, attrs) => {
+      calls.push({ is: "setMark", kind, attrs });
+      return chain;
     },
     // `extendMarkRange` ZİNCİRDE: bağı kaldırmadan önce işaretin
     // TAMAMI seçiliyor, yani kullanıcının tam aralığı yakalaması
     // gerekmiyor. Taklitte yoksa zincir kopuyor ve `unsetMark` hiç
     // çağrılmıyor — testin ilk hâli tam bunu yakaladı.
-    extendMarkRange: (tip) => {
-      cagrilar.push({ is: "extendMarkRange", tip });
-      return zincir;
+    extendMarkRange: (kind) => {
+      calls.push({ is: "extendMarkRange", kind });
+      return chain;
     },
-    unsetMark: (tip) => {
-      cagrilar.push({ is: "unsetMark", tip });
-      return zincir;
+    unsetMark: (kind) => {
+      calls.push({ is: "unsetMark", kind });
+      return chain;
     },
     run: () => true,
   };
 
-  // dinleyiciler, editörün olay dinleyicileri. Balon
+  // listeners, editörün olay dinleyicileri. Balon
   // `selectionUpdate` ile tetikleniyor; test onu ELLE çağırıyor.
-  const dinleyiciler = {};
+  const listeners = {};
 
   return {
-    cagrilar,
-    chain: () => zincir,
+    calls,
+    chain: () => chain,
 
     // referansli, seçimde bölüm referansı olup olmadığı. Test bunu
     // kurgulayarak düğmenin iki hâlini sınıyor.
-    referansli: false,
-    isActive(tip) {
-      return tip === "sectionRef" ? this.referansli : false;
+    withRef: false,
+    isActive(kind) {
+      return kind === "sectionRef" ? this.withRef : false;
     },
 
     // Balonun ihtiyacı olan en az yüzey. `empty: false` ve dolu metin:
@@ -72,11 +72,11 @@ function fakeEditor() {
     },
 
     on: (name, fn) => {
-      dinleyiciler[name] = fn;
+      listeners[name] = fn;
     },
     off: () => {},
-    tetikle: () => {
-      if (dinleyiciler.selectionUpdate) dinleyiciler.selectionUpdate();
+    trigger: () => {
+      if (listeners.selectionUpdate) listeners.selectionUpdate();
     },
 
     view: {
@@ -105,10 +105,10 @@ describe("işaretin şeması", () => {
   it("işaret `a` değil `span` çiziyor", () => {
     // Gerçek bir bağlantı olsaydı tarayıcı sağ tık menüsünde "adresi
     // kopyala" gösterirdi — kopyalanacak bir adres yok.
-    const cizim = SectionRef.config.renderHTML({
+    const drawing = SectionRef.config.renderHTML({
       HTMLAttributes: { "data-section-ref": "b2" },
     });
-    expect(cizim[0]).toBe("span");
+    expect(drawing[0]).toBe("span");
   });
 
   it("işaretin sonuna yazılan harf işarete GİRMİYOR", () => {
@@ -120,7 +120,7 @@ describe("işaretin şeması", () => {
 });
 
 describe("referans seçicisi", () => {
-  function renderAt(ozel) {
+  function renderAt(custom) {
     const entry = installFetch(() => ok({ sections: SECTIONS }));
     const ed = fakeEditor();
 
@@ -130,7 +130,7 @@ describe("referans seçicisi", () => {
         noteId="n1"
         sectionId={null}
         onClose={() => {}}
-        {...ozel}
+        {...custom}
       />,
     );
     return { ...entry, ed };
@@ -190,11 +190,11 @@ describe("referans seçicisi", () => {
     );
 
     expect(await screen.findByText(/başka bölümü yok/)).toBeTruthy();
-    expect(ed.cagrilar).toHaveLength(0);
+    expect(ed.calls).toHaveLength(0);
   });
 
   it("bölüme tıklamak İŞARETİ koyuyor ve seçiciyi kapatıyor", async () => {
-    let kapandi = false;
+    let wasClosed = false;
     const ed = fakeEditor();
     installFetch(() => ok({ sections: SECTIONS }));
 
@@ -204,17 +204,17 @@ describe("referans seçicisi", () => {
         noteId="n1"
         sectionId={null}
         onClose={() => {
-          kapandi = true;
+          wasClosed = true;
         }}
       />,
     );
 
     await userEvent.click(await screen.findByText("Aggregate"));
 
-    expect(ed.cagrilar).toEqual([
-      { is: "setMark", tip: "sectionRef", attrs: { sectionId: "b2" } },
+    expect(ed.calls).toEqual([
+      { is: "setMark", kind: "sectionRef", attrs: { sectionId: "b2" } },
     ]);
-    expect(kapandi).toBe(true);
+    expect(wasClosed).toBe(true);
   });
 
   it("liste okunamazsa sebebi yazıyor", async () => {
@@ -243,11 +243,11 @@ describe("seçim balonundaki üçüncü düğme", () => {
     const ed = fakeEditor();
 
     render(
-      <AnnotationBubble editor={ed} kapi={notKapisi("n1")} annotations={[]} />,
+      <AnnotationBubble editor={ed} gate={noteGate("n1")} annotations={[]} />,
     );
 
     // Balon yalnız seçim varken çiziliyor; olayı elle tetikliyoruz.
-    ed.tetikle();
+    ed.trigger();
 
     expect(await screen.findByText("Açıklama ekle")).toBeTruthy();
     expect(screen.getByText("Etiket ekle")).toBeTruthy();
@@ -273,9 +273,9 @@ describe("seçim balonundaki üçüncü düğme", () => {
     const ed = fakeEditor();
 
     render(
-      <AnnotationBubble editor={ed} kapi={notKapisi("n1")} annotations={[]} />,
+      <AnnotationBubble editor={ed} gate={noteGate("n1")} annotations={[]} />,
     );
-    ed.tetikle();
+    ed.trigger();
 
     const button = await screen.findByText("Bölüme bağla");
     expect(button.disabled).toBe(false);
@@ -288,11 +288,11 @@ describe("seçim balonundaki üçüncü düğme", () => {
     render(
       <AnnotationBubble
         editor={ed}
-        kapi={sectionGate("n1", "b1")}
+        gate={sectionGate("n1", "b1")}
         annotations={[]}
       />,
     );
-    ed.tetikle();
+    ed.trigger();
 
     await userEvent.click(await screen.findByText("Bölüme bağla"));
 
@@ -303,12 +303,12 @@ describe("seçim balonundaki üçüncü düğme", () => {
   it("seçimde referans varsa düğme KALDIRIYOR", async () => {
     installFetch(() => ok({ sections: SECTIONS }));
     const ed = fakeEditor();
-    ed.referansli = true;
+    ed.withRef = true;
 
     render(
-      <AnnotationBubble editor={ed} kapi={notKapisi("n1")} annotations={[]} />,
+      <AnnotationBubble editor={ed} gate={noteGate("n1")} annotations={[]} />,
     );
-    ed.tetikle();
+    ed.trigger();
 
     // İki düğme yan yana DURMUYOR: aynı yerde tek düğme iki işi
     // yapıyor.
@@ -320,9 +320,9 @@ describe("seçim balonundaki üçüncü düğme", () => {
     // SIRA ÖNEMLİ: önce aralık genişliyor, sonra işaret sökülüyor.
     // Ters sırada yalnız seçili parça sökülür ve aradaki boşluk
     // işaretli kalırdı.
-    expect(ed.cagrilar).toEqual([
-      { is: "extendMarkRange", tip: "sectionRef" },
-      { is: "unsetMark", tip: "sectionRef" },
+    expect(ed.calls).toEqual([
+      { is: "extendMarkRange", kind: "sectionRef" },
+      { is: "unsetMark", kind: "sectionRef" },
     ]);
   });
 
@@ -333,15 +333,15 @@ describe("seçim balonundaki üçüncü düğme", () => {
     const ed = fakeEditor();
 
     render(
-      <AnnotationBubble editor={ed} kapi={notKapisi("n1")} annotations={[]} />,
+      <AnnotationBubble editor={ed} gate={noteGate("n1")} annotations={[]} />,
     );
-    ed.tetikle();
+    ed.trigger();
 
     await userEvent.click(await screen.findByText("Bölüme bağla"));
     expect(await screen.findByText("Aggregate")).toBeTruthy();
 
     // Kullanıcı başka bir cümle seçiyor: balon yeniden hesaplanıyor.
-    ed.tetikle();
+    ed.trigger();
 
     await waitFor(() => {
       expect(screen.queryByText("Aggregate")).toBeNull();
@@ -354,7 +354,7 @@ describe("seçim balonundaki üçüncü düğme", () => {
   it("kapı notun mu bölümün mü olduğunu TAŞIYOR", () => {
     // Seçici hangi sayfada olduğumuzu kapıdan okuyor: bulunulan
     // sayfayı seçenekten düşürmek için gerekiyor.
-    expect(notKapisi("n1").sectionId).toBeNull();
+    expect(noteGate("n1").sectionId).toBeNull();
     expect(sectionGate("n1", "b2").sectionId).toBe("b2");
     expect(sectionGate("n1", "b2").noteId).toBe("n1");
   });

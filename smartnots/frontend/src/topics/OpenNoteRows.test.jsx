@@ -13,8 +13,8 @@ import { TopicTree } from "./TopicTree.jsx";
 // veriyor ve İKİDEN başlıyor (not birinci sayfa, ADR-0036 madde 2).
 // Bileşen numarayı hesaplamıyor, okuyor.
 const SECTIONS = [
-  { id: "b1", noteId: "n1", order: 0, title: "Giriş", numara: 2 },
-  { id: "b2", noteId: "n1", order: 1, title: "Aggregate", numara: 3 },
+  { id: "b1", noteId: "n1", order: 0, title: "Giriş", number: 2 },
+  { id: "b2", noteId: "n1", order: 1, title: "Aggregate", number: 3 },
 ];
 
 const HEADINGS = [
@@ -22,19 +22,19 @@ const HEADINGS = [
   { order: 1, level: 2, text: "İkinci ara başlık" },
 ];
 
-const NOT = { id: "n1", title: "Deneme 1", topicId: "a", status: "to-read" };
+const NOTE = { id: "n1", title: "Deneme 1", topicId: "a", status: "to-read" };
 
-function renderAt(ozel) {
+function renderAt(custom) {
   const props = {
     depth: 0,
-    openNote: NOT,
+    openNote: NOTE,
     sections: SECTIONS,
     openSectionId: null,
     subheadings: [],
-    onNot: () => {},
+    onNote: () => {},
     onSection: () => {},
     onSubheading: () => {},
-    ...ozel,
+    ...custom,
   };
   return render(<OpenNoteRows {...props} />);
 }
@@ -60,19 +60,19 @@ describe("açık notun sayfaları", () => {
   });
 
   it("notun adına tıklamak birinci sayfaya gidiyor", async () => {
-    const gidilen = [];
-    renderAt({ onNot: (id) => gidilen.push(id) });
+    const visited = [];
+    renderAt({ onNote: (id) => visited.push(id) });
 
     await userEvent.click(screen.getByRole("button", { name: /Deneme 1/ }));
-    expect(gidilen).toEqual(["n1"]);
+    expect(visited).toEqual(["n1"]);
   });
 
   it("bölüme tıklamak SAYFA DEĞİŞTİRİYOR", async () => {
-    const gidilen = [];
-    renderAt({ onSection: (id) => gidilen.push(id) });
+    const visited = [];
+    renderAt({ onSection: (id) => visited.push(id) });
 
     await userEvent.click(screen.getByRole("button", { name: /Aggregate/ }));
-    expect(gidilen).toEqual(["b2"]);
+    expect(visited).toEqual(["b2"]);
   });
 
   it("ara başlıklar AÇIK SAYFANIN altında duruyor", () => {
@@ -104,15 +104,15 @@ describe("açık notun sayfaları", () => {
   });
 
   it("ara başlığa tıklamak SIRASINI bildiriyor", async () => {
-    const kaydirilan = [];
+    const scrolled = [];
     renderAt({
       subheadings: HEADINGS,
-      onSubheading: (s) => kaydirilan.push(s),
+      onSubheading: (s) => scrolled.push(s),
     });
 
     await userEvent.click(screen.getByText("İkinci ara başlık"));
     // Sıra gövdedeki sıra; kimlik yok çünkü ara başlık saklanmıyor.
-    expect(kaydirilan).toEqual([1]);
+    expect(scrolled).toEqual([1]);
   });
 
   it("başlık yoksa HİÇBİR ŞEY çizilmiyor", () => {
@@ -129,8 +129,8 @@ describe("açık notun sayfaları", () => {
     const open = screen.getByRole("button", { name: /Aggregate/ });
     expect(open.getAttribute("aria-current")).toBe("true");
 
-    const kapali = screen.getByRole("button", { name: /Giriş/ });
-    expect(kapali.getAttribute("aria-current")).toBeNull();
+    const closed = screen.getByRole("button", { name: /Giriş/ });
+    expect(closed.getAttribute("aria-current")).toBeNull();
   });
 
   it("açık not yoksa hiçbir şey çizilmiyor", () => {
@@ -150,7 +150,7 @@ describe("açık notun sayfaları", () => {
 
 describe("ağaç içinde yerleşim", () => {
   const TREE = [{ id: "a", parentId: "", name: "Yazılım" }];
-  const STATULER = [
+  const STATUSES = [
     { value: "to-read", label: "Okunacaklar" },
     { value: "read", label: "Okunanlar" },
   ];
@@ -159,7 +159,7 @@ describe("ağaç içinde yerleşim", () => {
     return render(
       <TopicTree
         flat={TREE}
-        statuses={STATULER}
+        statuses={STATUSES}
         selectedId={null}
         onSelect={() => {}}
         counts={new Map()}
@@ -171,7 +171,7 @@ describe("ağaç içinde yerleşim", () => {
         onMove={() => {}}
         onDelete={() => {}}
         openPage={openPage}
-        onNot={() => {}}
+        onNote={() => {}}
         onSection={() => {}}
         onSubheading={() => {}}
       />,
@@ -180,7 +180,7 @@ describe("ağaç içinde yerleşim", () => {
 
   it("açık notun sayfaları KENDİ statüsünün altında", async () => {
     renderTree({
-      ...NOT,
+      ...NOTE,
       sections: SECTIONS,
       subheadings: [],
       sectionId: null,
@@ -199,7 +199,7 @@ describe("ağaç içinde yerleşim", () => {
     // çizilmeli. "Okunanlar"ın altında görünmesi notun yerini yanlış
     // gösterirdi.
     renderTree({
-      ...NOT,
+      ...NOTE,
       status: "read",
       sections: SECTIONS,
       subheadings: [],
@@ -222,7 +222,7 @@ describe("ağaç içinde yerleşim", () => {
 
   it("başka konu başlığının altında görünmüyor", async () => {
     renderTree({
-      ...NOT,
+      ...NOTE,
       topicId: "yok-boyle-bir-baslik",
       sections: SECTIONS,
       subheadings: [],
@@ -247,7 +247,7 @@ describe("açık sayfa bilgisi ağaca ULAŞIYOR", () => {
   //
   // Bu testler zinciri uçtan uca çiziyor.
   const TREE = [{ id: "a", parentId: "", name: "Yazılım" }];
-  const STATULER = [
+  const STATUSES = [
     { value: "to-read", label: "Okunacaklar" },
     { value: "read", label: "Okunanlar" },
   ];
@@ -266,7 +266,7 @@ describe("açık sayfa bilgisi ağaca ULAŞIYOR", () => {
     render(
       <TopicsPanel
         flat={TREE}
-        statuses={STATULER}
+        statuses={STATUSES}
         selectedId={null}
         onSelect={() => {}}
         counts={new Map()}
@@ -275,7 +275,7 @@ describe("açık sayfa bilgisi ağaca ULAŞIYOR", () => {
         onNeedTopic={() => {}}
         onReload={async () => {}}
         openPage={OPEN}
-        onNot={() => {}}
+        onNote={() => {}}
         onSection={() => {}}
         onSubheading={() => {}}
       />,
@@ -290,12 +290,12 @@ describe("açık sayfa bilgisi ağaca ULAŞIYOR", () => {
   });
 
   it("ara başlık tıklaması zincirin SONUNA kadar gidiyor", async () => {
-    const kaydirilan = [];
+    const scrolled = [];
 
     render(
       <TopicsPanel
         flat={TREE}
-        statuses={STATULER}
+        statuses={STATUSES}
         selectedId={null}
         onSelect={() => {}}
         counts={new Map()}
@@ -304,25 +304,25 @@ describe("açık sayfa bilgisi ağaca ULAŞIYOR", () => {
         onNeedTopic={() => {}}
         onReload={async () => {}}
         openPage={OPEN}
-        onNot={() => {}}
+        onNote={() => {}}
         onSection={() => {}}
-        onSubheading={(s) => kaydirilan.push(s)}
+        onSubheading={(s) => scrolled.push(s)}
       />,
     );
 
     await userEvent.click(screen.getByText("Notlar"));
     await userEvent.click(await screen.findByText("İkinci ara başlık"));
 
-    expect(kaydirilan).toEqual([1]);
+    expect(scrolled).toEqual([1]);
   });
 
   it("bölüm tıklaması zincirin SONUNA kadar gidiyor", async () => {
-    const gidilen = [];
+    const visited = [];
 
     render(
       <TopicsPanel
         flat={TREE}
-        statuses={STATULER}
+        statuses={STATUSES}
         selectedId={null}
         onSelect={() => {}}
         counts={new Map()}
@@ -331,8 +331,8 @@ describe("açık sayfa bilgisi ağaca ULAŞIYOR", () => {
         onNeedTopic={() => {}}
         onReload={async () => {}}
         openPage={OPEN}
-        onNot={() => {}}
-        onSection={(id) => gidilen.push(id)}
+        onNote={() => {}}
+        onSection={(id) => visited.push(id)}
         onSubheading={() => {}}
       />,
     );
@@ -342,7 +342,7 @@ describe("açık sayfa bilgisi ağaca ULAŞIYOR", () => {
       await screen.findByRole("button", { name: /Aggregate/ }),
     );
 
-    expect(gidilen).toEqual(["b2"]);
+    expect(visited).toEqual(["b2"]);
   });
 });
 
@@ -359,7 +359,7 @@ describe("ağaçtan not eklerken statü", () => {
   // Hiçbir şey bağırmadı: pencere `statuses` gelmediğinde seçiciyi
   // SESSİZCE çizmiyor. Bu test o sessizliği kapatıyor.
   const TREE = [{ id: "a", parentId: "", name: "Yazılım" }];
-  const STATULER = [
+  const STATUSES = [
     { value: "to-reread", label: "Tekrar Okunacaklar" },
     { value: "to-read", label: "Okunacaklar" },
     { value: "read", label: "Okunanlar" },
@@ -370,7 +370,7 @@ describe("ağaçtan not eklerken statü", () => {
     render(
       <TopicsPanel
         flat={TREE}
-        statuses={STATULER}
+        statuses={STATUSES}
         selectedId={null}
         onSelect={() => {}}
         counts={new Map()}
@@ -379,7 +379,7 @@ describe("ağaçtan not eklerken statü", () => {
         onNeedTopic={() => {}}
         onReload={async () => {}}
         openPage={null}
-        onNot={() => {}}
+        onNote={() => {}}
         onSection={() => {}}
         onSubheading={() => {}}
       />,
@@ -389,11 +389,11 @@ describe("ağaçtan not eklerken statü", () => {
     await userEvent.click(screen.getByLabelText(/Yazılım.*ekle/i));
     await userEvent.click(await screen.findByText("Not Ekle"));
 
-    const secici = await screen.findByLabelText("Okuma statüsü");
-    expect(secici.value).toBe("to-read");
+    const selector = await screen.findByLabelText("Okuma statüsü");
+    expect(selector.value).toBe("to-read");
 
-    for (const s of STATULER) {
-      expect(secici.textContent).toContain(s.label);
+    for (const s of STATUSES) {
+      expect(selector.textContent).toContain(s.label);
     }
   });
 });

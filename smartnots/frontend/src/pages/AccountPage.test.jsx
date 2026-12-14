@@ -11,7 +11,7 @@ import { RequireAuth } from "../auth/RequireAuth.jsx";
 import { installFetch, ok, unauthorized } from "../test/fetchMock.js";
 import { AccountPage } from "./AccountPage.jsx";
 
-const KULLANICI = {
+const USER = {
   id: "u1",
   email: "omer@ornek.test",
   displayName: "Ömer Yıldız",
@@ -23,14 +23,14 @@ beforeEach(() => {
   resetForTests();
 });
 
-// kur, hesap sayfasını AÇIK OTURUMLA açar.
+// setup, hesap sayfasını AÇIK OTURUMLA açar.
 //
 // /me 200 dönüyor: hesap sayfası oturum istiyor ve RequireAuth aynı
 // yanıta bakıyor.
-async function kur(handler = () => ok(null), { girisli = true } = {}) {
+async function setup(handler = () => ok(null), { indented = true } = {}) {
   const mock = installFetch((path, init) => {
     if (path.endsWith("/me")) {
-      return girisli ? ok(KULLANICI) : unauthorized("auth.no_session");
+      return indented ? ok(USER) : unauthorized("auth.no_session");
     }
     return handler(path, init);
   });
@@ -62,13 +62,13 @@ async function kur(handler = () => ok(null), { girisli = true } = {}) {
 
 describe("sayfanın açılması", () => {
   it("adres doğrudan açıldığında hesap sayfası gelir", async () => {
-    await kur();
+    await setup();
 
     await screen.findByText("Hesap ayarları");
   });
 
   it("oturumsuz erişimde girişe yönlendirilir", async () => {
-    await kur(() => ok(null), { girisli: false });
+    await setup(() => ok(null), { indented: false });
 
     await waitFor(() => expect(screen.getByText("Giriş sayfası")).toBeTruthy());
     expect(screen.queryByText("Hesap ayarları")).toBeNull();
@@ -77,7 +77,7 @@ describe("sayfanın açılması", () => {
   it("açılışta kullanıcı bilgileri görünümü gelir", async () => {
     // Özet bir istek atıyor; açılışta o gelseydi sayfa her açıldığında
     // bir bekleme yaşanırdı, oysa kimlik bilgisi zaten elimizde.
-    const { calls } = await kur();
+    const { calls } = await setup();
 
     await screen.findByText("Kullanıcı bilgileri", { selector: "h2" });
     expect(screen.queryByText("Defter özeti", { selector: "h2" })).toBeNull();
@@ -90,7 +90,7 @@ describe("sayfanın açılması", () => {
     // Adresi doğrudan açan kullanıcının tarayıcıda geri gideceği bir yer
     // yok; dönüş yolu sayfada duruyor.
     const user = userEvent.setup();
-    await kur();
+    await setup();
     await screen.findByText("Hesap ayarları");
 
     await user.click(screen.getByText("← Deftere dön"));
@@ -101,7 +101,7 @@ describe("sayfanın açılması", () => {
 
 describe("kullanıcı bilgileri görünümü", () => {
   it("ad ve e-posta adresi görünür", async () => {
-    await kur();
+    await setup();
     await screen.findByText("Hesap ayarları");
 
     expect(screen.getByText("Ömer Yıldız")).toBeTruthy();
@@ -109,7 +109,7 @@ describe("kullanıcı bilgileri görünümü", () => {
   });
 
   it("e-posta adresini değiştiren bir yol sunulmaz", async () => {
-    await kur();
+    await setup();
     await screen.findByText("Hesap ayarları");
 
     // Adres yalnız OKUNUYOR: kutuya değil tanım listesine yazılmış.
@@ -121,7 +121,7 @@ describe("kullanıcı bilgileri görünümü", () => {
 describe("görünümler arası geçiş", () => {
   it("menüden defter özetine geçilir ve bilgiler yerini bırakır", async () => {
     const user = userEvent.setup();
-    await kur((path) =>
+    await setup((path) =>
       path.endsWith("/notes/summary") ? ok(SUMMARY) : ok(null),
     );
     await screen.findByText("Hesap ayarları");
@@ -137,9 +137,9 @@ describe("görünümler arası geçiş", () => {
 });
 
 describe("defter özeti", () => {
-  async function ozetiAc(handler) {
+  async function openSummary(handler) {
     const user = userEvent.setup();
-    const mock = await kur(handler);
+    const mock = await setup(handler);
     await screen.findByText("Hesap ayarları");
 
     const menu = screen.getByLabelText("Hesap bölümleri");
@@ -150,7 +150,7 @@ describe("defter özeti", () => {
   it("dört sayı sunucudan gelip çizilir", async () => {
     // Sayılar SUNUCUDAN: istemci elindeki listeden saymıyor, çünkü
     // ekranda o an yalnız açık konu başlığının notları duruyor.
-    const { calls } = await ozetiAc((path) =>
+    const { calls } = await openSummary((path) =>
       path.endsWith("/notes/summary") ? ok(SUMMARY) : ok(null),
     );
 
@@ -165,7 +165,7 @@ describe("defter özeti", () => {
   });
 
   it("boş defterde sıfır görünür", async () => {
-    await ozetiAc((path) =>
+    await openSummary((path) =>
       path.endsWith("/notes/summary")
         ? ok({ notes: 0, topics: 0, annotations: 0, tags: 0 })
         : ok(null),
@@ -176,7 +176,7 @@ describe("defter özeti", () => {
 
   it("sunucu hatasında sıfır DEĞİL hata gösterilir", async () => {
     // Sıfır göstermek kullanıcıya defterinin boşaldığını söylerdi.
-    await ozetiAc((path) =>
+    await openSummary((path) =>
       path.endsWith("/notes/summary")
         ? { status: 500, body: { code: "unknown", message: "özet alınamadı" } }
         : ok(null),
@@ -192,20 +192,20 @@ describe("defter özeti", () => {
 describe("şifre değiştirme", () => {
   const PATH = "/account/password";
 
-  async function formuDoldur(user, { current, next, tekrar }) {
+  async function fillForm(user, { current, next, again }) {
     if (current !== undefined) {
       await user.type(screen.getByLabelText("Mevcut şifre"), current);
     }
     if (next !== undefined) {
       await user.type(screen.getByLabelText("Yeni şifre"), next);
     }
-    if (tekrar !== undefined) {
-      await user.type(screen.getByLabelText("Yeni şifre tekrar"), tekrar);
+    if (again !== undefined) {
+      await user.type(screen.getByLabelText("Yeni şifre tekrar"), again);
     }
   }
 
   it("form mevcut şifreyi ve yeni şifreyi ister", async () => {
-    await kur();
+    await setup();
     await screen.findByText("Hesap ayarları");
 
     expect(screen.getByLabelText("Mevcut şifre")).toBeTruthy();
@@ -215,13 +215,13 @@ describe("şifre değiştirme", () => {
 
   it("şifre tekrarı eşleşmezse istek GÖNDERİLMEZ", async () => {
     const user = userEvent.setup();
-    const { calls } = await kur();
+    const { calls } = await setup();
     await screen.findByText("Hesap ayarları");
 
-    await formuDoldur(user, {
+    await fillForm(user, {
       current: "eskisifre123",
       next: "yenisifre456",
-      tekrar: "baskasifre789",
+      again: "baskasifre789",
     });
     await user.click(screen.getByText("Şifremi değiştir"));
 
@@ -231,13 +231,13 @@ describe("şifre değiştirme", () => {
 
   it("kısa yeni şifre sunucuya gönderilmez", async () => {
     const user = userEvent.setup();
-    const { calls } = await kur();
+    const { calls } = await setup();
     await screen.findByText("Hesap ayarları");
 
-    await formuDoldur(user, {
+    await fillForm(user, {
       current: "eskisifre123",
       next: "kisa",
-      tekrar: "kisa",
+      again: "kisa",
     });
     await user.click(screen.getByText("Şifremi değiştir"));
 
@@ -247,10 +247,10 @@ describe("şifre değiştirme", () => {
 
   it("mevcut şifre boşken istek gönderilmez", async () => {
     const user = userEvent.setup();
-    const { calls } = await kur();
+    const { calls } = await setup();
     await screen.findByText("Hesap ayarları");
 
-    await formuDoldur(user, { next: "yenisifre456", tekrar: "yenisifre456" });
+    await fillForm(user, { next: "yenisifre456", again: "yenisifre456" });
     await user.click(screen.getByText("Şifremi değiştir"));
 
     expect(screen.getByRole("alert").textContent).toContain("Mevcut şifre");
@@ -261,15 +261,15 @@ describe("şifre değiştirme", () => {
     // Tekrar alanı GÖNDERİLMİYOR: gönderilseydi şifre ağdan iki kez
     // geçerdi.
     const user = userEvent.setup();
-    const { calls } = await kur((path) =>
-      path.endsWith(PATH) ? ok({ user: KULLANICI }) : ok(null),
+    const { calls } = await setup((path) =>
+      path.endsWith(PATH) ? ok({ user: USER }) : ok(null),
     );
     await screen.findByText("Hesap ayarları");
 
-    await formuDoldur(user, {
+    await fillForm(user, {
       current: "eskisifre123",
       next: "yenisifre456",
-      tekrar: "yenisifre456",
+      again: "yenisifre456",
     });
     await user.click(screen.getByText("Şifremi değiştir"));
 
@@ -285,15 +285,15 @@ describe("şifre değiştirme", () => {
 
   it("başarılı değişiklik kullanıcıya bildirilir ve form temizlenir", async () => {
     const user = userEvent.setup();
-    await kur((path) =>
-      path.endsWith(PATH) ? ok({ user: KULLANICI }) : ok(null),
+    await setup((path) =>
+      path.endsWith(PATH) ? ok({ user: USER }) : ok(null),
     );
     await screen.findByText("Hesap ayarları");
 
-    await formuDoldur(user, {
+    await fillForm(user, {
       current: "eskisifre123",
       next: "yenisifre456",
-      tekrar: "yenisifre456",
+      again: "yenisifre456",
     });
     await user.click(screen.getByText("Şifremi değiştir"));
 
@@ -312,7 +312,7 @@ describe("şifre değiştirme", () => {
     // yakaladı: kullanıcı şifresini bir kez yanlış yazınca uygulamadan
     // düşüyordu.
     const user = userEvent.setup();
-    await kur((path) =>
+    await setup((path) =>
       path.endsWith(PATH)
         ? {
             status: 400,
@@ -325,10 +325,10 @@ describe("şifre değiştirme", () => {
     );
     await screen.findByText("Hesap ayarları");
 
-    await formuDoldur(user, {
+    await fillForm(user, {
       current: "yanlissifre1",
       next: "yenisifre456",
-      tekrar: "yenisifre456",
+      again: "yenisifre456",
     });
     await user.click(screen.getByText("Şifremi değiştir"));
 
@@ -347,7 +347,7 @@ describe("ad değiştirme", () => {
   it("ad okuma hâlinde görünür, kutu açık DEĞİLDİR", async () => {
     // Kutu hep açık dursaydı sayfa bir forma dönerdi ve kullanıcı "bir
     // şey değiştirmem mi gerekiyor" diye düşünürdü.
-    await kur();
+    await setup();
     await screen.findByText("Hesap ayarları");
 
     expect(screen.getByText("Ömer Yıldız")).toBeTruthy();
@@ -359,7 +359,7 @@ describe("ad değiştirme", () => {
     // Boş açılsaydı kullanıcı küçük bir düzeltme için adını baştan
     // yazmak zorunda kalırdı.
     const user = userEvent.setup();
-    await kur();
+    await setup();
     await screen.findByText("Hesap ayarları");
 
     await user.click(screen.getByText("Değiştir"));
@@ -369,7 +369,7 @@ describe("ad değiştirme", () => {
 
   it("vazgeçince okuma hâline dönülür ve istek gitmez", async () => {
     const user = userEvent.setup();
-    const { calls } = await kur();
+    const { calls } = await setup();
     await screen.findByText("Hesap ayarları");
 
     await user.click(screen.getByText("Değiştir"));
@@ -381,7 +381,7 @@ describe("ad değiştirme", () => {
 
   it("kısa ad sunucuya GÖNDERİLMEZ", async () => {
     const user = userEvent.setup();
-    const { calls } = await kur();
+    const { calls } = await setup();
     await screen.findByText("Hesap ayarları");
 
     await user.click(screen.getByText("Değiştir"));
@@ -398,9 +398,9 @@ describe("ad değiştirme", () => {
     // Kendi yazdığımızı koysaydık normalizasyon (kenar boşluklarının
     // atılması) ekranda görünmezdi.
     const user = userEvent.setup();
-    const { calls } = await kur((path) =>
+    const { calls } = await setup((path) =>
       path.endsWith(PATH)
-        ? ok({ ...KULLANICI, displayName: "Ömer Faruk" })
+        ? ok({ ...USER, displayName: "Ömer Faruk" })
         : ok(null),
     );
     await screen.findByText("Hesap ayarları");
@@ -420,7 +420,7 @@ describe("ad değiştirme", () => {
 
   it("sunucu reddederse kutu AÇIK kalır", async () => {
     const user = userEvent.setup();
-    await kur((path) =>
+    await setup((path) =>
       path.endsWith(PATH)
         ? {
             status: 400,
@@ -449,7 +449,7 @@ describe("ad değiştirme", () => {
     // Adres hesabın kimliği; değiştirilebilseydi doğrulama ve şifre
     // sıfırlama akışlarının baştan düşünülmesi gerekirdi.
     const user = userEvent.setup();
-    await kur();
+    await setup();
     await screen.findByText("Hesap ayarları");
 
     await user.click(screen.getByText("Değiştir"));
@@ -463,7 +463,7 @@ describe("şifre formunun kuralları baştan söylemesi", () => {
     // Önce yalnız reddedildikten sonra söyleniyordu: kullanıcı şifresini
     // yazıyor, gönderiyor, "en az 10 karakter" uyarısını görüyor ve
     // baştan yazıyordu.
-    await kur();
+    await setup();
     await screen.findByText("Hesap ayarları");
 
     const box = screen.getByRole("note");
@@ -472,7 +472,7 @@ describe("şifre formunun kuralları baştan söylemesi", () => {
   });
 
   it("üç şifre kutusunun da göz düğmesi var", async () => {
-    await kur();
+    await setup();
     await screen.findByText("Hesap ayarları");
 
     expect(screen.getByLabelText("Mevcut şifre: göster")).toBeTruthy();
@@ -482,7 +482,7 @@ describe("şifre formunun kuralları baştan söylemesi", () => {
 
   it("göz düğmesi kutuyu okunur yapıyor", async () => {
     const user = userEvent.setup();
-    await kur();
+    await setup();
     await screen.findByText("Hesap ayarları");
 
     await user.type(screen.getByLabelText("Mevcut şifre"), "eskisifre123");

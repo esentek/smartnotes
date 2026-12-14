@@ -27,7 +27,7 @@ export function DeleteTopicDialog({ id, name, onClose, onDone }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function sil() {
+  async function remove() {
     setErr("");
     setBusy(true);
 
@@ -75,7 +75,7 @@ export function DeleteTopicDialog({ id, name, onClose, onDone }) {
               <button className={ghost} onClick={onClose}>
                 Vazgeç
               </button>
-              <button className={btn} onClick={sil} disabled={busy}>
+              <button className={btn} onClick={remove} disabled={busy}>
                 Sil
               </button>
             </>

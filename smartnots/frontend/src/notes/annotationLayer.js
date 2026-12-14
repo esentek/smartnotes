@@ -8,7 +8,7 @@ import { annotationRanges } from "./annotations.js";
 
 export const ANNOTATION_LAYER = new PluginKey("aciklamaKatmani");
 
-// AciklamaKatmani, açık olan ipliğin kutusunu gövdeye yerleştirir.
+// AnnotationLayer, açık olan ipliğin kutusunu gövdeye yerleştirir.
 //
 // NİÇİN DEKORASYON, NİÇİN AYRI BİR PANEL DEĞİL (07 design → karar
 // 11'in gerektirdiği yer): iplik "seçimin HEMEN ALTINDA, paragraf
@@ -44,7 +44,7 @@ export const AnnotationLayer = Extension.create({
       //
       // İŞLEV olarak alınıyor, değer olarak değil: eklenti editörle
       // birlikte bir kere kuruluyor, kayıtlar ise değişiyor.
-      tur: () => "yazi",
+      kind: () => "yazi",
 
       // suz, her işleme izin verip vermeyen süzgeç.
       //
@@ -54,7 +54,7 @@ export const AnnotationLayer = Extension.create({
       // yani açıklama silme onayı hiç çalışmıyordu. Deneyle
       // bulundu: onay işareti kontrolü bozulduğunda testler yeşil
       // kaldı, çünkü sınanan kod hiç koşmuyordu.
-      suz: () => true,
+      filter: () => true,
     };
   },
 
@@ -66,7 +66,7 @@ export const AnnotationLayer = Extension.create({
         key: ANNOTATION_LAYER,
 
         filterTransaction(tr, state) {
-          return options.suz(tr, state);
+          return options.filter(tr, state);
         },
 
         props: {
@@ -76,7 +76,7 @@ export const AnnotationLayer = Extension.create({
 
             const openId = options.open();
             const box = options.box();
-            const suslemeler = [];
+            const decorations = [];
 
             for (const [id, range] of ranges) {
               // "i" İKONU her açıklamanın SONUNDA.
@@ -86,10 +86,10 @@ export const AnnotationLayer = Extension.create({
               // zaten vurgu demek. İkon hem açıklamanın varlığını hem
               // de tıklanabilir olduğunu söylüyor.
               const isOpen = id === openId;
-              const tur = options.tur(id);
+              const kind = options.kind(id);
 
-              suslemeler.push(
-                Decoration.widget(range.last, () => ikon(id, isOpen, tur), {
+              decorations.push(
+                Decoration.widget(range.last, () => icon(id, isOpen, kind), {
                   side: 1,
 
                   // ANAHTAR AÇIK/KAPALI DURUMUNU DA TAŞIYOR.
@@ -98,7 +98,7 @@ export const AnnotationLayer = Extension.create({
                   // DOM'unu yeniden kurmuyor. Anahtar yalnız kimlik
                   // olsaydı ikon ilk çizildiği hâlde donar, iplik
                   // açılıp kapandığında dolup boşalmazdı.
-                  key: "i-" + id + "-" + tur + (isOpen ? "-acik" : ""),
+                  key: "i-" + id + "-" + kind + (isOpen ? "-acik" : ""),
                   ignoreSelection: true,
 
                   // `stopEvent` VERİLMİYOR (varsayılan: durdurma).
@@ -109,20 +109,20 @@ export const AnnotationLayer = Extension.create({
 
               if (!isOpen || !box) continue;
 
-              const $son = state.doc.resolve(range.last);
+              const $last = state.doc.resolve(range.last);
 
               // Metin her zaman bir bloğun içinde durur; derinlik sıfır
               // olursa belgenin kökündeyiz ve `after` orada hata
               // veriyor. Olmaması gereken bir durum, ama dekorasyonun
               // içinde atılan hata editörün tamamını karartır.
-              if ($son.depth === 0) continue;
+              if ($last.depth === 0) continue;
 
               // `$son.depth` açıklamanın bittiği metni SARAN en yakın
               // blok. Liste maddesinin içindeki paragrafta `after(1)`
               // listenin tamamından sonrasını verirdi — iplik o zaman
               // cümlenin altında değil, listenin altında açılırdı.
-              suslemeler.push(
-                Decoration.widget($son.after($son.depth), () => box, {
+              decorations.push(
+                Decoration.widget($last.after($last.depth), () => box, {
                   // `side: 1`: kutu bu konumdaki başka içerikten SONRA
                   // duruyor.
                   side: 1,
@@ -156,7 +156,7 @@ export const AnnotationLayer = Extension.create({
               );
             }
 
-            return DecorationSet.create(state.doc, suslemeler);
+            return DecorationSet.create(state.doc, decorations);
           },
         },
       }),
@@ -164,7 +164,7 @@ export const AnnotationLayer = Extension.create({
   },
 });
 
-// ikon, açıklamanın sonunda duran işareti üretir.
+// icon, açıklamanın sonunda duran işareti üretir.
 //
 // NE TAŞIDIĞINA BAKIYOR (08 design → karar 2):
 //
@@ -182,8 +182,8 @@ export const AnnotationLayer = Extension.create({
 // ve kopyalanan metinde çıkmıyor. Kimliği `data-annotation-id` ile
 // taşıyor — gövdenin tıklama işleyicisi işaretin kendisini de bu
 // nitelikten tanıyor, yani ikon için ayrı bir yol yazılmıyor.
-function ikon(id, open, tur) {
-  const isTag = tur === "etiket";
+function icon(id, open, kind) {
+  const isTag = kind === "etiket";
 
   const el = document.createElement("span");
   el.className = "aciklama-i" + (open ? " acik" : "");

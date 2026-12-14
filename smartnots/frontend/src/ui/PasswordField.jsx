@@ -20,7 +20,7 @@ export function PasswordField({
   autoComplete = "current-password",
   name,
 }) {
-  const [open, setAcik] = useState(false);
+  const [open, setOpen] = useState(false);
 
   return (
     <label className="block space-y-1">
@@ -47,7 +47,7 @@ export function PasswordField({
           // YAPACAĞI söylenmeli.
           aria-label={open ? `${tag}: gizle` : `${tag}: göster`}
           aria-pressed={open}
-          onClick={() => setAcik((v) => !v)}
+          onClick={() => setOpen((v) => !v)}
           // tabIndex={-1}: Tab tuşu kutudan sonra doğrudan bir sonraki
           // kutuya gitsin. Araya göz düğmesi girseydi üç kutuluk formda
           // Tab'a altı kez basmak gerekirdi.
@@ -58,19 +58,19 @@ export function PasswordField({
             "hover:bg-mist hover:text-ink"
           }
         >
-          <GozIkonu open={open} />
+          <EyeIcon open={open} />
         </button>
       </span>
     </label>
   );
 }
 
-// GozIkonu, inline SVG. İkon yazı tipi yok ve emoji yazı tipinden yazı
+// EyeIcon, inline SVG. İkon yazı tipi yok ve emoji yazı tipinden yazı
 // tipine değişiyor.
 //
 // KAPALI HÂL ÜSTÜ ÇİZİLİ GÖZ: ikisi de göz çizip yalnız rengi
 // değiştirseydi hangisinin açık olduğu anlaşılmazdı.
-function GozIkonu({ open }) {
+function EyeIcon({ open }) {
   return (
     <svg
       width="17"

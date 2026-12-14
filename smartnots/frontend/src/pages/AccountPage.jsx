@@ -25,13 +25,13 @@ const MAX_PASSWORD = 72;
 const MIN_NAME = 2;
 const MAX_NAME = 50;
 
-// GORUNUMLER, sol menünün satırları.
+// VIEWS, sol menünün satırları.
 //
 // Dizi olarak duruyor, iki ayrı düğme olarak değil: menü satırı eklemek
 // bir satır veri eklemek olsun, iki yerde kod çoğaltmak değil.
 const VIEWS = [
-  { anahtar: "bilgiler", name: "Kullanıcı bilgileri" },
-  { anahtar: "ozet", name: "Defter özeti" },
+  { tabKey: "bilgiler", name: "Kullanıcı bilgileri" },
+  { tabKey: "ozet", name: "Defter özeti" },
 ];
 
 export function AccountPage() {
@@ -41,7 +41,7 @@ export function AccountPage() {
   // AÇILIŞTA KULLANICI BİLGİLERİ. Özet bir istek atıyor; açılışta o
   // gelseydi sayfa her açıldığında bir bekleme yaşanırdı, oysa kimlik
   // bilgisi zaten elimizde.
-  const [gorunum, setGorunum] = useState("bilgiler");
+  const [view, setView] = useState("bilgiler");
 
   return (
     <div className="min-h-screen bg-paper">
@@ -62,14 +62,14 @@ export function AccountPage() {
         <nav aria-label="Hesap bölümleri" className="shrink-0 sm:w-56">
           <ul className="flex gap-1 sm:flex-col">
             {VIEWS.map((g) => (
-              <li key={g.anahtar} className="flex-1">
+              <li key={g.tabKey} className="flex-1">
                 <button
                   type="button"
-                  aria-current={gorunum === g.anahtar ? "page" : undefined}
-                  onClick={() => setGorunum(g.anahtar)}
+                  aria-current={view === g.tabKey ? "page" : undefined}
+                  onClick={() => setView(g.tabKey)}
                   className={
                     "w-full rounded-2xl px-3 py-2 text-left text-sm " +
-                    (gorunum === g.anahtar
+                    (view === g.tabKey
                       ? "bg-accentSoft text-accent"
                       : "text-muted hover:bg-mist")
                   }
@@ -82,16 +82,16 @@ export function AccountPage() {
         </nav>
 
         <main className="min-w-0 flex-1">
-          {gorunum === "bilgiler" ? <Bilgiler user={user} /> : <Summary />}
+          {view === "bilgiler" ? <Details user={user} /> : <Summary />}
         </main>
       </div>
     </div>
   );
 }
 
-// Bilgiler, kullanıcı bilgileri görünümü: ad, e-posta ve şifre
+// Details, kullanıcı bilgileri görünümü: ad, e-posta ve şifre
 // değiştirme.
-function Bilgiler({ user }) {
+function Details({ user }) {
   return (
     <div className="space-y-4">
       <section className="rounded-2xl border border-line bg-white p-5">
@@ -126,7 +126,7 @@ function Bilgiler({ user }) {
   );
 }
 
-// AdSatiri, görünen adı gösterir ve düzenlemeye açar.
+// NameRow, görünen adı gösterir ve düzenlemeye açar.
 //
 // İKİ HÂLİ VAR: okuma ve düzenleme. Kutu hep açık dursaydı sayfa bir
 // forma dönerdi ve kullanıcı "bir şey değiştirmem mi gerekiyor" diye
@@ -135,50 +135,50 @@ function Bilgiler({ user }) {
 function NameRow({ user }) {
   const { changeDisplayName } = useAuth();
 
-  const [duzenleniyor, setDuzenleniyor] = useState(false);
-  const [name, setAd] = useState("");
-  const [err, setHata] = useState("");
-  const [notice, setBildirim] = useState("");
-  const [calisiyor, setCalisiyor] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState("");
+  const [err, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [running, setRunning] = useState(false);
 
-  function ac() {
+  function open() {
     // Kutu MEVCUT adla doluyor: boş açılsaydı kullanıcı küçük bir
     // düzeltme için adını baştan yazmak zorunda kalırdı.
-    setAd(user?.displayName || "");
-    setHata("");
-    setBildirim("");
-    setDuzenleniyor(true);
+    setName(user?.displayName || "");
+    setError("");
+    setNotice("");
+    setEditing(true);
   }
 
-  function vazgec() {
-    setDuzenleniyor(false);
-    setHata("");
+  function dismiss() {
+    setEditing(false);
+    setError("");
   }
 
-  async function kaydet(e) {
+  async function save(e) {
     e.preventDefault();
-    setHata("");
+    setError("");
 
-    const temiz = name.trim();
-    if (temiz.length < MIN_NAME || temiz.length > MAX_NAME) {
-      setHata(`Ad en az ${MIN_NAME}, en çok ${MAX_NAME} karakter olmalı.`);
+    const clean = name.trim();
+    if (clean.length < MIN_NAME || clean.length > MAX_NAME) {
+      setError(`Ad en az ${MIN_NAME}, en çok ${MAX_NAME} karakter olmalı.`);
       return;
     }
 
-    setCalisiyor(true);
+    setRunning(true);
     try {
-      await changeDisplayName(temiz);
-      setDuzenleniyor(false);
-      setBildirim("Adın değişti.");
+      await changeDisplayName(clean);
+      setEditing(false);
+      setNotice("Adın değişti.");
     } catch (ex) {
       // FORM AÇIK KALIYOR: kullanıcı yazdığını düzeltip tekrar denemeli.
-      setHata(ex.message || "Ad değiştirilemedi.");
+      setError(ex.message || "Ad değiştirilemedi.");
     } finally {
-      setCalisiyor(false);
+      setRunning(false);
     }
   }
 
-  if (!duzenleniyor) {
+  if (!editing) {
     return (
       <div>
         <p className="text-xs text-muted">Ad</p>
@@ -188,7 +188,7 @@ function NameRow({ user }) {
           </p>
           <button
             type="button"
-            onClick={ac}
+            onClick={open}
             className="rounded-xl px-2 py-1 text-xs text-accent hover:bg-mist"
           >
             Değiştir
@@ -204,13 +204,13 @@ function NameRow({ user }) {
   }
 
   return (
-    <form onSubmit={kaydet}>
+    <form onSubmit={save}>
       <label className="block space-y-1">
         <span className="text-xs text-muted">Ad</span>
         <input
           className={field}
           value={name}
-          onChange={(e) => setAd(e.target.value)}
+          onChange={(e) => setName(e.target.value)}
           autoFocus
         />
       </label>
@@ -222,10 +222,10 @@ function NameRow({ user }) {
       )}
 
       <div className="mt-2 flex gap-2">
-        <button type="submit" className={btn} disabled={calisiyor}>
-          {calisiyor ? "Kaydediliyor…" : "Kaydet"}
+        <button type="submit" className={btn} disabled={running}>
+          {running ? "Kaydediliyor…" : "Kaydet"}
         </button>
-        <button type="button" className={btnSoft} onClick={vazgec}>
+        <button type="button" className={btnSoft} onClick={dismiss}>
           Vazgeç
         </button>
       </div>
@@ -233,39 +233,39 @@ function NameRow({ user }) {
   );
 }
 
-// SifreDegistirme, mevcut şifreyle yeni şifreyi alan form.
+// PasswordChange, mevcut şifreyle yeni şifreyi alan form.
 function PasswordChange() {
-  const [current, setMevcut] = useState("");
-  const [next, setYeni] = useState("");
-  const [tekrar, setTekrar] = useState("");
+  const [current, setExisting] = useState("");
+  const [next, setNew] = useState("");
+  const [again, setAgain] = useState("");
 
-  const [notice, setBildirim] = useState("");
-  const [err, setHata] = useState("");
-  const [calisiyor, setCalisiyor] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [err, setError] = useState("");
+  const [running, setRunning] = useState(false);
 
-  async function gonder(e) {
+  async function send(e) {
     e.preventDefault();
-    setHata("");
-    setBildirim("");
+    setError("");
+    setNotice("");
 
     if (!current) {
-      setHata("Mevcut şifrenizi girin.");
+      setError("Mevcut şifrenizi girin.");
       return;
     }
     if (next.length < MIN_PASSWORD || next.length > MAX_PASSWORD) {
-      setHata(
+      setError(
         `Şifre en az ${MIN_PASSWORD}, en çok ${MAX_PASSWORD} karakter olmalı.`,
       );
       return;
     }
 
     // ŞİFRE TEKRARI SUNUCUYA GİTMİYOR: eşitlik bir istemci doğrulaması.
-    if (next !== tekrar) {
-      setHata("Yeni şifreler eşleşmiyor.");
+    if (next !== again) {
+      setError("Yeni şifreler eşleşmiyor.");
       return;
     }
 
-    setCalisiyor(true);
+    setRunning(true);
     try {
       await auth.changePassword({
         currentPassword: current,
@@ -274,18 +274,18 @@ function PasswordChange() {
 
       // FORM TEMİZLENİYOR: dolu kalsaydı ekranda üç şifre kutusu
       // dolu dururdu ve kullanıcı işlemin olup olmadığını anlamazdı.
-      setMevcut("");
-      setYeni("");
-      setTekrar("");
-      setBildirim(
+      setExisting("");
+      setNew("");
+      setAgain("");
+      setNotice(
         "Şifreniz değişti. Diğer cihazlardaki oturumlarınız kapatıldı.",
       );
     } catch (ex) {
       // FORM AÇIK KALIYOR: kullanıcı yanlış girdiği alanı düzeltip
       // tekrar deneyebilmeli (spec → "form açık kalır").
-      setHata(ex.message || "Şifre değiştirilemedi.");
+      setError(ex.message || "Şifre değiştirilemedi.");
     } finally {
-      setCalisiyor(false);
+      setRunning(false);
     }
   }
 
@@ -315,13 +315,13 @@ function PasswordChange() {
         </ul>
       </div>
 
-      <form onSubmit={gonder} className="space-y-3">
+      <form onSubmit={send} className="space-y-3">
         <PasswordField
           tag="Mevcut şifre"
           name="currentPassword"
           autoComplete="current-password"
           value={current}
-          onChange={(e) => setMevcut(e.target.value)}
+          onChange={(e) => setExisting(e.target.value)}
         />
 
         <PasswordField
@@ -329,15 +329,15 @@ function PasswordChange() {
           name="password"
           autoComplete="new-password"
           value={next}
-          onChange={(e) => setYeni(e.target.value)}
+          onChange={(e) => setNew(e.target.value)}
         />
 
         <PasswordField
           tag="Yeni şifre tekrar"
           name="passwordRepeat"
           autoComplete="new-password"
-          value={tekrar}
-          onChange={(e) => setTekrar(e.target.value)}
+          value={again}
+          onChange={(e) => setAgain(e.target.value)}
         />
 
         {notice && (
@@ -351,46 +351,46 @@ function PasswordChange() {
           </p>
         )}
 
-        <button type="submit" className={btn} disabled={calisiyor}>
-          {calisiyor ? "Değiştiriliyor…" : "Şifremi değiştir"}
+        <button type="submit" className={btn} disabled={running}>
+          {running ? "Değiştiriliyor…" : "Şifremi değiştir"}
         </button>
       </form>
     </section>
   );
 }
 
-// SAYILAR, özet görünümünün satırları. Sıra sabit ve veriden geliyor;
+// COUNTS, özet görünümünün satırları. Sıra sabit ve veriden geliyor;
 // dört ayrı kutu elle yazılsaydı biri eklendiğinde dört yer değişirdi.
 const COUNTS = [
-  { anahtar: "notes", name: "Not" },
-  { anahtar: "topics", name: "Konu başlığı" },
-  { anahtar: "annotations", name: "Açıklama" },
-  { anahtar: "tags", name: "Etiket" },
+  { tabKey: "notes", name: "Not" },
+  { tabKey: "topics", name: "Konu başlığı" },
+  { tabKey: "annotations", name: "Açıklama" },
+  { tabKey: "tags", name: "Etiket" },
 ];
 
-// Ozet, defter özeti görünümü.
+// Summary, defter özeti görünümü.
 function Summary() {
-  const [sayilar, setSayilar] = useState(null);
-  const [err, setHata] = useState("");
+  const [counts, setCounts] = useState(null);
+  const [err, setError] = useState("");
 
   useEffect(() => {
-    let iptal = false;
+    let cancel = false;
 
     notesApi
       .summary()
       .then((d) => {
-        if (!iptal) setSayilar(d);
+        if (!cancel) setCounts(d);
       })
       .catch((ex) => {
         // HATA GÖSTERİLİYOR, sıfır değil: sıfır göstermek kullanıcıya
         // defterinin boşaldığını söylerdi.
-        if (!iptal) setHata(ex.message || "Özet alınamadı.");
+        if (!cancel) setError(ex.message || "Özet alınamadı.");
       });
 
     // Görünüm değişince istek karşılıksız kalıyor; iptal bayrağı
     // ayrılmış bileşene durum yazılmasını engelliyor.
     return () => {
-      iptal = true;
+      cancel = true;
     };
   }, []);
 
@@ -408,15 +408,15 @@ function Summary() {
         </p>
       )}
 
-      {!err && !sayilar && <p className="text-sm text-muted">Yükleniyor…</p>}
+      {!err && !counts && <p className="text-sm text-muted">Yükleniyor…</p>}
 
-      {sayilar && (
+      {counts && (
         <dl className="grid grid-cols-2 gap-3">
           {COUNTS.map((s) => (
-            <div key={s.anahtar} className="rounded-2xl bg-mist px-4 py-3">
+            <div key={s.tabKey} className="rounded-2xl bg-mist px-4 py-3">
               <dt className="text-xs text-muted">{s.name}</dt>
               <dd className="text-2xl tracking-tight text-ink">
-                {sayilar[s.anahtar] ?? 0}
+                {counts[s.tabKey] ?? 0}
               </dd>
             </div>
           ))}

@@ -5,12 +5,12 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { numarala, pageCount } from "../api/sections.js";
+import { withNumbers, pageCount } from "../api/sections.js";
 import { installFetch, ok } from "../test/fetchMock.js";
 import { NoteList } from "./NoteList.jsx";
 import { SectionPage } from "./SectionPage.jsx";
 
-function BELGE(s) {
+function DOCUMENT(s) {
   return {
     type: "doc",
     content: [
@@ -19,12 +19,12 @@ function BELGE(s) {
   };
 }
 
-const NOT = {
+const NOTE = {
   id: "n1",
   topicId: "a",
   title: "Deneme 1",
   sources: [],
-  body: BELGE("birinci sayfa"),
+  body: DOCUMENT("birinci sayfa"),
   status: "to-read",
 };
 
@@ -33,14 +33,14 @@ const SECTIONS = [
   { id: "b2", noteId: "n1", order: 1, title: "Aggregate" },
 ];
 
-// bolumYanit, tek bir bölümün gövdeli yanıtı.
+// sectionResp, tek bir bölümün gövdeli yanıtı.
 function sectionResp(id, title, body, annotations) {
   return {
     id,
     noteId: "n1",
     order: 0,
     title,
-    body: BELGE(body),
+    body: DOCUMENT(body),
     annotations: annotations || [],
   };
 }
@@ -59,10 +59,10 @@ describe("numara hesabı", () => {
     // İKİDEN BAŞLIYOR çünkü NOT BİRİNCİ SAYFA (madde 2). Önce
     // bölümler kendi aralarında 1'den sayılıyordu ve sol ray onları
     // 2'den sayıyordu — aynı sayfanın iki numarası vardı.
-    const got = numarala(SECTIONS);
+    const got = withNumbers(SECTIONS);
 
-    expect(got.map((s) => s.numara)).toEqual([2, 3]);
-    expect(SECTIONS[0].numara).toBeUndefined();
+    expect(got.map((s) => s.number)).toEqual([2, 3]);
+    expect(SECTIONS[0].number).toBeUndefined();
   });
 
   it("sayfa sayısı bölüm sayısının BİR FAZLASI", () => {
@@ -73,9 +73,9 @@ describe("numara hesabı", () => {
   });
 
   it("boş liste boş dönüyor, çökmüyor", () => {
-    expect(numarala([])).toEqual([]);
-    expect(numarala(null)).toEqual([]);
-    expect(numarala(undefined)).toEqual([]);
+    expect(withNumbers([])).toEqual([]);
+    expect(withNumbers(null)).toEqual([]);
+    expect(withNumbers(undefined)).toEqual([]);
   });
 });
 
@@ -99,7 +99,7 @@ describe("bölüm kutusu", () => {
 
   it("her not satırının yanında kutu çiziliyor", () => {
     installFetch(() => ok({ sections: [] }));
-    renderAt([NOT, { ...NOT, id: "n2", title: "Deneme 2" }]);
+    renderAt([NOTE, { ...NOTE, id: "n2", title: "Deneme 2" }]);
 
     expect(screen.getAllByText("Bölüm ekle")).toHaveLength(2);
     expect(screen.getAllByText("Bölümler")).toHaveLength(2);
@@ -110,23 +110,23 @@ describe("bölüm kutusu", () => {
     // çekseydi yirmi istek olurdu ve kullanıcı onların on dokuzuna
     // hiç bakmaz.
     const { calls } = installFetch(() => ok({ sections: SECTIONS }));
-    renderAt([NOT]);
+    renderAt([NOTE]);
 
     expect(calls.filter((c) => c.path.includes("/sections"))).toHaveLength(0);
   });
 
   it("not satırına tıklamak NOTA gidiyor, listeyi açmıyor", async () => {
     installFetch(() => ok({ sections: SECTIONS }));
-    const acilan = [];
+    const opened = [];
 
     render(
       <NoteList
         flat={[{ id: "a", parentId: "", name: "Yazılım" }]}
         topicId="a"
         statusLabel="Okunacaklar"
-        notes={[NOT]}
+        notes={[NOTE]}
         selectedId={null}
-        onOpen={(id) => acilan.push(id)}
+        onOpen={(id) => opened.push(id)}
         onAdd={() => {}}
         onOpenSection={() => {}}
       />,
@@ -134,13 +134,13 @@ describe("bölüm kutusu", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /Deneme 1/ }));
 
-    expect(acilan).toEqual(["n1"]);
+    expect(opened).toEqual(["n1"]);
     expect(screen.queryByText("Giriş")).toBeNull();
   });
 
   it("Bölümler'e tıklayınca liste aynı ekranda açılıyor", async () => {
     installFetch(() => ok({ sections: SECTIONS }));
-    renderAt([NOT]);
+    renderAt([NOTE]);
 
     await userEvent.click(screen.getByText("Bölümler"));
 
@@ -150,18 +150,18 @@ describe("bölüm kutusu", () => {
 
   it("listedeki bölüme tıklamak O SAYFAYA gidiyor", async () => {
     installFetch(() => ok({ sections: SECTIONS }));
-    const gidilen = [];
-    renderAt([NOT], (nId, sId) => gidilen.push([nId, sId]));
+    const visited = [];
+    renderAt([NOTE], (nId, sId) => visited.push([nId, sId]));
 
     await userEvent.click(screen.getByText("Bölümler"));
     await userEvent.click(await screen.findByText("Aggregate"));
 
-    expect(gidilen).toEqual([["n1", "b2"]]);
+    expect(visited).toEqual([["n1", "b2"]]);
   });
 
   it("bölümsüz notta boş olduğu yazıyor, hata dili yok", async () => {
     installFetch(() => ok({ sections: [] }));
-    renderAt([NOT]);
+    renderAt([NOTE]);
 
     await userEvent.click(screen.getByText("Bölümler"));
 
@@ -170,7 +170,7 @@ describe("bölüm kutusu", () => {
 
   it("listede numara çiziliyor", async () => {
     installFetch(() => ok({ sections: SECTIONS }));
-    renderAt([NOT]);
+    renderAt([NOTE]);
 
     await userEvent.click(screen.getByText("Bölümler"));
     await screen.findByText("Giriş");
@@ -183,7 +183,7 @@ describe("bölüm kutusu", () => {
 
   it("açılan liste kapanıyor", async () => {
     installFetch(() => ok({ sections: SECTIONS }));
-    renderAt([NOT]);
+    renderAt([NOTE]);
 
     await userEvent.click(screen.getByText("Bölümler"));
     await screen.findByText("Giriş");
@@ -207,7 +207,7 @@ describe("bölüm ekleme penceresi", () => {
         flat={[{ id: "a", parentId: "", name: "Yazılım" }]}
         topicId="a"
         statusLabel="Okunacaklar"
-        notes={[NOT]}
+        notes={[NOTE]}
         selectedId={null}
         onOpen={() => {}}
         onAdd={() => {}}
@@ -268,9 +268,9 @@ describe("bölüm ekleme penceresi", () => {
     await userEvent.click(screen.getByRole("button", { name: "Ekle" }));
 
     await waitFor(() => {
-      const tasima = calls.find((c) => c.path.endsWith("/order"));
-      expect(tasima).toBeTruthy();
-      expect(JSON.parse(tasima.init.body)).toEqual({ order: 0 });
+      const drag = calls.find((c) => c.path.endsWith("/order"));
+      expect(drag).toBeTruthy();
+      expect(JSON.parse(drag.init.body)).toEqual({ order: 0 });
     });
   });
 
@@ -348,13 +348,13 @@ describe("bölüm ekleme penceresi", () => {
   });
 
   it("ekledikten sonra liste AÇILIYOR", async () => {
-    let eklendi = false;
+    let added = false;
     renderAt((path, init) => {
       if (init?.method === "POST") {
-        eklendi = true;
+        added = true;
         return ok(sectionResp("b1", "Giriş", ""));
       }
-      return ok({ sections: eklendi ? SECTIONS : [] });
+      return ok({ sections: added ? SECTIONS : [] });
     });
 
     await userEvent.click(screen.getByText("Bölüm ekle"));
@@ -389,7 +389,7 @@ describe("bölüm sayfası", () => {
     }
     if (path.includes("/sections")) return ok({ sections: SECTIONS });
     if (path.includes("/tags")) return ok({ tags: [] });
-    if (path.endsWith("/notes/n1")) return ok(NOT);
+    if (path.endsWith("/notes/n1")) return ok(NOTE);
     return ok(null);
   };
 
@@ -406,10 +406,10 @@ describe("bölüm sayfası", () => {
     const { calls } = renderAt(defaultValue);
     await screen.findByRole("heading", { name: /Giriş/ });
 
-    const tek = calls.filter((c) => c.path.endsWith("/sections/b1"));
+    const single = calls.filter((c) => c.path.endsWith("/sections/b1"));
     const list = calls.filter((c) => c.path.endsWith("/sections"));
     const meta = calls.filter((c) => c.path.endsWith("/notes/n1"));
-    expect(tek).toHaveLength(1);
+    expect(single).toHaveLength(1);
     expect(list).toHaveLength(1);
     expect(meta).toHaveLength(1);
   });
@@ -432,7 +432,7 @@ describe("bölüm sayfası", () => {
       if (path.includes("/sections")) {
         return ok({ sections: [SECTIONS[0]] });
       }
-      if (path.endsWith("/notes/n1")) return ok(NOT);
+      if (path.endsWith("/notes/n1")) return ok(NOTE);
       return ok({ tags: [] });
     });
 
@@ -490,7 +490,7 @@ describe("bölüm sayfası", () => {
         );
       }
       if (path.includes("/sections")) return ok({ sections: SECTIONS });
-      if (path.endsWith("/notes/n1")) return ok(NOT);
+      if (path.endsWith("/notes/n1")) return ok(NOTE);
       return ok({ tags: [] });
     });
 
@@ -513,7 +513,7 @@ describe("bölüm sayfası", () => {
         return ok(sectionResp("b1", "Giriş", ""));
       }
       if (path.includes("/sections")) return ok({ sections: SECTIONS });
-      if (path.endsWith("/notes/n1")) return ok(NOT);
+      if (path.endsWith("/notes/n1")) return ok(NOTE);
       return ok({ tags: [] });
     });
 
@@ -580,7 +580,7 @@ describe("bölüm sayfası", () => {
 // --- Silme onayı bağları söylüyor (ADR-0036) ---
 
 describe("silme onayında bağlar", () => {
-  function cizSayfa(handler) {
+  function renderPage(handler) {
     const entry = installFetch(handler);
     render(
       <SectionPage
@@ -593,18 +593,18 @@ describe("silme onayında bağlar", () => {
     return entry;
   }
 
-  // temel, bölüm sayfasının ihtiyacı olan yanıtlar.
-  const base = (path, baglayanlar) => {
-    if (path.endsWith("/referrers")) return ok({ referrers: baglayanlar });
+  // base, bölüm sayfasının ihtiyacı olan yanıtlar.
+  const base = (path, referrers) => {
+    if (path.endsWith("/referrers")) return ok({ referrers: referrers });
     if (path.includes("/sections/b1")) {
       return ok(sectionResp("b1", "Giriş", "metin"));
     }
     if (path.includes("/sections")) return ok({ sections: SECTIONS });
-    if (path.endsWith("/notes/n1")) return ok(NOT);
+    if (path.endsWith("/notes/n1")) return ok(NOTE);
     return ok({ tags: [] });
   };
 
-  async function onayiAc() {
+  async function openConfirm() {
     await screen.findByRole("heading", { name: /Giriş/ });
     await userEvent.click(
       screen.getByRole("button", { name: "Bölüm işlemleri" }),
@@ -616,14 +616,14 @@ describe("silme onayında bağlar", () => {
     // BU TEST BİR HATADAN DOĞDU. Bölüm silinince ona bağlanan
     // metinler altı çizili kalıyor ve tıklanınca hiçbir şey
     // olmuyordu; kullanıcıya önceden hiçbir şey söylenmiyordu.
-    cizSayfa((path) =>
+    renderPage((path) =>
       base(path, [
         { sectionId: "b2", title: "Aggregate", count: 1 },
         { sectionId: "", title: "Deneme 1", count: 2 },
       ]),
     );
 
-    await onayiAc();
+    await openConfirm();
 
     const title = await screen.findByText("Bu bölüme bağlanan yerler");
 
@@ -644,10 +644,10 @@ describe("silme onayında bağlar", () => {
   });
 
   it("yazıların yerinde kalacağı AÇIKÇA yazıyor", async () => {
-    cizSayfa((path) =>
+    renderPage((path) =>
       base(path, [{ sectionId: "b2", title: "Aggregate", count: 1 }]),
     );
-    await onayiAc();
+    await openConfirm();
 
     // Kullanıcı "bağ kalkacak" ile "yazı silinecek" arasındaki farkı
     // okumalı — sökülen şey yalnız işaret.
@@ -655,8 +655,8 @@ describe("silme onayında bağlar", () => {
   });
 
   it("bağ yoksa kutu HİÇ çizilmiyor", async () => {
-    cizSayfa((path) => base(path, []));
-    await onayiAc();
+    renderPage((path) => base(path, []));
+    await openConfirm();
 
     expect(await screen.findByText(/geri alınamaz/)).toBeTruthy();
     expect(screen.queryByText("Bu bölüme bağlanan yerler")).toBeNull();
@@ -665,14 +665,14 @@ describe("silme onayında bağlar", () => {
   it("bağ listesi okunamazsa silme YİNE yapılabiliyor", async () => {
     // Onayın asıl işi "geri alınamaz" demek; bağ listesi onun üstüne
     // eklenen bilgi. Okunamazsa silme engellenmemeli.
-    cizSayfa((path) => {
+    renderPage((path) => {
       if (path.endsWith("/referrers")) {
         return { status: 500, body: { code: "x", message: "düştü" } };
       }
       return base(path, []);
     });
 
-    await onayiAc();
+    await openConfirm();
 
     expect(await screen.findByText(/geri alınamaz/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sil" })).toBeTruthy();
@@ -682,12 +682,12 @@ describe("silme onayında bağlar", () => {
   it("bağ listesi YALNIZ silme onayında isteniyor", async () => {
     // Sunucu bütün sayfaların gövdelerini tarıyor ve bu pahalı.
     // Sayfa açılışında çağrılsaydı her açılışta o tarama koşardı.
-    const { calls } = cizSayfa((path) => base(path, []));
+    const { calls } = renderPage((path) => base(path, []));
 
     await screen.findByRole("heading", { name: /Giriş/ });
     expect(calls.filter((c) => c.path.endsWith("/referrers"))).toHaveLength(0);
 
-    await onayiAc();
+    await openConfirm();
 
     await waitFor(() => {
       expect(calls.filter((c) => c.path.endsWith("/referrers"))).toHaveLength(

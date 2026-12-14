@@ -11,12 +11,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { installFetch, ok } from "../test/fetchMock.js";
 import { markType } from "./annotations.js";
-import { ANNOTATION_MARK, eklentiler } from "./editorSchema.js";
+import { ANNOTATION_MARK, extensions } from "./editorSchema.js";
 import { AnnotationBubble } from "./AnnotationBubble.jsx";
 import { TagBox } from "./TagBox.jsx";
 import { TagResult } from "./TagResult.jsx";
 import { ThreadView } from "./ThreadView.jsx";
-import { notKapisi } from "./annotationGate.js";
+import { noteGate } from "./annotationGate.js";
 
 const A1 = "6512a1b2c3d4e5f6a7b8c9d0";
 
@@ -30,26 +30,26 @@ afterEach(() => {
   box = null;
 });
 
-function kur(content) {
+function setup(content) {
   box = document.createElement("div");
   document.body.appendChild(box);
-  editor = new Editor({ element: box, extensions: eklentiler(), content });
+  editor = new Editor({ element: box, extensions: extensions(), content });
   return editor;
 }
 
-const ENTRY = (ek = {}) => ({
+const ENTRY = (extra = {}) => ({
   id: A1,
   selectedText: "Aggregate bir sınırdır",
   turns: [],
   tags: [],
-  ...ek,
+  ...extra,
 });
 
 describe("seçim balonu", () => {
   it("İKİ düğme var: açıklama ve etiket", async () => {
-    const e = kur("<p>bir iki uc</p>");
+    const e = setup("<p>bir iki uc</p>");
     render(
-      <AnnotationBubble editor={e} kapi={notKapisi("n1")} annotations={[]} />,
+      <AnnotationBubble editor={e} gate={noteGate("n1")} annotations={[]} />,
     );
 
     act(() => e.commands.setTextSelection({ from: 1, to: 4 }));
@@ -62,7 +62,7 @@ describe("seçim balonu", () => {
     // Etiketli cümle ayrı bir kayıt değil: açıklaması olmayan bir
     // açıklama (08 design → karar 1).
     const user = userEvent.setup();
-    const e = kur("<p>bir iki uc</p>");
+    const e = setup("<p>bir iki uc</p>");
 
     const { calls } = installFetch((path) => {
       if (path.endsWith("/annotations")) {
@@ -72,7 +72,7 @@ describe("seçim balonu", () => {
     });
 
     render(
-      <AnnotationBubble editor={e} kapi={notKapisi("n1")} annotations={[]} />,
+      <AnnotationBubble editor={e} gate={noteGate("n1")} annotations={[]} />,
     );
     act(() => e.commands.setTextSelection({ from: 1, to: 4 }));
 
@@ -91,48 +91,48 @@ describe("seçim balonu", () => {
     // Balon ipliği kendi açmıyor; hangi işin istendiğini söylüyor ve
     // BodyEditor ipliği o işe hazır açıyor (08 design → karar 4).
     const user = userEvent.setup();
-    const e = kur("<p>bir iki uc</p>");
-    const onEklendi = vi.fn();
+    const e = setup("<p>bir iki uc</p>");
+    const onAdded = vi.fn();
 
     installFetch(() => ok({ id: "n1", annotations: [ENTRY()] }));
 
     render(
       <AnnotationBubble
         editor={e}
-        kapi={notKapisi("n1")}
+        gate={noteGate("n1")}
         annotations={[]}
-        onEklendi={onEklendi}
+        onAdded={onAdded}
       />,
     );
     act(() => e.commands.setTextSelection({ from: 1, to: 4 }));
 
     await user.click(await screen.findByText("Etiket ekle"));
 
-    await waitFor(() => expect(onEklendi).toHaveBeenCalled());
-    expect(onEklendi.mock.calls[0][2]).toEqual({ tag: true });
+    await waitFor(() => expect(onAdded).toHaveBeenCalled());
+    expect(onAdded.mock.calls[0][2]).toEqual({ tag: true });
   });
 
   it("açıklama düğmesi etiket İSTEMİYOR", async () => {
     const user = userEvent.setup();
-    const e = kur("<p>bir iki uc</p>");
-    const onEklendi = vi.fn();
+    const e = setup("<p>bir iki uc</p>");
+    const onAdded = vi.fn();
 
     installFetch(() => ok({ id: "n1", annotations: [ENTRY()] }));
 
     render(
       <AnnotationBubble
         editor={e}
-        kapi={notKapisi("n1")}
+        gate={noteGate("n1")}
         annotations={[]}
-        onEklendi={onEklendi}
+        onAdded={onAdded}
       />,
     );
     act(() => e.commands.setTextSelection({ from: 1, to: 4 }));
 
     await user.click(await screen.findByText("Açıklama ekle"));
 
-    await waitFor(() => expect(onEklendi).toHaveBeenCalled());
-    expect(onEklendi.mock.calls[0][2]).toEqual({ tag: false });
+    await waitFor(() => expect(onAdded).toHaveBeenCalled());
+    expect(onAdded.mock.calls[0][2]).toEqual({ tag: false });
   });
 });
 
@@ -141,9 +141,9 @@ describe("iplikte etiket", () => {
     render(
       <ThreadView
         annotation={annotation}
-        kapi={notKapisi("n1")}
+        gate={noteGate("n1")}
         onClose={vi.fn()}
-        onKaldir={vi.fn()}
+        onDrop={vi.fn()}
         onChanged={vi.fn()}
       />,
     );
@@ -202,7 +202,7 @@ describe("etiket kutusu", () => {
       }),
     );
 
-    render(<TagBox current={[]} onEkle={vi.fn()} onClose={vi.fn()} />);
+    render(<TagBox current={[]} onAdd={vi.fn()} onClose={vi.fn()} />);
 
     expect(await screen.findByText("#aggregate")).toBeTruthy();
   });
@@ -218,7 +218,7 @@ describe("etiket kutusu", () => {
       }),
     );
 
-    render(<TagBox current={[]} onEkle={vi.fn()} onClose={vi.fn()} />);
+    render(<TagBox current={[]} onAdd={vi.fn()} onClose={vi.fn()} />);
     await screen.findByText("#aggregate");
 
     await user.type(screen.getByLabelText("Etiket adı"), "agg");
@@ -244,7 +244,7 @@ describe("etiket kutusu", () => {
     );
 
     render(
-      <TagBox current={["aggregate"]} onEkle={vi.fn()} onClose={vi.fn()} />,
+      <TagBox current={["aggregate"]} onAdd={vi.fn()} onClose={vi.fn()} />,
     );
 
     expect(await screen.findByText("#baska")).toBeTruthy();
@@ -253,32 +253,32 @@ describe("etiket kutusu", () => {
 
   it("öneriye tıklamak o adı ekliyor", async () => {
     const user = userEvent.setup();
-    const onEkle = vi.fn();
+    const onAdd = vi.fn();
     installFetch(() => ok({ tags: [{ tag: "aggregate", count: 3 }] }));
 
-    render(<TagBox current={[]} onEkle={onEkle} onClose={vi.fn()} />);
+    render(<TagBox current={[]} onAdd={onAdd} onClose={vi.fn()} />);
 
     await user.click(await screen.findByText("#aggregate"));
 
-    expect(onEkle).toHaveBeenCalledWith("aggregate");
+    expect(onAdd).toHaveBeenCalledWith("aggregate");
   });
 
   it("öneri gelmese de yazmaya ENGEL olmuyor", async () => {
     const user = userEvent.setup();
-    const onEkle = vi.fn();
+    const onAdd = vi.fn();
     installFetch(() => ({ status: 500, body: null }));
 
-    render(<TagBox current={[]} onEkle={onEkle} onClose={vi.fn()} />);
+    render(<TagBox current={[]} onAdd={onAdd} onClose={vi.fn()} />);
 
     await user.type(screen.getByLabelText("Etiket adı"), "yepyeni");
     await user.click(screen.getByText("Ekle"));
 
-    expect(onEkle).toHaveBeenCalledWith("yepyeni");
+    expect(onAdd).toHaveBeenCalledWith("yepyeni");
   });
 });
 
 describe("etiket sonucu", () => {
-  const ESLESME = {
+  const MATCH = {
     noteId: "n9",
     noteTitle: "DDD nedir",
     annotation: {
@@ -303,9 +303,11 @@ describe("etiket sonucu", () => {
   };
 
   it("eşleşmenin ÜÇ şeyi birlikte görünüyor", async () => {
-    installFetch(() => ok({ tag: "aggregate", matches: [ESLESME] }));
+    installFetch(() => ok({ tag: "aggregate", matches: [MATCH] }));
 
-    render(<TagResult tag="aggregate" onClose={vi.fn()} onNotaGit={vi.fn()} />);
+    render(
+      <TagResult tag="aggregate" onClose={vi.fn()} onGoToNote={vi.fn()} />,
+    );
 
     expect(await screen.findByText(/Aggregate bir sınırdır/)).toBeTruthy();
     expect(screen.getByText(/yazdığım/)).toBeTruthy();
@@ -314,29 +316,29 @@ describe("etiket sonucu", () => {
 
   it("kaynak nota gitmek yukarı bildiriliyor", async () => {
     const user = userEvent.setup();
-    const onNotaGit = vi.fn();
-    installFetch(() => ok({ tag: "aggregate", matches: [ESLESME] }));
+    const onGoToNote = vi.fn();
+    installFetch(() => ok({ tag: "aggregate", matches: [MATCH] }));
 
     render(
-      <TagResult tag="aggregate" onClose={vi.fn()} onNotaGit={onNotaGit} />,
+      <TagResult tag="aggregate" onClose={vi.fn()} onGoToNote={onGoToNote} />,
     );
 
     await user.click(await screen.findByText(/DDD nedir/));
 
-    expect(onNotaGit).toHaveBeenCalledWith("n9");
+    expect(onGoToNote).toHaveBeenCalledWith("n9");
   });
 
   it("YALNIZ ETİKETLİ eşleşme de görünüyor", async () => {
     installFetch(() =>
       ok({
         tag: "aggregate",
-        matches: [
-          { ...ESLESME, annotation: { ...ESLESME.annotation, turns: [] } },
-        ],
+        matches: [{ ...MATCH, annotation: { ...MATCH.annotation, turns: [] } }],
       }),
     );
 
-    render(<TagResult tag="aggregate" onClose={vi.fn()} onNotaGit={vi.fn()} />);
+    render(
+      <TagResult tag="aggregate" onClose={vi.fn()} onGoToNote={vi.fn()} />,
+    );
 
     expect(await screen.findByText(/yalnız etiketlenmiş/)).toBeTruthy();
   });
@@ -347,7 +349,7 @@ describe("etiket sonucu", () => {
     installFetch(() => ok({ tag: "yok", matches: [] }));
 
     const { container } = render(
-      <TagResult tag="yok" onClose={vi.fn()} onNotaGit={vi.fn()} />,
+      <TagResult tag="yok" onClose={vi.fn()} onGoToNote={vi.fn()} />,
     );
 
     expect(await screen.findByText(/bağlı bir şey kalmamış/)).toBeTruthy();
@@ -359,7 +361,9 @@ describe("etiket sonucu", () => {
     const onClose = vi.fn();
     installFetch(() => ok({ tag: "aggregate", matches: [] }));
 
-    render(<TagResult tag="aggregate" onClose={onClose} onNotaGit={vi.fn()} />);
+    render(
+      <TagResult tag="aggregate" onClose={onClose} onGoToNote={vi.fn()} />,
+    );
     await screen.findByText(/bağlı bir şey kalmamış/);
 
     await user.keyboard("{Escape}");
@@ -392,14 +396,14 @@ describe("işaret ikonu", () => {
 describe("iplik hangi işe hazır açılıyor", () => {
   // `baslangic`, balondaki düğmenin söylediği niyet. Kutu kapalı
   // açılıp aynı kararı ikinci kere sorduruyordu (08 düzeltme).
-  const renderAt = (start, ek = {}) =>
+  const renderAt = (start, extra = {}) =>
     render(
       <ThreadView
-        annotation={ENTRY(ek)}
-        kapi={notKapisi("n1")}
+        annotation={ENTRY(extra)}
+        gate={noteGate("n1")}
         start={start}
         onClose={vi.fn()}
-        onKaldir={vi.fn()}
+        onDrop={vi.fn()}
         onChanged={vi.fn()}
       />,
     );
@@ -439,9 +443,9 @@ describe("iplikte sıra", () => {
           tags: ["aggregate"],
           turns: [{ id: "t1", payload: null }],
         })}
-        kapi={notKapisi("n1")}
+        gate={noteGate("n1")}
         onClose={vi.fn()}
-        onKaldir={vi.fn()}
+        onDrop={vi.fn()}
         onChanged={vi.fn()}
       />,
     );
@@ -463,14 +467,14 @@ describe("iplikte sıra", () => {
 });
 
 describe("kaldırma uyarısı", () => {
-  const renderAt = async (ek) => {
+  const renderAt = async (extra) => {
     const user = userEvent.setup();
     render(
       <ThreadView
-        annotation={ENTRY(ek)}
-        kapi={notKapisi("n1")}
+        annotation={ENTRY(extra)}
+        gate={noteGate("n1")}
         onClose={vi.fn()}
-        onKaldir={vi.fn()}
+        onDrop={vi.fn()}
         onChanged={vi.fn()}
       />,
     );

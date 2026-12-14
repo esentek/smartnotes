@@ -1,7 +1,7 @@
 // Bir notun NE TAŞIDIĞINI sayan saf fonksiyon. Ağ, React, tarayıcı —
 // hiçbirini bilmiyor.
 
-// resimSay, belge ağacındaki resim düğümlerini sayar.
+// countImages, belge ağacındaki resim düğümlerini sayar.
 //
 // ÖZYİNELİ olmak zorunda: resimler artık SATIR İÇİ (07 düzeltmesi),
 // yani paragrafların içinde duruyorlar. Yalnız en üst seviyeye
@@ -11,7 +11,7 @@ function countImages(node) {
 
   let n = node.type === "image" ? 1 : 0;
   if (Array.isArray(node.content)) {
-    for (const cocuk of node.content) n += countImages(cocuk);
+    for (const children of node.content) n += countImages(children);
   }
   return n;
 }

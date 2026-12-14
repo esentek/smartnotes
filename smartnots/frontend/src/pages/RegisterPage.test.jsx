@@ -14,14 +14,14 @@ beforeEach(() => {
   resetForTests();
 });
 
-// kur, kayıt sayfasını açar. Açılıştaki /me çağrısı 401 dönüyor:
+// setup, kayıt sayfasını açar. Açılıştaki /me çağrısı 401 dönüyor:
 // kayıt olmaya gelen kişinin oturumu yok.
 //
 // Açılış sorgusunun OTURMASI bekleniyor: beklenmezse sorgu testin
 // senkron kısmından sonra çözülüyor ve React "act() dışında durum
 // değişti" uyarısı veriyor. Uyarı testi düşürmüyor ama çıktıyı
 // kirletiyor ve gerçek bir uyarıyı gizleyebilir.
-async function kur(handler) {
+async function setup(handler) {
   const mock = installFetch((path, init) => {
     if (path.endsWith("/me")) return unauthorized("auth.no_session");
     return handler(path, init);
@@ -45,16 +45,16 @@ async function kur(handler) {
   return mock;
 }
 
-async function formuDoldur(user, { password = "gizlisifre123", tekrar } = {}) {
+async function fillForm(user, { password = "gizlisifre123", again } = {}) {
   await user.type(screen.getByLabelText("Kullanıcı ismi"), "Ömer");
   await user.type(screen.getByLabelText("Mail"), "omer@example.com");
   await user.type(screen.getByLabelText("Şifre"), password);
-  await user.type(screen.getByLabelText("Şifre tekrar"), tekrar ?? password);
+  await user.type(screen.getByLabelText("Şifre tekrar"), again ?? password);
 }
 
 describe("form yapısı", () => {
   it("dört alan, kod gönderme düğmesi ve kaydol düğmesi taşır", async () => {
-    await kur(() => ok(null));
+    await setup(() => ok(null));
 
     expect(screen.getByLabelText("Kullanıcı ismi")).toBeTruthy();
     expect(screen.getByLabelText("Mail")).toBeTruthy();
@@ -67,7 +67,7 @@ describe("form yapısı", () => {
   it("kod kutusu baştan görünmez", async () => {
     // Kutu, kod istendikten SONRA açılıyor (spec → "Kod gönderilince
     // kutu açılır").
-    await kur(() => ok(null));
+    await setup(() => ok(null));
 
     expect(screen.queryByLabelText("Doğrulama kodu")).toBeNull();
   });
@@ -76,7 +76,7 @@ describe("form yapısı", () => {
 describe("kod gönderme", () => {
   it("düğmeye basınca kod kutusu açılır ve kullanıcıya kod bildirilir", async () => {
     const user = userEvent.setup();
-    await kur((path) =>
+    await setup((path) =>
       path.endsWith("/auth/verification-codes")
         ? ok({ devCode: "11111" })
         : ok(null),
@@ -100,7 +100,7 @@ describe("kod gönderme", () => {
     // devCode alanı üretimde HİÇ gelmiyor (`omitempty`), dolayısıyla
     // kullanıcıya "şu kodu gir" denmiyor; posta kutusuna yönlendiriliyor.
     const user = userEvent.setup();
-    await kur((path) =>
+    await setup((path) =>
       path.endsWith("/auth/verification-codes") ? ok({}) : ok(null),
     );
 
@@ -118,7 +118,7 @@ describe("kod gönderme", () => {
 
   it("adres yazılmadan kod istenmez", async () => {
     const user = userEvent.setup();
-    const { calls } = await kur(() => ok(null));
+    const { calls } = await setup(() => ok(null));
 
     await user.click(screen.getByText("Doğrulama kodu gönder"));
 
@@ -133,13 +133,13 @@ describe("kod gönderme", () => {
 describe("istemci doğrulaması isteği engeller", () => {
   it("kod kutusu boşken kayıt isteği GÖNDERİLMEZ", async () => {
     const user = userEvent.setup();
-    const { calls } = await kur((path) =>
+    const { calls } = await setup((path) =>
       path.endsWith("/auth/verification-codes")
         ? ok({ devCode: "11111" })
         : ok(null),
     );
 
-    await formuDoldur(user);
+    await fillForm(user);
     await user.click(screen.getByText("Doğrulama kodu gönder"));
     await waitFor(() => screen.getByLabelText("Doğrulama kodu"));
 
@@ -155,15 +155,15 @@ describe("istemci doğrulaması isteği engeller", () => {
 
   it("şifre tekrarı eşleşmezse kayıt isteği GÖNDERİLMEZ", async () => {
     const user = userEvent.setup();
-    const { calls } = await kur((path) =>
+    const { calls } = await setup((path) =>
       path.endsWith("/auth/verification-codes")
         ? ok({ devCode: "11111" })
         : ok(null),
     );
 
-    await formuDoldur(user, {
+    await fillForm(user, {
       password: "gizlisifre123",
-      tekrar: "baskasifre999",
+      again: "baskasifre999",
     });
     await user.click(screen.getByText("Doğrulama kodu gönder"));
     await waitFor(() => screen.getByLabelText("Doğrulama kodu"));
@@ -179,13 +179,13 @@ describe("istemci doğrulaması isteği engeller", () => {
 
   it("kısa şifre sunucuya gönderilmez", async () => {
     const user = userEvent.setup();
-    const { calls } = await kur((path) =>
+    const { calls } = await setup((path) =>
       path.endsWith("/auth/verification-codes")
         ? ok({ devCode: "11111" })
         : ok(null),
     );
 
-    await formuDoldur(user, { password: "kisa" });
+    await fillForm(user, { password: "kisa" });
     await user.click(screen.getByText("Doğrulama kodu gönder"));
     await waitFor(() => screen.getByLabelText("Doğrulama kodu"));
     await user.type(screen.getByLabelText("Doğrulama kodu"), "11111");
@@ -204,7 +204,7 @@ describe("kayıt tamamlanması", () => {
     // İki alanın eşitliği bir istemci doğrulaması. Gönderilseydi şifre
     // ağdan iki kez geçerdi.
     const user = userEvent.setup();
-    const { calls } = await kur((path) => {
+    const { calls } = await setup((path) => {
       if (path.endsWith("/auth/verification-codes"))
         return ok({ devCode: "11111" });
       if (path.endsWith("/auth/register")) {
@@ -215,7 +215,7 @@ describe("kayıt tamamlanması", () => {
       return ok(null);
     });
 
-    await formuDoldur(user);
+    await fillForm(user);
     await user.click(screen.getByText("Doğrulama kodu gönder"));
     await waitFor(() => screen.getByLabelText("Doğrulama kodu"));
     await user.type(screen.getByLabelText("Doğrulama kodu"), "11111");
@@ -236,7 +236,7 @@ describe("kayıt tamamlanması", () => {
 
   it("kayıt tamamlanınca ana sayfaya girilir, yeniden giriş istenmez", async () => {
     const user = userEvent.setup();
-    await kur((path) => {
+    await setup((path) => {
       if (path.endsWith("/auth/verification-codes"))
         return ok({ devCode: "11111" });
       if (path.endsWith("/auth/register")) {
@@ -247,7 +247,7 @@ describe("kayıt tamamlanması", () => {
       return ok(null);
     });
 
-    await formuDoldur(user);
+    await fillForm(user);
     await user.click(screen.getByText("Doğrulama kodu gönder"));
     await waitFor(() => screen.getByLabelText("Doğrulama kodu"));
     await user.type(screen.getByLabelText("Doğrulama kodu"), "11111");
@@ -259,7 +259,7 @@ describe("kayıt tamamlanması", () => {
 
   it("sunucu hatası kullanıcıya gösterilir", async () => {
     const user = userEvent.setup();
-    await kur((path) => {
+    await setup((path) => {
       if (path.endsWith("/auth/verification-codes"))
         return ok({ devCode: "11111" });
       if (path.endsWith("/auth/register")) {
@@ -274,7 +274,7 @@ describe("kayıt tamamlanması", () => {
       return ok(null);
     });
 
-    await formuDoldur(user);
+    await fillForm(user);
     await user.click(screen.getByText("Doğrulama kodu gönder"));
     await waitFor(() => screen.getByLabelText("Doğrulama kodu"));
     await user.type(screen.getByLabelText("Doğrulama kodu"), "11111");

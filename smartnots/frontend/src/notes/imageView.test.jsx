@@ -9,17 +9,17 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
-import { IMAGE_PREFIX, eklentiler } from "./editorSchema.js";
+import { IMAGE_PREFIX, extensions } from "./editorSchema.js";
 
-const BIZIM = IMAGE_PREFIX + "6512a1b2c3d4e5f6a7b8c9d0";
+const OURS = IMAGE_PREFIX + "6512a1b2c3d4e5f6a7b8c9d0";
 
-// Yuzey, gerçek editörü çizen küçük kabuk.
+// Surface, gerçek editörü çizen küçük kabuk.
 //
 // Resmin çizimi bir REACT GÖRÜNÜMÜ (node view) ve ancak editör React
 // ile çizilince kuruluyor; düz `new Editor()` ile sınanamıyor.
-function Yuzey({ content }) {
+function Surface({ content }) {
   const editor = useEditor({
-    extensions: eklentiler(),
+    extensions: extensions(),
     content,
 
     // Sınıf adı GERÇEĞİN AYNISI (BodyEditor da bunu veriyor). Deneyle
@@ -33,31 +33,31 @@ function Yuzey({ content }) {
 
 describe("resmin çizimi", () => {
   it("büyüteç düğmesi var", async () => {
-    render(<Yuzey content={'<p><img src="' + BIZIM + '" alt="şema"></p>'} />);
+    render(<Surface content={'<p><img src="' + OURS + '" alt="şema"></p>'} />);
 
     expect(await screen.findByLabelText("Resmi büyüt")).toBeTruthy();
   });
 
   it("büyüteç TAM EKRAN açıyor", async () => {
     const user = userEvent.setup();
-    render(<Yuzey content={'<p><img src="' + BIZIM + '" alt="şema"></p>'} />);
+    render(<Surface content={'<p><img src="' + OURS + '" alt="şema"></p>'} />);
 
     await user.click(await screen.findByLabelText("Resmi büyüt"));
 
-    const katman = await screen.findByRole("dialog");
-    expect(katman).toBeTruthy();
+    const layer = await screen.findByRole("dialog");
+    expect(layer).toBeTruthy();
 
     // Büyük resim AYNI dosyayı gösteriyor.
-    const images = katman.querySelectorAll("img");
+    const images = layer.querySelectorAll("img");
     expect(images.length).toBe(1);
-    expect(images[0].getAttribute("src")).toBe(BIZIM);
+    expect(images[0].getAttribute("src")).toBe(OURS);
   });
 
   it("ESC kapatıyor", async () => {
     // Tam ekran bir resim sayfanın tamamını örtüyor; kapatma düğmesini
     // aramak zorunda kalmak en sık yapılacak işi yavaşlatırdı.
     const user = userEvent.setup();
-    render(<Yuzey content={'<p><img src="' + BIZIM + '"></p>'} />);
+    render(<Surface content={'<p><img src="' + OURS + '"></p>'} />);
 
     await user.click(await screen.findByLabelText("Resmi büyüt"));
     await screen.findByRole("dialog");
@@ -71,7 +71,7 @@ describe("resmin çizimi", () => {
 
   it("kapatma düğmesi kapatıyor", async () => {
     const user = userEvent.setup();
-    render(<Yuzey content={'<p><img src="' + BIZIM + '"></p>'} />);
+    render(<Surface content={'<p><img src="' + OURS + '"></p>'} />);
 
     await user.click(await screen.findByLabelText("Resmi büyüt"));
     await screen.findByRole("dialog");
@@ -89,13 +89,13 @@ describe("resmin çizimi", () => {
     // ulaşır, Esc gövdeye yazılırdı.
     const user = userEvent.setup();
     const { container } = render(
-      <Yuzey content={'<p><img src="' + BIZIM + '"></p>'} />,
+      <Surface content={'<p><img src="' + OURS + '"></p>'} />,
     );
 
     await user.click(await screen.findByLabelText("Resmi büyüt"));
 
-    const katman = await screen.findByRole("dialog");
-    expect(container.contains(katman)).toBe(false);
-    expect(document.body.contains(katman)).toBe(true);
+    const layer = await screen.findByRole("dialog");
+    expect(container.contains(layer)).toBe(false);
+    expect(document.body.contains(layer)).toBe(true);
   });
 });

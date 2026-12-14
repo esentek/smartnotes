@@ -35,19 +35,19 @@ export function SectionBox({
   list,
   onListNeeded,
   onToggle,
-  onEklendi,
+  onAdded,
 }) {
-  const [ekleAcik, setEkleAcik] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
 
-  // ekleyiAc, pencereyi açmadan ÖNCE listeyi hazırlıyor.
+  // openAdd, pencereyi açmadan ÖNCE listeyi hazırlıyor.
   //
   // Pencere "kaçıncı sayfa olsun" diye soruyor ve o soruyu var olan
   // bölümleri bilmeden soramaz. Liste açılmamışsa henüz çekilmemiş
   // olabiliyor — o durumda seçici tek seçenek gösterirdi ve araya
   // ekleme hiç yapılamazdı.
-  async function ekleyiAc() {
+  async function openAdd() {
     if (!list) await onListNeeded();
-    setEkleAcik(true);
+    setAddOpen(true);
   }
 
   return (
@@ -57,7 +57,7 @@ export function SectionBox({
           vardı ve "Bölüm ekle" bir karakter sola kayık duruyordu. */}
       <button
         type="button"
-        onClick={ekleyiAc}
+        onClick={openAdd}
         className="flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-left text-xs text-accent hover:bg-white/60"
       >
         <span aria-hidden="true" className="inline-block w-3 text-center">
@@ -78,14 +78,14 @@ export function SectionBox({
         Bölümler
       </button>
 
-      {ekleAcik && (
+      {addOpen && (
         <AddSectionDialog
           noteId={noteId}
           sections={list}
-          onClose={() => setEkleAcik(false)}
+          onClose={() => setAddOpen(false)}
           onDone={async () => {
-            setEkleAcik(false);
-            await onEklendi();
+            setAddOpen(false);
+            await onAdded();
           }}
         />
       )}
@@ -102,12 +102,12 @@ export function SectionBox({
 //
 // KARTTAN DAHA KISA ve daha koyu zeminli: kartın altında ona ait bir
 // şey olduğu, girintiden ve zeminden okunuyor.
-export function SectionList({ list, yukleniyor, err, onOpenSection }) {
-  if (yukleniyor) {
+export function SectionList({ list, loading, err, onOpenSection }) {
+  if (loading) {
     return <RowBox>Yükleniyor…</RowBox>;
   }
   if (err) {
-    return <RowBox kirmizi>{err}</RowBox>;
+    return <RowBox red>{err}</RowBox>;
   }
 
   const sections = list || [];
@@ -132,7 +132,7 @@ export function SectionList({ list, yukleniyor, err, onOpenSection }) {
                 ayrı hesap biri değiştiğinde ötekileri ayrı
                 düşürürdü. */}
             <span aria-hidden="true" className="mr-1.5 text-muted">
-              {s.numara}.
+              {s.number}.
             </span>
             {s.title}
           </button>
@@ -142,16 +142,16 @@ export function SectionList({ list, yukleniyor, err, onOpenSection }) {
   );
 }
 
-// SatirKutusu, listenin boş/yükleniyor/hata hâllerinin ortak kabı.
+// RowBox, listenin boş/yükleniyor/hata hâllerinin ortak kabı.
 //
 // Aynı zemin ve aynı girinti: üç hâlde de kutunun yeri ve boyu
 // değişmiyor, yani liste açılıp kapanırken satır zıplamıyor.
-function RowBox({ kirmizi, children }) {
+function RowBox({ red, children }) {
   return (
     <p
       className={
         "mt-1 rounded-xl bg-mist/70 px-3.5 py-1.5 text-xs " +
-        (kirmizi ? "text-red-700" : "text-muted")
+        (red ? "text-red-700" : "text-muted")
       }
     >
       {children}

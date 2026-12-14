@@ -16,7 +16,7 @@ beforeEach(() => {
   resetForTests();
 });
 
-async function kur(handler) {
+async function setup(handler) {
   const mock = installFetch((path, init) => {
     if (path.endsWith("/me")) return unauthorized("auth.no_session");
     return handler(path, init);
@@ -43,7 +43,7 @@ async function kur(handler) {
 
 describe("giriş sayfası", () => {
   it("yalnız e-posta ve şifre ister", async () => {
-    await kur(() => ok(null));
+    await setup(() => ok(null));
 
     expect(screen.getByLabelText("E-posta")).toBeTruthy();
     expect(screen.getByLabelText("Şifre")).toBeTruthy();
@@ -55,7 +55,7 @@ describe("giriş sayfası", () => {
 
   it("doğru bilgilerle ana sayfaya girilir", async () => {
     const user = userEvent.setup();
-    await kur((path) =>
+    await setup((path) =>
       path.endsWith("/auth/login")
         ? ok({
             user: { id: "1", email: "omer@example.com", displayName: "Ömer" },
@@ -75,7 +75,7 @@ describe("giriş sayfası", () => {
     // istemci de yapmıyor. Ayrım saldırgana hangi adreslerin kayıtlı
     // olduğunu söylerdi (ADR-0027 kural 12).
     const user = userEvent.setup();
-    await kur((path) =>
+    await setup((path) =>
       path.endsWith("/auth/login")
         ? {
             status: 401,
@@ -91,14 +91,14 @@ describe("giriş sayfası", () => {
     await user.type(screen.getByLabelText("Şifre"), "yanlis-sifre-123");
     await user.click(screen.getByText("Giriş yap"));
 
-    const mesaj = (await screen.findByRole("alert")).textContent;
-    expect(mesaj).toContain("e-posta ya da şifre");
+    const message = (await screen.findByRole("alert")).textContent;
+    expect(message).toContain("e-posta ya da şifre");
     // Hangi alanın yanlış olduğu SÖYLENMİYOR.
-    expect(mesaj).not.toMatch(/adres bulunamadı|kayıtlı değil|şifre yanlış/i);
+    expect(message).not.toMatch(/adres bulunamadı|kayıtlı değil|şifre yanlış/i);
   });
 
   it("şifre alanı metin olarak görünmez", async () => {
-    await kur(() => ok(null));
+    await setup(() => ok(null));
 
     expect(screen.getByLabelText("Şifre").getAttribute("type")).toBe(
       "password",
@@ -107,7 +107,7 @@ describe("giriş sayfası", () => {
 
   it("kayıt sayfasına bağlantı taşır", async () => {
     const user = userEvent.setup();
-    await kur(() => ok(null));
+    await setup(() => ok(null));
 
     await user.click(screen.getByText("Kayıt ol"));
 
@@ -132,7 +132,7 @@ describe("giriş sayfası", () => {
       return ok(null);
     });
 
-    function Tetikle() {
+    function Trigger() {
       return (
         <button
           onClick={() =>
@@ -154,7 +154,7 @@ describe("giriş sayfası", () => {
               path="/"
               element={
                 <RequireAuth>
-                  <Tetikle />
+                  <Trigger />
                 </RequireAuth>
               }
             />

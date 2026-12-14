@@ -4,12 +4,12 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 
 import { EditorToolbar } from "./EditorToolbar.jsx";
-import { EMPTY_DOC, ayniMi, isEmpty, plainText } from "./document.js";
-import { eklentiler } from "./editorSchema.js";
+import { EMPTY_DOC, isSame, isEmpty, plainText } from "./document.js";
+import { extensions } from "./editorSchema.js";
 import { MAX_TURN } from "./limits.js";
 
-// ONIZLEME, katlı halkada gösterilen metnin uzunluğu.
-const ONIZLEME = 90;
+// PREVIEW, katlı halkada gösterilen metnin uzunluğu.
+const PREVIEW = 90;
 
 // TurnEditor, tek bir halkayı yazdırır.
 //
@@ -27,26 +27,26 @@ const ONIZLEME = 90;
 // Var olan halkada ise tersi doğru — orada "kaydet" düğmesi, gövdede
 // olmayan bir adımı geri getirirdi.
 export function TurnEditor({
-  belge,
+  doc,
   tag,
   next,
-  onKaydet,
-  onSil,
-  onVazgec,
-  yerTutucu,
-  otomatikOdak,
+  onSave,
+  onDelete,
+  onCancel,
+  placeholder,
+  autoFocus,
 }) {
-  const [odakli, setOdakli] = useState(false);
-  const [katli, setKatli] = useState(false);
-  const [uyari, setUyari] = useState("");
+  const [focused, setFocused] = useState(false);
+  const [layered, setLayered] = useState(false);
+  const [warning, setWarning] = useState("");
 
-  // sonYazilan, sunucuya en son giden içerik: aynı içeriği iki kere
+  // lastWritten, sunucuya en son giden içerik: aynı içeriği iki kere
   // göndermemek için. Gövdedeki `sonYazilan` ile aynı iş.
-  const lastWritten = useRef(belge || EMPTY_DOC);
+  const lastWritten = useRef(doc || EMPTY_DOC);
 
   const editor = useEditor({
-    extensions: eklentiler(yerTutucu || "Buraya yaz…"),
-    content: belge && belge.type === "doc" ? belge : "",
+    extensions: extensions(placeholder || "Buraya yaz…"),
+    content: doc && doc.type === "doc" ? doc : "",
     editorProps: {
       attributes: {
         "aria-label": tag || "Açıklama",
@@ -60,11 +60,11 @@ export function TurnEditor({
   });
 
   useEffect(() => {
-    if (!editor || !otomatikOdak) return;
+    if (!editor || !autoFocus) return;
     editor.commands.focus("end");
-  }, [editor, otomatikOdak]);
+  }, [editor, autoFocus]);
 
-  // icerik, kutudaki metnin kaydedilebilir hâli. Kaydedilemiyorsa
+  // content, kutudaki metnin kaydedilebilir hâli. Kaydedilemiyorsa
   // sebebini `uyari`ya yazıp `null` dönüyor.
   function content() {
     if (!editor) return null;
@@ -77,8 +77,8 @@ export function TurnEditor({
     // Boşaltmak SİLME SAYILMIYOR: silmenin kendi düğmesi var. Metni
     // yanlışlıkla seçip silen kullanıcının halkası kaybolmuyor.
     if (isEmpty(newDoc)) {
-      setUyari(
-        ayniMi(lastWritten.current, EMPTY_DOC)
+      setWarning(
+        isSame(lastWritten.current, EMPTY_DOC)
           ? ""
           : "Boş açıklama kaydedilmiyor — yazdığın hâli duruyor.",
       );
@@ -86,42 +86,42 @@ export function TurnEditor({
     }
 
     if (plainText(newDoc).length > MAX_TURN) {
-      setUyari(
+      setWarning(
         `Açıklama en fazla ${MAX_TURN.toLocaleString("tr")} karakter olabilir. Kaydedilmiyor.`,
       );
       return null;
     }
 
-    setUyari("");
+    setWarning("");
     return newDoc;
   }
 
-  function birakildi() {
-    setOdakli(false);
+  function released() {
+    setFocused(false);
 
     // YENİ HALKADA ODAKLA KAYDETME YOK: kaydı "Ekle" düğmesi yapıyor.
     if (next) return;
 
     const newDoc = content();
     if (!newDoc) return;
-    if (ayniMi(newDoc, lastWritten.current)) return;
+    if (isSame(newDoc, lastWritten.current)) return;
 
     lastWritten.current = newDoc;
-    onKaydet(newDoc);
+    onSave(newDoc);
   }
 
-  function ekle() {
+  function add() {
     const newDoc = content();
     if (!newDoc) return;
 
     lastWritten.current = newDoc;
-    onKaydet(newDoc);
+    onSave(newDoc);
   }
 
-  // onizleme, katlıyken etiketin yanında duran metin.
-  const text = plainText(editor ? editor.getJSON() : belge || EMPTY_DOC);
-  const onizleme =
-    text.length > ONIZLEME ? text.slice(0, ONIZLEME).trimEnd() + "…" : text;
+  // preview, katlıyken etiketin yanında duran metin.
+  const text = plainText(editor ? editor.getJSON() : doc || EMPTY_DOC);
+  const preview =
+    text.length > PREVIEW ? text.slice(0, PREVIEW).trimEnd() + "…" : text;
 
   return (
     <div className="group/halka">
@@ -133,10 +133,10 @@ export function TurnEditor({
       {tag && (
         <button
           type="button"
-          onClick={next ? undefined : () => setKatli((k) => !k)}
+          onClick={next ? undefined : () => setLayered((k) => !k)}
           disabled={!!next}
-          aria-expanded={!katli}
-          title={next ? "" : katli ? "Aç" : "Kapat"}
+          aria-expanded={!layered}
+          title={next ? "" : layered ? "Aç" : "Kapat"}
           className={
             "-mb-px flex max-w-full items-center gap-1.5 rounded-t-lg border border-threadLine bg-white px-2.5 py-1 text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-muted" +
             (next ? "" : " hover:text-accent")
@@ -144,14 +144,14 @@ export function TurnEditor({
         >
           {!next && (
             <span className="text-[0.625rem] leading-none text-muted">
-              {katli ? "▶" : "▼"}
+              {layered ? "▶" : "▼"}
             </span>
           )}
           <span className="shrink-0">{tag}</span>
 
-          {katli && onizleme && (
+          {layered && preview && (
             <span className="min-w-0 truncate font-normal normal-case tracking-normal text-muted/80">
-              — {onizleme}
+              — {preview}
             </span>
           )}
         </button>
@@ -164,7 +164,7 @@ export function TurnEditor({
 
           `onMouseDown` ile odak korunuyor: çubuğa tıklamak odağı
           halkadan alırsa basılan düğme uygulanacak bir seçim bulamaz. */}
-      {odakli && !katli && (
+      {focused && !layered && (
         <div className="mb-1" onMouseDown={(e) => e.preventDefault()}>
           <EditorToolbar editor={editor} />
         </div>
@@ -173,10 +173,10 @@ export function TurnEditor({
       {/* KATLIYKEN KUTU GİZLENİYOR, SÖKÜLMÜYOR.
           Sökülseydi editör her açılışta yeniden kurulur, imleç ve geri
           alma geçmişi sıfırlanırdı. */}
-      <div className={katli ? "hidden" : ""}>
+      <div className={layered ? "hidden" : ""}>
         <div
-          onFocus={() => setOdakli(true)}
-          onBlur={birakildi}
+          onFocus={() => setFocused(true)}
+          onBlur={released}
           className={
             "rounded-xl border border-threadLine bg-white px-3.5 py-2.5 font-content text-[1.0625rem] leading-[1.7] shadow-sm transition-colors focus-within:border-mark" +
             (tag ? " rounded-tl-none" : "")
@@ -186,27 +186,27 @@ export function TurnEditor({
         </div>
 
         <div className="mt-1.5 flex items-center gap-2">
-          {uyari && <p className="text-xs leading-5 text-muted">{uyari}</p>}
+          {warning && <p className="text-xs leading-5 text-muted">{warning}</p>}
 
           <div className="ml-auto flex items-center gap-1">
             {next && (
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={ekle}
+                onClick={add}
                 className="rounded-lg bg-mark px-3 py-1 text-xs font-medium text-white hover:opacity-90"
               >
                 Ekle
               </button>
             )}
 
-            {(onSil || onVazgec) && (
+            {(onDelete || onCancel) && (
               <button
                 type="button"
                 // Odak korunuyor: olmasa tıklama önce `onBlur`u, yani
                 // gereksiz bir kaydı tetiklerdi.
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={next ? onVazgec : onSil}
+                onClick={next ? onCancel : onDelete}
                 className="rounded-lg px-2.5 py-1 text-xs font-medium text-muted hover:bg-red-50 hover:text-red-700"
               >
                 {next ? "Vazgeç" : "Sil"}

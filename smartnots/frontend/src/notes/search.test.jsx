@@ -12,17 +12,17 @@ import { installFetch, ok } from "../test/fetchMock.js";
 import { highlightParts } from "./highlight.js";
 import { SearchBox } from "./SearchBox.jsx";
 import { SearchPage } from "./SearchPage.jsx";
-import { MODLAR, findMode, modeValid, DEFAULT_MODE } from "./searchModes.js";
+import { MODES, findMode, modeValid, DEFAULT_MODE } from "./searchModes.js";
 
-const HIT = (ek = {}) => ({
+const HIT = (extra = {}) => ({
   noteId: "6512a1b2c3d4e5f6a7b8c9d0",
   noteTitle: "Aggregate Tasarımı",
   topicName: "Mimari",
   snippet: "…bir aggregate tek transaction içinde…",
-  ...ek,
+  ...extra,
 });
 
-// aramaSunucu, arama ve etiket uçlarını taklit eder.
+// searchServer, arama ve etiket uçlarını taklit eder.
 function searchServer(opts = {}) {
   const { hits = [], total = null, tags = [] } = opts;
 
@@ -45,9 +45,9 @@ function searchServer(opts = {}) {
 function renderBox(props = {}) {
   return render(
     <SearchBox
-      onNotaGit={props.onNotaGit || (() => {})}
-      onEtikete={props.onEtikete || (() => {})}
-      onTumunuGor={props.onTumunuGor || (() => {})}
+      onGoToNote={props.onGoToNote || (() => {})}
+      onTagPick={props.onTagPick || (() => {})}
+      onSeeAll={props.onSeeAll || (() => {})}
     />,
   );
 }
@@ -59,7 +59,7 @@ describe("kapsam çipleri", () => {
     searchServer();
     renderBox();
 
-    for (const m of MODLAR) {
+    for (const m of MODES) {
       expect(screen.getByRole("button", { name: m.label })).toBeTruthy();
     }
   });
@@ -101,21 +101,21 @@ describe("kutudaki yönlendirme yazısı", () => {
     searchServer();
     renderBox();
 
-    expect(screen.getByPlaceholderText(findMode("body").ipucu)).toBeTruthy();
+    expect(screen.getByPlaceholderText(findMode("body").hint)).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Not adı" }));
-    expect(screen.getByPlaceholderText(findMode("title").ipucu)).toBeTruthy();
+    expect(screen.getByPlaceholderText(findMode("title").hint)).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Açıklama" }));
     expect(
-      screen.getByPlaceholderText(findMode("annotation").ipucu),
+      screen.getByPlaceholderText(findMode("annotation").hint),
     ).toBeTruthy();
   });
 
   it("yalnız 'Ara' yazmıyor — kapsamı söylüyor", () => {
-    for (const m of MODLAR) {
-      expect(m.ipucu).not.toBe("Ara");
-      expect(m.ipucu.length).toBeGreaterThan(8);
+    for (const m of MODES) {
+      expect(m.hint).not.toBe("Ara");
+      expect(m.hint.length).toBeGreaterThan(8);
     }
   });
 });
@@ -269,9 +269,9 @@ describe("açılır sonuç listesi", () => {
 
   it("satıra tıklamak notu açıyor ve listeyi kapatıyor", async () => {
     const user = userEvent.setup();
-    let acilan = null;
+    let opened = null;
     searchServer({ hits: [HIT()] });
-    renderBox({ onNotaGit: (id) => (acilan = id) });
+    renderBox({ onGoToNote: (id) => (opened = id) });
 
     await user.type(screen.getByRole("textbox"), "aggregate{Enter}");
     await waitFor(() => {
@@ -280,16 +280,16 @@ describe("açılır sonuç listesi", () => {
 
     await user.click(screen.getByText("Aggregate Tasarımı"));
 
-    expect(acilan).toBe(HIT().noteId);
+    expect(opened).toBe(HIT().noteId);
     expect(screen.queryByRole("listbox")).toBeNull();
   });
 
   it("sekizden fazla sonuçta 'tümünü gör' satırı çıkıyor", async () => {
     const user = userEvent.setup();
-    const sekiz = Array.from({ length: 8 }, (_, i) =>
+    const eight = Array.from({ length: 8 }, (_, i) =>
       HIT({ noteTitle: "Not " + i, noteId: "id" + i }),
     );
-    searchServer({ hits: sekiz, total: 20 });
+    searchServer({ hits: eight, total: 20 });
     renderBox();
 
     await user.type(screen.getByRole("textbox"), "aggregate{Enter}");
@@ -314,12 +314,12 @@ describe("açılır sonuç listesi", () => {
 
   it("'tümünü gör' kapsamı ve sözü yukarı bildiriyor", async () => {
     const user = userEvent.setup();
-    let cagri = null;
-    const sekiz = Array.from({ length: 8 }, (_, i) =>
+    let call = null;
+    const eight = Array.from({ length: 8 }, (_, i) =>
       HIT({ noteId: "id" + i }),
     );
-    searchServer({ hits: sekiz, total: 30 });
-    renderBox({ onTumunuGor: (mode, soz) => (cagri = { mode, soz }) });
+    searchServer({ hits: eight, total: 30 });
+    renderBox({ onSeeAll: (mode, phrase) => (call = { mode, phrase }) });
 
     await user.type(screen.getByRole("textbox"), "aggregate{Enter}");
     await waitFor(() => {
@@ -328,7 +328,7 @@ describe("açılır sonuç listesi", () => {
 
     await user.click(screen.getByText("30 sonucun tümünü gör"));
 
-    expect(cagri).toEqual({ mode: "body", soz: "aggregate" });
+    expect(call).toEqual({ mode: "body", phrase: "aggregate" });
   });
 });
 
@@ -358,8 +358,8 @@ describe("sonuç yoksa", () => {
     });
 
     // Boş sonuç bölümündeki öneri düğmeleri: seçili olmayan üç kapsam.
-    const oneriler = screen.getAllByRole("button", { name: "Not adı" });
-    await user.click(oneriler[oneriler.length - 1]);
+    const suggestions = screen.getAllByRole("button", { name: "Not adı" });
+    await user.click(suggestions[suggestions.length - 1]);
 
     await waitFor(() => {
       const searches = fetchMock.calls.filter((c) =>
@@ -378,16 +378,16 @@ describe("listenin kapanması", () => {
     searchServer({ hits: [HIT()] });
     renderBox();
 
-    const girdi = screen.getByRole("textbox");
-    await user.type(girdi, "aggregate{Enter}");
+    const input = screen.getByRole("textbox");
+    await user.type(input, "aggregate{Enter}");
     await waitFor(() => {
       expect(screen.getByRole("listbox")).toBeTruthy();
     });
 
-    await user.type(girdi, "{Escape}");
+    await user.type(input, "{Escape}");
 
     expect(screen.queryByRole("listbox")).toBeNull();
-    expect(girdi.value).toBe("aggregate");
+    expect(input.value).toBe("aggregate");
   });
 
   it("dışına tıklamak kapatıyor", async () => {
@@ -449,9 +449,9 @@ describe("etiket kapsamı", () => {
 
   it("etikete tıklamak o etiketin görünümünü açıyor", async () => {
     const user = userEvent.setup();
-    let acilan = null;
+    let opened = null;
     searchServer({ tags: [{ tag: "aggregate", count: 12 }] });
-    renderBox({ onEtikete: (t) => (acilan = t) });
+    renderBox({ onTagPick: (t) => (opened = t) });
 
     await user.click(screen.getByRole("button", { name: "Etiket" }));
     await user.type(screen.getByRole("textbox"), "agg{Enter}");
@@ -461,7 +461,7 @@ describe("etiket kapsamı", () => {
 
     await user.click(screen.getByText("#aggregate"));
 
-    expect(acilan).toBe("aggregate");
+    expect(opened).toBe("aggregate");
   });
 
   it("etiket adı süzmesi BÜYÜK KÜÇÜK HARFE bakmıyor", async () => {
@@ -495,19 +495,23 @@ describe("eşleşen sözün vurgulanması", () => {
     const p = highlightParts("bir aggregate tek", "aggregate");
 
     expect(p.map((x) => x.text).join("")).toBe("bir aggregate tek");
-    expect(p.filter((x) => x.vurgu).map((x) => x.text)).toEqual(["aggregate"]);
+    expect(p.filter((x) => x.highlight).map((x) => x.text)).toEqual([
+      "aggregate",
+    ]);
   });
 
   it("büyük küçük harf farkına RAĞMEN vurguluyor", () => {
     const p = highlightParts("Aggregate bir sınırdır", "aggregate");
 
-    expect(p.filter((x) => x.vurgu).map((x) => x.text)).toEqual(["Aggregate"]);
+    expect(p.filter((x) => x.highlight).map((x) => x.text)).toEqual([
+      "Aggregate",
+    ]);
   });
 
   it("Türkçe harfleri doğru katlıyor", () => {
     const p = highlightParts("Işık hızı sabittir", "IŞIK");
 
-    expect(p.filter((x) => x.vurgu).map((x) => x.text)).toEqual(["Işık"]);
+    expect(p.filter((x) => x.highlight).map((x) => x.text)).toEqual(["Işık"]);
   });
 
   it("birden çok kelimeyi ayrı ayrı vurguluyor", () => {
@@ -516,7 +520,7 @@ describe("eşleşen sözün vurgulanması", () => {
       "aggregate transaction",
     );
 
-    expect(p.filter((x) => x.vurgu).map((x) => x.text)).toEqual([
+    expect(p.filter((x) => x.highlight).map((x) => x.text)).toEqual([
       "aggregate",
       "transaction",
     ]);
@@ -525,7 +529,9 @@ describe("eşleşen sözün vurgulanması", () => {
   it("dışlanan kelimeyi vurgulamıyor", () => {
     const p = highlightParts("aggregate ve olay", "aggregate -olay");
 
-    expect(p.filter((x) => x.vurgu).map((x) => x.text)).toEqual(["aggregate"]);
+    expect(p.filter((x) => x.highlight).map((x) => x.text)).toEqual([
+      "aggregate",
+    ]);
   });
 
   it("metnin tamamını her zaman döndürüyor", () => {
@@ -551,8 +557,8 @@ describe("tam sayfa sonuç", () => {
         mode={props.mode || "body"}
         query={props.query || "aggregate"}
         onClose={props.onClose || (() => {})}
-        onNotaGit={props.onNotaGit || (() => {})}
-        onEtikete={props.onEtikete || (() => {})}
+        onGoToNote={props.onGoToNote || (() => {})}
+        onTagPick={props.onTagPick || (() => {})}
       />,
     );
   }
@@ -603,27 +609,27 @@ describe("tam sayfa sonuç", () => {
 
   it("Esc kapatıyor", async () => {
     const user = userEvent.setup();
-    let kapandi = false;
+    let wasClosed = false;
     searchServer({ hits: [HIT()] });
-    renderPage2({ onClose: () => (kapandi = true) });
+    renderPage2({ onClose: () => (wasClosed = true) });
 
     await user.keyboard("{Escape}");
 
-    expect(kapandi).toBe(true);
+    expect(wasClosed).toBe(true);
   });
 
   it("satıra tıklamak notu açıyor", async () => {
     const user = userEvent.setup();
-    let acilan = null;
+    let opened = null;
     searchServer({ hits: [HIT()] });
-    renderPage2({ onNotaGit: (id) => (acilan = id) });
+    renderPage2({ onGoToNote: (id) => (opened = id) });
 
     await waitFor(() => {
       expect(screen.getByText("Aggregate Tasarımı")).toBeTruthy();
     });
     await user.click(screen.getByText("Aggregate Tasarımı"));
 
-    expect(acilan).toBe(HIT().noteId);
+    expect(opened).toBe(HIT().noteId);
   });
 });
 
@@ -631,7 +637,7 @@ describe("tam sayfa sonuç", () => {
 
 describe("kapsam listesi", () => {
   it("dört kapsam sabit sırayla", () => {
-    expect(MODLAR.map((m) => m.value)).toEqual([
+    expect(MODES.map((m) => m.value)).toEqual([
       "title",
       "body",
       "annotation",
@@ -640,10 +646,10 @@ describe("kapsam listesi", () => {
   });
 
   it("saklanan değerler İngilizce, görünen adlar Türkçe", () => {
-    for (const m of MODLAR) {
+    for (const m of MODES) {
       expect(m.value).toMatch(/^[a-z]+$/);
     }
-    expect(MODLAR.map((m) => m.label)).toEqual([
+    expect(MODES.map((m) => m.label)).toEqual([
       "Not adı",
       "Not",
       "Açıklama",

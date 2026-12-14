@@ -13,20 +13,20 @@ import { useEffect, useState } from "react";
 // Kutu adresi NORMAL BOYUTTA gösteriyor ve içindeki bağlantı gerçek bir
 // bağlantı — tuş kombinasyonu bilmeye gerek kalmıyor.
 export function LinkBubble({ editor }) {
-  const [durum, setDurum] = useState(null);
+  const [status, setStatus] = useState(null);
 
   useEffect(() => {
     if (!editor) return;
 
-    function guncelle() {
+    function update() {
       if (!editor.isActive("link")) {
-        setDurum(null);
+        setStatus(null);
         return;
       }
 
       const href = editor.getAttributes("link").href || "";
       if (!href) {
-        setDurum(null);
+        setStatus(null);
         return;
       }
 
@@ -38,28 +38,28 @@ export function LinkBubble({ editor }) {
       const node = at?.node?.nodeType === 1 ? at.node : at?.node?.parentElement;
       const a = node?.closest?.("a[href]");
       if (!a) {
-        setDurum(null);
+        setStatus(null);
         return;
       }
 
       const r = a.getBoundingClientRect();
-      setDurum({ href, ust: r.top, sol: r.left });
+      setStatus({ href, top: r.top, left: r.left });
     }
 
-    editor.on("selectionUpdate", guncelle);
-    editor.on("transaction", guncelle);
+    editor.on("selectionUpdate", update);
+    editor.on("transaction", update);
     return () => {
-      editor.off("selectionUpdate", guncelle);
-      editor.off("transaction", guncelle);
+      editor.off("selectionUpdate", update);
+      editor.off("transaction", update);
     };
   }, [editor]);
 
-  if (!durum) return null;
+  if (!status) return null;
 
-  function duzenle() {
+  function edit() {
     const next = window.prompt(
       "Bağlantı adresi (http:// ya da https://)",
-      durum.href,
+      status.href,
     );
     if (next === null) return;
 
@@ -75,22 +75,22 @@ export function LinkBubble({ editor }) {
       // `fixed`: bağlantının ekran koordinatını doğrudan kullanıyor.
       // Kapsayıcıya göre konumlansaydı iki rayın genişliği ve sayfanın
       // kaydırması hesaba katılmak zorunda kalırdı.
-      style={{ top: Math.max(8, durum.ust - 44), left: durum.sol }}
+      style={{ top: Math.max(8, status.top - 44), left: status.left }}
       className="fixed z-40 flex max-w-[26rem] items-center gap-2 rounded-xl border border-line bg-white px-2.5 py-1.5 text-xs shadow-xl"
     >
       <a
-        href={durum.href}
+        href={status.href}
         target="_blank"
         rel="noopener noreferrer"
         className="min-w-0 flex-1 truncate text-accent underline"
-        title={durum.href}
+        title={status.href}
       >
-        {durum.href}
+        {status.href}
       </a>
 
       <button
         type="button"
-        onClick={duzenle}
+        onClick={edit}
         className="shrink-0 rounded-lg px-1.5 py-1 text-muted hover:bg-card"
       >
         Düzenle

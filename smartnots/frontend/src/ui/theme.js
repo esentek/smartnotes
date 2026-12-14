@@ -8,62 +8,62 @@
 // oradan aşağı iniyor ve `bg-paper`, `text-ink` gibi bütün sınıflar
 // kendiliğinden takip ediyor. Hiçbir bileşen tema bilgisi taşımıyor.
 
-// TEMALAR, seçilebilen üç palet SABİT SIRAYLA.
+// THEMES, seçilebilen üç palet SABİT SIRAYLA.
 //
 // Sıra menüdeki sıra. `deger` CSS'teki `data-tema` değeriyle AYNI
 // sözcük; `ad` ekranda görünen.
-export const TEMALAR = [
+export const THEMES = [
   {
     value: "deniz",
     name: "Deniz",
-    ipucu: "Camgöbeği — başlangıçtaki",
+    hint: "Camgöbeği — başlangıçtaki",
   },
   {
     value: "kagit",
     name: "Kâğıt",
-    ipucu: "Nötr zemin, mavi vurgu",
+    hint: "Nötr zemin, mavi vurgu",
   },
   {
     value: "indigo",
     name: "İndigo",
-    ipucu: "Serin zemin, indigo vurgu",
+    hint: "Serin zemin, indigo vurgu",
   },
 ];
 
-// VARSAYILAN_TEMA, hiç seçim yapılmamışken geçerli olan.
+// DEFAULT_THEME, hiç seçim yapılmamışken geçerli olan.
 // Defterin bugüne kadarki görüntüsü: kimsenin ekranı bir gecede
 // değişmiyor.
 export const DEFAULT_THEME = "deniz";
 
-// ANAHTAR, tarayıcı deposundaki ad. Önek var çünkü depo aynı adres
+// STORAGE_KEY, tarayıcı deposundaki ad. Önek var çünkü depo aynı adres
 // altındaki her şeyle paylaşılıyor.
 const STORAGE_KEY = "smartnots.tema";
 
-// temaGecerli, verilen değerin üç temadan biri olduğunu söyler.
+// themeValid, verilen değerin üç temadan biri olduğunu söyler.
 //
 // Depodan gelen değer DOĞRULANIYOR, olduğu gibi alınmıyor: depoya
 // elle bir şey yazılmış olabilir ve tanınmayan bir değer sayfayı
 // renksiz bırakırdı.
 export function themeValid(value) {
-  return TEMALAR.some((t) => t.value === value);
+  return THEMES.some((t) => t.value === value);
 }
 
-// temaBul, bir değerin karşılığındaki temayı döner; tanınmayan değer
+// findTheme, bir değerin karşılığındaki temayı döner; tanınmayan değer
 // için varsayılanı.
 export function findTheme(value) {
   return (
-    TEMALAR.find((t) => t.value === value) ||
-    TEMALAR.find((t) => t.value === DEFAULT_THEME)
+    THEMES.find((t) => t.value === value) ||
+    THEMES.find((t) => t.value === DEFAULT_THEME)
   );
 }
 
-// temaOku, saklanan seçimi döner.
+// readTheme, saklanan seçimi döner.
 //
 // Depo ERİŞİLEMEZ OLABİLİR: gizli sekmede ya da çerezleri kapalı bir
 // tarayıcıda `localStorage` okumak hata atıyor. Tema bir tercih,
 // uygulamanın açılmasına engel olmamalı — hata yutuluyor ve
 // varsayılana düşülüyor.
-export function temaOku() {
+export function readTheme() {
   try {
     const value = window.localStorage.getItem(STORAGE_KEY);
     return themeValid(value) ? value : DEFAULT_THEME;
@@ -72,7 +72,7 @@ export function temaOku() {
   }
 }
 
-// temaCiz, temayı YALNIZ SAYFAYA uygular; saklamaz. Uygulanan değeri
+// applyTheme, temayı YALNIZ SAYFAYA uygular; saklamaz. Uygulanan değeri
 // döner.
 //
 // ÇİZMEK VE SAKLAMAK AYRI İKİ İŞ: menüde bir temaya tıklamak onu
@@ -80,25 +80,25 @@ export function temaOku() {
 // üçünü sırayla gezen kullanıcı, vazgeçip kapattığında en son
 // tıkladığı temayla kalırdı.
 export function applyTheme(value) {
-  const tema = themeValid(value) ? value : DEFAULT_THEME;
-  document.documentElement.dataset.tema = tema;
-  return tema;
+  const theme = themeValid(value) ? value : DEFAULT_THEME;
+  document.documentElement.dataset.tema = theme;
+  return theme;
 }
 
-// temaKaydet, temayı sayfaya uygular VE saklar. Saklanan değeri döner.
+// saveTheme, temayı sayfaya uygular VE saklar. Saklanan değeri döner.
 //
 // YAZMA BAŞARISIZ OLSA DA UYGULAMA SÜRÜYOR: tema şimdi değişiyor,
 // yalnız bir dahaki açılışta hatırlanmıyor. Saklanamadı diye ekranı
 // değiştirmemek, kullanıcının az önce tıkladığı şeyin hiç olmaması
 // demek olurdu.
-export function temaKaydet(value) {
-  const tema = applyTheme(value);
+export function saveTheme(value) {
+  const theme = applyTheme(value);
 
   try {
-    window.localStorage.setItem(STORAGE_KEY, tema);
+    window.localStorage.setItem(STORAGE_KEY, theme);
   } catch {
     // Yukarıdaki not.
   }
 
-  return tema;
+  return theme;
 }

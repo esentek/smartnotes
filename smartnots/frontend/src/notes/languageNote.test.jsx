@@ -9,16 +9,16 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installFetch, ok } from "../test/fetchMock.js";
-import { notKapisi } from "./annotationGate.js";
+import { noteGate } from "./annotationGate.js";
 import { LanguageNoteView } from "./LanguageNoteView.jsx";
 import { ThreadView } from "./ThreadView.jsx";
-import { SEMA_CUMLE, SCHEMA_WORD, promptUret } from "./languagePrompt.js";
+import { SCHEMA_SENTENCE, SCHEMA_WORD, buildPrompt } from "./languagePrompt.js";
 
 const A1 = "6512a1b2c3d4e5f6a7b8c9d0";
 
-// CUMLE_FORMU, sunucudan dönen dil notunun gerçekçi hâli.
-const CUMLE_FORMU = {
-  schemaId: SEMA_CUMLE,
+// SENTENCE_FORM, sunucudan dönen dil notunun gerçekçi hâli.
+const SENTENCE_FORM = {
+  schemaId: SCHEMA_SENTENCE,
   text: "aggregate is a cluster of domain objects",
   translation: "aggregate, alan nesnelerinin bir kümesidir",
   meaning: "Bir sınır içinde birlikte tutulan nesneler bütünü.",
@@ -28,16 +28,16 @@ const CUMLE_FORMU = {
   ],
 };
 
-const ENTRY = (ek = {}) => ({
+const ENTRY = (extra = {}) => ({
   id: A1,
   selectedText: "aggregate is a cluster",
   turns: [],
   tags: [],
-  ...ek,
+  ...extra,
 });
 
-// dilNotuHalkasi, iplikteki dil notu halkası.
-const languageNoteTurn = (form = CUMLE_FORMU) => ({
+// languageNoteTurn, iplikteki dil notu halkası.
+const languageNoteTurn = (form = SENTENCE_FORM) => ({
   id: "t-form",
   seq: 1,
   kind: "form",
@@ -51,37 +51,37 @@ const freeTurn = (id = "t1") => ({
   payload: null,
 });
 
-function renderThread(ek = {}, props = {}) {
+function renderThread(extra = {}, props = {}) {
   return render(
     <ThreadView
-      annotation={ENTRY(ek)}
-      kapi={notKapisi("n1")}
+      annotation={ENTRY(extra)}
+      gate={noteGate("n1")}
       onClose={vi.fn()}
-      onKaldir={vi.fn()}
+      onDrop={vi.fn()}
       onChanged={vi.fn()}
       {...props}
     />,
   );
 }
 
-let panoya = null;
+let toClipboard = null;
 
 // PANO TAKLİDİ userEvent.setup()'TAN SONRA kuruluyor.
 //
 // `userEvent.setup()` kendi pano taklidini `navigator.clipboard` üzerine
 // yazıyor; önce kurulan taklit sessizce eziliyor ve test "kopyalanmadı"
 // diyor. Sıra bu yönde olmak zorunda.
-function panoyuTakli(user) {
-  panoya = vi.fn(async () => {});
+function stubClipboard(user) {
+  toClipboard = vi.fn(async () => {});
   Object.defineProperty(navigator, "clipboard", {
-    value: { ...navigator.clipboard, writeText: panoya },
+    value: { ...navigator.clipboard, writeText: toClipboard },
     configurable: true,
   });
   return user;
 }
 
 beforeEach(() => {
-  panoya = null;
+  toClipboard = null;
 });
 
 afterEach(() => {
@@ -92,12 +92,16 @@ afterEach(() => {
 
 describe("prompt üretimi", () => {
   it("METİN BOŞKEN prompt üretilmiyor", () => {
-    expect(promptUret(SEMA_CUMLE, "", "sorum")).toBe("");
-    expect(promptUret(SEMA_CUMLE, "   ", "sorum")).toBe("");
+    expect(buildPrompt(SCHEMA_SENTENCE, "", "sorum")).toBe("");
+    expect(buildPrompt(SCHEMA_SENTENCE, "   ", "sorum")).toBe("");
   });
 
   it("CÜMLE ŞEMASI JSON biçimini ve kümülatif kuralı söylüyor", () => {
-    const p = promptUret(SEMA_CUMLE, "aggregate is a cluster", "ne demek");
+    const p = buildPrompt(
+      SCHEMA_SENTENCE,
+      "aggregate is a cluster",
+      "ne demek",
+    );
 
     expect(p).toContain('"schemaId": "sentence"');
     expect(p).toContain('"translation"');
@@ -109,7 +113,7 @@ describe("prompt üretimi", () => {
   });
 
   it("KELİME ŞEMASI çok sözcüklü deyimi ayrıca soruyor", () => {
-    const p = promptUret(SCHEMA_WORD, "cluster of", "");
+    const p = buildPrompt(SCHEMA_WORD, "cluster of", "");
 
     expect(p).toContain('"schemaId": "word"');
     expect(p).toContain('"words"');
@@ -121,7 +125,7 @@ describe("prompt üretimi", () => {
     // Takip sorusu için ayrı bir prompt ÜRETİLMİYOR. Problemi bu satır
     // zaten çözüyor ve kullanıcı ikinci soruyu sohbet penceresinde
     // yazıyor, uygulamaya dönmüyor.
-    const p = promptUret(SEMA_CUMLE, "aggregate", "ne demek");
+    const p = buildPrompt(SCHEMA_SENTENCE, "aggregate", "ne demek");
 
     expect(p).toMatch(/BÜTÜN cevaplarında bu biçimi kullan/);
     expect(p).toMatch(/Takip sorusu/);
@@ -174,17 +178,17 @@ describe("giriş noktası", () => {
 // --- Prompt kutusu ---
 
 describe("prompt kutusu", () => {
-  const kutuyuAc = async (user, ek = {}) => {
-    renderThread(ek);
+  const openBox = async (user, extra = {}) => {
+    renderThread(extra);
     await user.click(
-      screen.getByText(ek.turns ? "Yeni dil promptu" : "Dil notu ekle"),
+      screen.getByText(extra.turns ? "Yeni dil promptu" : "Dil notu ekle"),
     );
     await user.click(screen.getByText("Promptu hazırla"));
   };
 
   it("ŞEMA SEÇİLMEDEN alanlar çıkmıyor", async () => {
     const user = userEvent.setup();
-    await kutuyuAc(user);
+    await openBox(user);
 
     expect(screen.getByText("Cümle")).toBeTruthy();
     expect(screen.getByText("Kelime / deyim")).toBeTruthy();
@@ -193,7 +197,7 @@ describe("prompt kutusu", () => {
 
   it("ŞEMA SEÇİLİNCE o şemanın alanları açılıyor", async () => {
     const user = userEvent.setup();
-    await kutuyuAc(user);
+    await openBox(user);
 
     await user.click(screen.getByText("Cümle"));
     expect(screen.getByText("Anlamadığın cümle")).toBeTruthy();
@@ -204,7 +208,7 @@ describe("prompt kutusu", () => {
 
   it("SEÇİLEN METİN kutuya hazır geliyor", async () => {
     const user = userEvent.setup();
-    await kutuyuAc(user);
+    await openBox(user);
     await user.click(screen.getByText("Cümle"));
 
     const field = screen.getByPlaceholderText(
@@ -215,7 +219,7 @@ describe("prompt kutusu", () => {
 
   it("METİN BOŞKEN prompt gösterilmiyor", async () => {
     const user = userEvent.setup();
-    await kutuyuAc(user);
+    await openBox(user);
     await user.click(screen.getByText("Cümle"));
 
     // Seçilen metin hazır geldiği için ÖNCE TEMİZLENİYOR.
@@ -228,7 +232,7 @@ describe("prompt kutusu", () => {
 
   it("METİN YAZILINCA prompt beliriyor ve SALT OKUNUR", async () => {
     const user = userEvent.setup();
-    await kutuyuAc(user);
+    await openBox(user);
     await user.click(screen.getByText("Cümle"));
 
     await user.type(
@@ -243,8 +247,8 @@ describe("prompt kutusu", () => {
   });
 
   it("KOPYALA promptun tamamını panoya alıyor", async () => {
-    const user = panoyuTakli(userEvent.setup());
-    await kutuyuAc(user);
+    const user = stubClipboard(userEvent.setup());
+    await openBox(user);
     await user.click(screen.getByText("Cümle"));
     await user.type(
       screen.getByPlaceholderText("aggregate is a cluster of domain objects"),
@@ -253,8 +257,8 @@ describe("prompt kutusu", () => {
 
     await user.click(screen.getByText("Promptu kopyala"));
 
-    expect(panoya).toHaveBeenCalledTimes(1);
-    expect(panoya.mock.calls[0][0]).toContain("hello");
+    expect(toClipboard).toHaveBeenCalledTimes(1);
+    expect(toClipboard.mock.calls[0][0]).toContain("hello");
     expect(screen.getByText("Kopyalandı")).toBeTruthy();
   });
 
@@ -262,7 +266,7 @@ describe("prompt kutusu", () => {
     // Prompt üretmek ile cevabı almak iki ayrı iş; kutunun tek işlemi
     // kopyalamak (11 design → karar 3).
     const user = userEvent.setup();
-    await kutuyuAc(user);
+    await openBox(user);
     await user.click(screen.getByText("Cümle"));
     await user.type(
       screen.getByPlaceholderText("aggregate is a cluster of domain objects"),
@@ -275,7 +279,7 @@ describe("prompt kutusu", () => {
 
   it("KUTU SONRAKİ ADIMI yazıyor", async () => {
     const user = userEvent.setup();
-    await kutuyuAc(user);
+    await openBox(user);
 
     expect(screen.getByText(/Dil notu bölümüne yapıştırıl/)).toBeTruthy();
   });
@@ -284,22 +288,22 @@ describe("prompt kutusu", () => {
 // --- Yapıştırma ---
 
 describe("yapıştırma", () => {
-  // yapistirmayiAc, promptu kopyalayıp iplikteki yapıştırma alanına
+  // openPaste, promptu kopyalayıp iplikteki yapıştırma alanına
   // gelir — kullanıcının gerçek yolu.
   // DOĞRUDAN YOL: "Cevabım hazır" promptu hiç üretmeden yapıştırma
   // alanını açıyor. Testin panoya bağlı kalmaması için de bu yol
   // tercih ediliyor — pano taklidi tarayıcı ortamına göre değişiyor.
-  const yapistirmayiAc = async (user, ek = {}) => {
-    renderThread(ek);
+  const openPaste = async (user, extra = {}) => {
+    renderThread(extra);
     await user.click(
-      screen.getByText(ek.turns ? "Yeni dil promptu" : "Dil notu ekle"),
+      screen.getByText(extra.turns ? "Yeni dil promptu" : "Dil notu ekle"),
     );
     await user.click(screen.getByText("Cevabım hazır, yapıştıracağım"));
   };
 
   it("PROMPT ÜRETMEDEN yapıştırma alanı açılabiliyor", async () => {
     const user = userEvent.setup();
-    await yapistirmayiAc(user);
+    await openPaste(user);
 
     // Cevap günler önce alınmış olabilir; prompt üretmeye zorlanmıyor.
     expect(screen.queryByLabelText("Üretilen prompt")).toBeNull();
@@ -307,7 +311,7 @@ describe("yapıştırma", () => {
   });
 
   it("KOPYALAYINCA iplikte yapıştırma alanı açık geliyor", async () => {
-    const user = panoyuTakli(userEvent.setup());
+    const user = stubClipboard(userEvent.setup());
     renderThread();
     await user.click(screen.getByText("Dil notu ekle"));
     await user.click(screen.getByText("Promptu hazırla"));
@@ -344,7 +348,7 @@ describe("yapıştırma", () => {
     expect(req.init.method).toBe("PUT");
 
     const body = JSON.parse(req.init.body);
-    expect(body.schemaId).toBe(SEMA_CUMLE);
+    expect(body.schemaId).toBe(SCHEMA_SENTENCE);
     // HAM METİN gidiyor: ayrıştırma sunucuda.
     expect(body.pasted).toBe('{"text":"a"}');
   });
@@ -352,7 +356,7 @@ describe("yapıştırma", () => {
   it("BOŞ YAPIŞTIRMADA istek atılmıyor", async () => {
     const user = userEvent.setup();
     const { calls } = installFetch(() => ok({ id: "n1" }));
-    await yapistirmayiAc(user);
+    await openPaste(user);
 
     await user.click(screen.getByText("Ekle"));
 
@@ -373,7 +377,7 @@ describe("yapıştırma", () => {
         message: "Yapıştırdığın metinde dil notu bulunamadı.",
       },
     }));
-    await yapistirmayiAc(user);
+    await openPaste(user);
 
     await user.type(
       screen.getByPlaceholderText(/JSON bloğu dahil/),
@@ -409,7 +413,7 @@ describe("yapıştırma", () => {
 
 describe("dil notunun çizimi", () => {
   it("BAŞ ALANLARI kendi kutularında ve alan sırasında", () => {
-    render(<LanguageNoteView form={CUMLE_FORMU} />);
+    render(<LanguageNoteView form={SENTENCE_FORM} />);
 
     const ing = screen.getByText("İngilizce:");
     const tr = screen.getByText("Türkçe:");
@@ -417,15 +421,15 @@ describe("dil notunun çizimi", () => {
     expect(
       ing.compareDocumentPosition(tr) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(screen.getByText(CUMLE_FORMU.text)).toBeTruthy();
-    expect(screen.getByText(CUMLE_FORMU.meaning)).toBeTruthy();
+    expect(screen.getByText(SENTENCE_FORM.text)).toBeTruthy();
+    expect(screen.getByText(SENTENCE_FORM.meaning)).toBeTruthy();
   });
 
   it("ALAN SIRASI DEĞİŞİNCE kutular o sırada çiziliyor", () => {
     render(
       <LanguageNoteView
         form={{
-          ...CUMLE_FORMU,
+          ...SENTENCE_FORM,
           fieldOrder: ["meaning", "text", "translation"],
         }}
       />,
@@ -441,14 +445,14 @@ describe("dil notunun çizimi", () => {
   });
 
   it("EKSİK ALAN için boş kutu çizilmiyor", () => {
-    render(<LanguageNoteView form={{ ...CUMLE_FORMU, meaning: "" }} />);
+    render(<LanguageNoteView form={{ ...SENTENCE_FORM, meaning: "" }} />);
 
     expect(screen.queryByText("Açıklama:")).toBeNull();
     expect(screen.getByText("İngilizce:")).toBeTruthy();
   });
 
   it("KAYITTA soru, başlık ve cevap birlikte görünüyor", () => {
-    render(<LanguageNoteView form={CUMLE_FORMU} />);
+    render(<LanguageNoteView form={SENTENCE_FORM} />);
 
     expect(screen.getByText("of edatı")).toBeTruthy();
     // Soru da çiziliyor: cevap tek başına neye cevap olduğunu söylemiyor.
@@ -457,7 +461,7 @@ describe("dil notunun çizimi", () => {
   });
 
   it("KAYITSIZ FORM yalnız başıyla çiziliyor", () => {
-    render(<LanguageNoteView form={{ ...CUMLE_FORMU, entries: [] }} />);
+    render(<LanguageNoteView form={{ ...SENTENCE_FORM, entries: [] }} />);
 
     expect(screen.getByText("İngilizce:")).toBeTruthy();
     expect(screen.queryByText("of edatı")).toBeNull();
@@ -505,7 +509,7 @@ describe("dil notunun çizimi", () => {
     render(
       <LanguageNoteView
         form={{
-          ...CUMLE_FORMU,
+          ...SENTENCE_FORM,
           entries: [
             { title: "gramer kaydı", question: "neden of alıyor", answer: "a" },
             {
@@ -519,11 +523,11 @@ describe("dil notunun çizimi", () => {
       />,
     );
 
-    const grup = screen.getByText("Gramer");
+    const group = screen.getByText("Gramer");
     const rest = screen.getByText("Gruplanmamış");
 
     expect(
-      grup.compareDocumentPosition(rest) & Node.DOCUMENT_POSITION_FOLLOWING,
+      group.compareDocumentPosition(rest) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(screen.getByText("gramer kaydı")).toBeTruthy();
     expect(screen.getByText("serbest kayıt")).toBeTruthy();
@@ -531,12 +535,12 @@ describe("dil notunun çizimi", () => {
 
   it("İŞARETLEME GÖRÜNÜMLÜ metin düz yazı kalıyor", () => {
     // İçerik güvenilmeyen kaynaktan geliyor; HTML olarak çizilmemeli.
-    const kotu = '<img src=x onerror="alert(1)">';
+    const bad = '<img src=x onerror="alert(1)">';
     const { container } = render(
-      <LanguageNoteView form={{ ...CUMLE_FORMU, meaning: kotu }} />,
+      <LanguageNoteView form={{ ...SENTENCE_FORM, meaning: bad }} />,
     );
 
-    expect(screen.getByText(kotu)).toBeTruthy();
+    expect(screen.getByText(bad)).toBeTruthy();
     expect(container.querySelector("img")).toBeNull();
   });
 });
@@ -639,7 +643,7 @@ describe("ipliğin parçaları", () => {
 // --- Formun düzeni ---
 
 describe("formun düzeni", () => {
-  const duzeniAc = async (user) => {
+  const openLayout = async (user) => {
     renderThread({ turns: [languageNoteTurn()] });
     await user.click(screen.getByText("Dil notu"));
     await user.click(screen.getByText("Düzeni değiştir"));
@@ -648,7 +652,7 @@ describe("formun düzeni", () => {
   it("KUTU SIRASI taşınıp kaydedilebiliyor", async () => {
     const user = userEvent.setup();
     const { calls } = installFetch(() => ok({ id: "n1", annotations: [] }));
-    await duzeniAc(user);
+    await openLayout(user);
 
     await user.click(screen.getByLabelText("Türkçe kutusunu yukarı taşı"));
     await user.click(screen.getByText("Kaydet"));
@@ -668,7 +672,7 @@ describe("formun düzeni", () => {
   it("GRUP AÇILIP kayıt o gruba alınabiliyor", async () => {
     const user = userEvent.setup();
     const { calls } = installFetch(() => ok({ id: "n1", annotations: [] }));
-    await duzeniAc(user);
+    await openLayout(user);
 
     await user.type(screen.getByPlaceholderText(/Yeni grup başlığı/), "Gramer");
     // DÜĞMEYE GÖRE: "Grup aç" açıklama metninde de geçiyor.
@@ -690,7 +694,7 @@ describe("formun düzeni", () => {
 
   it("GRUP İÇİNDE kayıt sıralama yolu sunulmuyor", async () => {
     const user = userEvent.setup();
-    await duzeniAc(user);
+    await openLayout(user);
 
     // Kutu ve grup için ok var; kayıt için YOK.
     expect(screen.queryByLabelText(/kaydını yukarı taşı/)).toBeNull();
@@ -704,7 +708,7 @@ describe("formun düzeni", () => {
     renderThread({
       turns: [
         languageNoteTurn({
-          ...CUMLE_FORMU,
+          ...SENTENCE_FORM,
           groups: [{ title: "Gramer", questions: ["neden of alıyor"] }],
         }),
       ],
@@ -735,7 +739,7 @@ describe("dil notunun adı", () => {
 
   it("AD VERİLMİŞSE başlıkta o yazıyor", () => {
     renderThread({
-      turns: [languageNoteTurn({ ...CUMLE_FORMU, label: "cluster kalıbı" })],
+      turns: [languageNoteTurn({ ...SENTENCE_FORM, label: "cluster kalıbı" })],
     });
 
     // Ad artık "—" öneki olmadan, BÜYÜK puntoda yazılıyor.

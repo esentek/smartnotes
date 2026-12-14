@@ -24,50 +24,50 @@
 // vurgulu zemin alacağına karar veriliyor, yani süs. Kullanıcı
 // "aggregate" arayıp cümle "Aggregate" ile başlıyorsa vurgunun
 // kaybolması anlamsız olurdu.
-const katla = (s) => s.toLocaleLowerCase("tr");
+const fold = (s) => s.toLocaleLowerCase("tr");
 
-// vurgulamaParcalari, metni vurgulu ve vurgusuz parçalara böler.
+// highlightParts, metni vurgulu ve vurgusuz parçalara böler.
 //
 // Dönen dizi her zaman metnin TAMAMINI taşıyor: parçalar uç uca
 // eklendiğinde özgün metin çıkıyor. Bir parça kaybolsaydı kullanıcı
 // eksik bir cümle okurdu.
 export function highlightParts(text, query) {
-  const tam = text || "";
-  if (!tam) return [];
+  const exact = text || "";
+  if (!exact) return [];
 
   const words2 = queryWords(query);
-  if (words2.length === 0) return [{ text: tam, vurgu: false }];
+  if (words2.length === 0) return [{ text: exact, highlight: false }];
 
-  const katlanmis = katla(tam);
+  const folded = fold(exact);
 
   // Hangi harf hangi kelimenin içinde kalıyor: önce işaretleniyor,
   // sonra komşu işaretler tek parçaya birleştiriliyor. Kelime kelime
   // kesmek, iç içe geçen eşleşmelerde parçaları bölerdi.
-  const mark = new Array(tam.length).fill(false);
+  const mark = new Array(exact.length).fill(false);
 
   for (const word of words2) {
-    const k = katla(word);
+    const k = fold(word);
     if (!k) continue;
 
     // KATLANMIŞ METİN ÖZGÜNÜYLE AYNI UZUNLUKTA OLMAYABİLİR: Türkçe'de
     // `İ` harfi küçültülürken bazı tarayıcılarda iki kod birimine
     // dönüşüyor. Uzunluk kaydıysa vurgu yapmıyoruz — yanlış yeri
     // boyamaktansa hiç boyamamak iyidir.
-    if (katlanmis.length !== tam.length) {
-      return [{ text: tam, vurgu: false }];
+    if (folded.length !== exact.length) {
+      return [{ text: exact, highlight: false }];
     }
 
-    let i = katlanmis.indexOf(k);
+    let i = folded.indexOf(k);
     while (i !== -1) {
       for (let j = i; j < i + k.length; j++) mark[j] = true;
-      i = katlanmis.indexOf(k, i + k.length);
+      i = folded.indexOf(k, i + k.length);
     }
   }
 
-  return birlestir(tam, mark);
+  return merge(exact, mark);
 }
 
-// sorguKelimeleri, sorgudan aranacak kelimeleri çıkarır.
+// queryWords, sorgudan aranacak kelimeleri çıkarır.
 //
 // Metin aramasının işaretleri atılıyor: tırnak bir öbeği, baştaki
 // eksi bir dışlamayı anlatıyor ve ikisi de metnin içinde geçmiyor.
@@ -79,14 +79,14 @@ function queryWords(query) {
     .filter((k) => k && !k.startsWith("-"));
 }
 
-// birlestir, işaretli harfleri komşularıyla tek parçaya toplar.
-function birlestir(tam, mark) {
+// merge, işaretli harfleri komşularıyla tek parçaya toplar.
+function merge(exact, mark) {
   const parts = [];
   let head = 0;
 
-  for (let i = 1; i <= tam.length; i++) {
-    if (i === tam.length || mark[i] !== mark[head]) {
-      parts.push({ text: tam.slice(head, i), vurgu: mark[head] });
+  for (let i = 1; i <= exact.length; i++) {
+    if (i === exact.length || mark[i] !== mark[head]) {
+      parts.push({ text: exact.slice(head, i), highlight: mark[head] });
       head = i;
     }
   }

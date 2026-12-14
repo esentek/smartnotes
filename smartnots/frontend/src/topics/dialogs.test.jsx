@@ -19,9 +19,9 @@ const TREE = [
   { id: "d", parentId: "", name: "Spor" },
 ];
 
-const STATULER = [{ value: "to-read", label: "Okunacaklar" }];
+const STATUSES = [{ value: "to-read", label: "Okunacaklar" }];
 
-// hata, sunucunun reddini üretir.
+// err, sunucunun reddini üretir.
 const err = (status, code, message) => ({
   status,
   body: { code, message },
@@ -62,12 +62,12 @@ describe("Konu Başlığı Ekle penceresi", () => {
     expect(screen.queryByText(/Yazılım \/ Mimari/)).toBeNull();
 
     // Girinti derinlikle artıyor.
-    const yazilim = screen.getByText("Yazılım").closest("label");
-    const mimari = screen.getByText("Mimari").closest("label");
+    const software = screen.getByText("Yazılım").closest("label");
+    const architecture = screen.getByText("Mimari").closest("label");
     const ddd = screen.getByText("DDD").closest("label");
 
-    expect(yazilim.style.paddingLeft).toBe("12px");
-    expect(mimari.style.paddingLeft).toBe("28px");
+    expect(software.style.paddingLeft).toBe("12px");
+    expect(architecture.style.paddingLeft).toBe("28px");
     expect(ddd.style.paddingLeft).toBe("44px");
   });
 
@@ -212,8 +212,8 @@ describe("Konu Başlığı Ekle penceresi", () => {
     await user.type(screen.getByLabelText("Başlık adı"), "Derin");
     await user.click(screen.getByText("Kaydet"));
 
-    const mesaj = await screen.findByText(/20 seviye/);
-    expect(mesaj.textContent).toContain("taşıyın");
+    const message = await screen.findByText(/20 seviye/);
+    expect(message.textContent).toContain("taşıyın");
   });
 });
 
@@ -404,7 +404,7 @@ describe("silme", () => {
     render(
       <TopicsPanel
         flat={TREE}
-        statuses={STATULER}
+        statuses={STATUSES}
         selectedId={null}
         onSelect={vi.fn()}
         onReload={onReload}
@@ -553,7 +553,7 @@ describe("panel akışı", () => {
     const { rerender } = render(
       <TopicsPanel
         flat={list}
-        statuses={STATULER}
+        statuses={STATUSES}
         selectedId={null}
         onSelect={vi.fn()}
         onReload={onReload}
@@ -570,7 +570,7 @@ describe("panel akışı", () => {
     rerender(
       <TopicsPanel
         flat={list}
-        statuses={STATULER}
+        statuses={STATUSES}
         selectedId={null}
         onSelect={vi.fn()}
         onReload={onReload}
@@ -590,7 +590,7 @@ describe("panel akışı", () => {
     render(
       <TopicsPanel
         flat={TREE}
-        statuses={STATULER}
+        statuses={STATUSES}
         selectedId={null}
         onSelect={vi.fn()}
         onReload={vi.fn()}
@@ -621,7 +621,7 @@ describe("panel akışı", () => {
     render(
       <TopicsPanel
         flat={TREE}
-        statuses={STATULER}
+        statuses={STATUSES}
         selectedId={null}
         onSelect={vi.fn()}
         onReload={vi.fn()}

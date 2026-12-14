@@ -30,38 +30,38 @@ export function RegisterPage() {
   // kodIstendi, kod kutusunun açılıp açılmadığını tutar. Kutu baştan
   // görünmüyor: kullanıcı önce adresini yazıp kodu istiyor
   // (spec → "Kod gönderilince kutu açılır").
-  const [kodIstendi, setKodIstendi] = useState(false);
-  const [notice, setBildirim] = useState("");
-  const [err, setHata] = useState("");
-  const [calisiyor, setCalisiyor] = useState(false);
+  const [codeRequested, setCodeRequested] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [err, setError] = useState("");
+  const [running, setRunning] = useState(false);
 
   if (status === AUTH_AUTHENTICATED) {
     return <Navigate to="/" replace />;
   }
 
-  function degistir(field) {
+  function change(field) {
     return (e) => setForm((f) => ({ ...f, [field]: e.target.value }));
   }
 
   async function sendCode() {
-    setHata("");
-    setBildirim("");
+    setError("");
+    setNotice("");
 
     if (!form.email.trim()) {
-      setHata("Önce e-posta adresinizi yazın.");
+      setError("Önce e-posta adresinizi yazın.");
       return;
     }
 
-    setCalisiyor(true);
+    setRunning(true);
     try {
       const resp = await auth.requestCode(form.email.trim());
-      setKodIstendi(true);
+      setCodeRequested(true);
 
       // devCode YALNIZ geliştirme modunda geliyor. Üretimde alan hiç
       // gelmediği için bu dal çalışmıyor ve kullanıcıya "postanıza bakın"
       // deniyor (ADR-0030).
       if (resp?.devCode) {
-        setBildirim(
+        setNotice(
           `Geliştirme modu: e-posta gönderilmedi. Doğrulama kodunu ` +
             `${resp.devCode} olarak girin.`,
         );
@@ -69,43 +69,43 @@ export function RegisterPage() {
         // SPAM KLASÖRÜ DE SÖYLENİYOR: yeni bir gönderen adresinden gelen
         // ilk postalar çoğu sağlayıcıda oraya düşüyor ve kullanıcı kodun
         // hiç gelmediğini sanıyor.
-        setBildirim(
+        setNotice(
           "Doğrulama kodu e-posta adresinize gönderildi. " +
             "Gelen kutunuzu — gelmezse spam klasörünü — kontrol edin.",
         );
       }
     } catch (ex) {
-      setHata(ex.message || "Doğrulama kodu gönderilemedi.");
+      setError(ex.message || "Doğrulama kodu gönderilemedi.");
     } finally {
-      setCalisiyor(false);
+      setRunning(false);
     }
   }
 
-  async function kaydol(e) {
+  async function signUp(e) {
     e.preventDefault();
-    setHata("");
+    setError("");
 
     // Bu üç kontrol isteği HİÇ GÖNDERMİYOR: kullanıcı hatayı anında
     // görsün ve sunucuya boşuna gidilmesin.
     if (form.password !== form.passwordRepeat) {
-      setHata("Şifre ve şifre tekrarı eşleşmiyor.");
+      setError("Şifre ve şifre tekrarı eşleşmiyor.");
       return;
     }
     if (
       form.password.length < MIN_PASSWORD ||
       form.password.length > MAX_PASSWORD
     ) {
-      setHata(
+      setError(
         `Şifre en az ${MIN_PASSWORD}, en çok ${MAX_PASSWORD} karakter olmalı.`,
       );
       return;
     }
     if (!form.code.trim()) {
-      setHata("Doğrulama kodunu girin. Kod yoksa önce kod isteyin.");
+      setError("Doğrulama kodunu girin. Kod yoksa önce kod isteyin.");
       return;
     }
 
-    setCalisiyor(true);
+    setRunning(true);
     try {
       // ŞİFRE TEKRARI GÖNDERİLMİYOR: eşitlik bir istemci doğrulaması.
       await register({
@@ -117,16 +117,16 @@ export function RegisterPage() {
       // Kayıt oturumu AÇIK bırakıyor; yönlendirmeyi yukarıdaki Navigate
       // yapıyor.
     } catch (ex) {
-      setHata(ex.message || "Kayıt tamamlanamadı.");
+      setError(ex.message || "Kayıt tamamlanamadı.");
     } finally {
-      setCalisiyor(false);
+      setRunning(false);
     }
   }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-paper p-6">
       <form
-        onSubmit={kaydol}
+        onSubmit={signUp}
         className="w-full max-w-sm rounded-2xl border border-stone-200 bg-white/90 p-8 shadow-sm space-y-4"
       >
         <div>
@@ -143,7 +143,7 @@ export function RegisterPage() {
             name="displayName"
             autoComplete="nickname"
             value={form.displayName}
-            onChange={degistir("displayName")}
+            onChange={change("displayName")}
           />
         </label>
 
@@ -155,7 +155,7 @@ export function RegisterPage() {
             name="email"
             autoComplete="email"
             value={form.email}
-            onChange={degistir("email")}
+            onChange={change("email")}
           />
         </label>
 
@@ -175,7 +175,7 @@ export function RegisterPage() {
           name="password"
           autoComplete="new-password"
           value={form.password}
-          onChange={degistir("password")}
+          onChange={change("password")}
         />
 
         <PasswordField
@@ -183,21 +183,21 @@ export function RegisterPage() {
           name="passwordRepeat"
           autoComplete="new-password"
           value={form.passwordRepeat}
-          onChange={degistir("passwordRepeat")}
+          onChange={change("passwordRepeat")}
         />
 
         {/* Kod gönderme düğmesi ve yanında açılan kod kutusu. */}
         <div className="flex gap-2 items-end">
           <button
             type="button"
-            className={btnSoft + (kodIstendi ? "" : " flex-1")}
+            className={btnSoft + (codeRequested ? "" : " flex-1")}
             onClick={sendCode}
-            disabled={calisiyor}
+            disabled={running}
           >
             Doğrulama kodu gönder
           </button>
 
-          {kodIstendi && (
+          {codeRequested && (
             <label className="flex-1 space-y-1">
               <span className="text-sm text-stone-600">Kod</span>
               <input
@@ -207,7 +207,7 @@ export function RegisterPage() {
                 autoComplete="one-time-code"
                 aria-label="Doğrulama kodu"
                 value={form.code}
-                onChange={degistir("code")}
+                onChange={change("code")}
               />
             </label>
           )}
@@ -228,8 +228,8 @@ export function RegisterPage() {
           </p>
         )}
 
-        <button type="submit" className={btn + " w-full"} disabled={calisiyor}>
-          {calisiyor ? "Kaydediliyor…" : "Kaydol"}
+        <button type="submit" className={btn + " w-full"} disabled={running}>
+          {running ? "Kaydediliyor…" : "Kaydol"}
         </button>
 
         <p className="text-center text-sm text-stone-500">

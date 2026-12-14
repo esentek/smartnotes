@@ -26,35 +26,35 @@ export function ForgotPasswordPage() {
   const navigate = useNavigate();
 
   const [email, setEmail] = useState("");
-  const [kod, setKod] = useState("");
-  const [password, setSifre] = useState("");
-  const [sifreTekrar, setSifreTekrar] = useState("");
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [passwordAgain, setPasswordAgain] = useState("");
 
   // kodIstendi, ikinci adımın açılıp açılmadığını tutar. Kod ve şifre
   // kutuları baştan görünmüyor: kullanıcı önce adresini yazıp kod
   // istiyor.
-  const [kodIstendi, setKodIstendi] = useState(false);
-  const [notice, setBildirim] = useState("");
-  const [err, setHata] = useState("");
-  const [calisiyor, setCalisiyor] = useState(false);
+  const [codeRequested, setCodeRequested] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [err, setError] = useState("");
+  const [running, setRunning] = useState(false);
 
   if (status === AUTH_AUTHENTICATED) {
     return <Navigate to="/" replace />;
   }
 
   async function sendCode() {
-    setHata("");
-    setBildirim("");
+    setError("");
+    setNotice("");
 
     if (!email.trim()) {
-      setHata("Önce e-posta adresinizi yazın.");
+      setError("Önce e-posta adresinizi yazın.");
       return;
     }
 
-    setCalisiyor(true);
+    setRunning(true);
     try {
       await auth.requestPasswordReset(email.trim());
-      setKodIstendi(true);
+      setCodeRequested(true);
 
       // ADRESİN KAYITLI OLUP OLMADIĞI SÖYLENMİYOR. Sunucu ayrım
       // yapmıyor, istemci de yansıtmıyor — yoksa bu sayfa bir adres
@@ -63,27 +63,27 @@ export function ForgotPasswordPage() {
       // Kod YANITTA GELMİYOR, geliştirme modunda bile: bu uç dev
       // kipinde hiç çalışmıyor, hata dönüyor (ADR-0030). Kayıt
       // sayfasındaki "devCode" muhabbetinin burada karşılığı yok.
-      setBildirim(
+      setNotice(
         "Adres kayıtlıysa bir kod gönderildi. Gelen kutunuzu — gelmezse " +
           "spam klasörünü — kontrol edin.",
       );
     } catch (ex) {
-      setHata(ex.message || "Kod gönderilemedi.");
+      setError(ex.message || "Kod gönderilemedi.");
     } finally {
-      setCalisiyor(false);
+      setRunning(false);
     }
   }
 
-  async function gonder(e) {
+  async function send(e) {
     e.preventDefault();
-    setHata("");
+    setError("");
 
-    if (!kod.trim()) {
-      setHata("Doğrulama kodunu girin. Kod yoksa önce kod isteyin.");
+    if (!code.trim()) {
+      setError("Doğrulama kodunu girin. Kod yoksa önce kod isteyin.");
       return;
     }
     if (password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) {
-      setHata(
+      setError(
         `Şifre en az ${MIN_PASSWORD}, en çok ${MAX_PASSWORD} karakter olmalı.`,
       );
       return;
@@ -91,16 +91,16 @@ export function ForgotPasswordPage() {
 
     // ŞİFRE TEKRARI SUNUCUYA GİTMİYOR: eşitlik bir istemci doğrulaması.
     // Gönderilseydi şifre ağdan iki kez geçerdi.
-    if (password !== sifreTekrar) {
-      setHata("Şifreler eşleşmiyor.");
+    if (password !== passwordAgain) {
+      setError("Şifreler eşleşmiyor.");
       return;
     }
 
-    setCalisiyor(true);
+    setRunning(true);
     try {
       await auth.resetPassword({
         email: email.trim(),
-        code: kod.trim(),
+        code: code.trim(),
         password: password,
       });
 
@@ -108,15 +108,15 @@ export function ForgotPasswordPage() {
       // ve posta kutusu başka bir cihazda olabilir.
       navigate("/login", { replace: true });
     } catch (ex) {
-      setHata(ex.message || "Şifre sıfırlanamadı.");
-      setCalisiyor(false);
+      setError(ex.message || "Şifre sıfırlanamadı.");
+      setRunning(false);
     }
   }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-paper p-6">
       <form
-        onSubmit={gonder}
+        onSubmit={send}
         className="w-full max-w-sm rounded-2xl border border-stone-200 bg-white/90 p-8 shadow-sm space-y-4"
       >
         <div>
@@ -145,12 +145,12 @@ export function ForgotPasswordPage() {
           type="button"
           className={btnSoft + " w-full"}
           onClick={sendCode}
-          disabled={calisiyor}
+          disabled={running}
         >
-          {kodIstendi ? "Kodu yeniden gönder" : "Doğrulama kodu gönder"}
+          {codeRequested ? "Kodu yeniden gönder" : "Doğrulama kodu gönder"}
         </button>
 
-        {kodIstendi && (
+        {codeRequested && (
           <>
             <label className="block space-y-1">
               <span className="text-sm text-stone-600">Doğrulama kodu</span>
@@ -159,8 +159,8 @@ export function ForgotPasswordPage() {
                 inputMode="numeric"
                 name="code"
                 autoComplete="one-time-code"
-                value={kod}
-                onChange={(e) => setKod(e.target.value)}
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
               />
             </label>
 
@@ -180,15 +180,15 @@ export function ForgotPasswordPage() {
               name="password"
               autoComplete="new-password"
               value={password}
-              onChange={(e) => setSifre(e.target.value)}
+              onChange={(e) => setPassword(e.target.value)}
             />
 
             <PasswordField
               tag="Yeni şifre tekrar"
               name="passwordRepeat"
               autoComplete="new-password"
-              value={sifreTekrar}
-              onChange={(e) => setSifreTekrar(e.target.value)}
+              value={passwordAgain}
+              onChange={(e) => setPasswordAgain(e.target.value)}
             />
           </>
         )}
@@ -211,9 +211,9 @@ export function ForgotPasswordPage() {
         <button
           type="submit"
           className={btn + " w-full"}
-          disabled={calisiyor || !kodIstendi}
+          disabled={running || !codeRequested}
         >
-          {calisiyor ? "Kaydediliyor…" : "Şifremi değiştir"}
+          {running ? "Kaydediliyor…" : "Şifremi değiştir"}
         </button>
 
         <p className="text-center text-sm text-stone-500">

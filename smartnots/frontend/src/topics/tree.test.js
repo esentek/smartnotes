@@ -238,12 +238,12 @@ describe("descendantIds", () => {
   it("döngüsel veri karşısında sonsuz döngüye girmez", () => {
     // Sunucu böyle bir veri üretmiyor (döngü kontrolü var), ama istemci
     // bozuk veriyle kilitlenmemeli.
-    const dongulu = [
+    const cyclic = [
       { id: "x", parentId: "y", name: "X" },
       { id: "y", parentId: "x", name: "Y" },
     ];
 
-    expect(descendantIds(dongulu, "x")).toEqual(new Set(["y", "x"]));
+    expect(descendantIds(cyclic, "x")).toEqual(new Set(["y", "x"]));
   });
 });
 
@@ -273,9 +273,9 @@ describe("pickerRows", () => {
 
   it("ağaç sırasını korur: çocuk kendi üstünün hemen ardından gelir", () => {
     const rows = pickerRows(TREE);
-    const mimari = rows.findIndex((r) => r.name === "Mimari");
+    const architecture = rows.findIndex((r) => r.name === "Mimari");
 
-    expect(rows[mimari + 1].name).toBe("DDD");
+    expect(rows[architecture + 1].name).toBe("DDD");
   });
 
   it("exclude verilen konu başlığı listede yok", () => {
@@ -323,15 +323,15 @@ describe("topicPath", () => {
 
   it("zincirde kayıp halka varsa bulunan kadarını yazar", () => {
     // Yetim kayıt: üst başlığı listede yok. Döngüye girmemeli.
-    const yetim = [{ id: "x", parentId: "kayip", name: "Tek" }];
+    const orphan = [{ id: "x", parentId: "kayip", name: "Tek" }];
 
-    expect(topicPath(yetim, "x")).toBe("Tek");
+    expect(topicPath(orphan, "x")).toBe("Tek");
   });
 
   it("kendi kendine üst olan bozuk kayıtta döngüye girmez", () => {
-    const dongu = [{ id: "x", parentId: "x", name: "Tek" }];
+    const loop = [{ id: "x", parentId: "x", name: "Tek" }];
 
     // 64 adımla sınırlı: donmuyor, bir dize dönüyor.
-    expect(typeof topicPath(dongu, "x")).toBe("string");
+    expect(typeof topicPath(loop, "x")).toBe("string");
   });
 });

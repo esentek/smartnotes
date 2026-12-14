@@ -14,9 +14,9 @@ beforeEach(() => {
   resetForTests();
 });
 
-// kur, sayfayı açar. Açılıştaki /me çağrısı 401 dönüyor: şifresini
+// setup, sayfayı açar. Açılıştaki /me çağrısı 401 dönüyor: şifresini
 // unutan kişinin oturumu zaten yok.
-async function kur(handler) {
+async function setup(handler) {
   const mock = installFetch((path, init) => {
     if (path.endsWith("/me")) return unauthorized("auth.no_session");
     return handler(path, init);
@@ -40,7 +40,7 @@ async function kur(handler) {
   return mock;
 }
 
-// kodAl, birinci adımı tamamlar: adresi yazar ve kodu ister.
+// getCode, birinci adımı tamamlar: adresi yazar ve kodu ister.
 async function getCode(user, address = "omer@example.com") {
   await user.type(screen.getByLabelText("E-posta"), address);
   await user.click(screen.getByText("Doğrulama kodu gönder"));
@@ -48,13 +48,13 @@ async function getCode(user, address = "omer@example.com") {
 }
 
 const CODE_PATH = "/auth/password-reset-codes";
-const SIFIRLAMA_YOLU = "/auth/password-reset";
+const RESET_PATH = "/auth/password-reset";
 
 describe("form yapısı", () => {
   it("baştan yalnız adres kutusu görünür", async () => {
     // Kod ve şifre kutuları İKİNCİ adımda açılıyor; kullanıcı önce
     // adresini yazıp kod istiyor.
-    await kur(() => ok(null));
+    await setup(() => ok(null));
 
     expect(screen.getByLabelText("E-posta")).toBeTruthy();
     expect(screen.queryByLabelText("Doğrulama kodu")).toBeNull();
@@ -63,14 +63,14 @@ describe("form yapısı", () => {
   });
 
   it("kod istenmeden gönder düğmesi basılamaz", async () => {
-    await kur(() => ok(null));
+    await setup(() => ok(null));
 
     expect(screen.getByText("Şifremi değiştir").disabled).toBe(true);
   });
 
   it("kod gelince üç kutu birden açılır", async () => {
     const user = userEvent.setup();
-    await kur(() => ok({}));
+    await setup(() => ok({}));
 
     await getCode(user);
 
@@ -84,7 +84,7 @@ describe("form yapısı", () => {
 describe("kod isteme", () => {
   it("adres yazılmadan istek GÖNDERİLMEZ", async () => {
     const user = userEvent.setup();
-    const { calls } = await kur(() => ok(null));
+    const { calls } = await setup(() => ok(null));
 
     await user.click(screen.getByText("Doğrulama kodu gönder"));
 
@@ -94,7 +94,7 @@ describe("kod isteme", () => {
 
   it("adres yalnız e-posta alanıyla gönderilir", async () => {
     const user = userEvent.setup();
-    const { calls } = await kur(() => ok({}));
+    const { calls } = await setup(() => ok({}));
 
     await getCode(user);
 
@@ -107,7 +107,7 @@ describe("kod isteme", () => {
     // da ayrım yapmıyor. Yapsaydı bu sayfa bir adres doğrulama aracına
     // dönerdi (ADR-0027 kural 40).
     const user = userEvent.setup();
-    await kur(() => ok({}));
+    await setup(() => ok({}));
 
     await getCode(user);
 
@@ -121,7 +121,7 @@ describe("kod isteme", () => {
     // Bu uç dev kipinde hiç çalışmıyor: gerçek posta gönderimi yoksa
     // kodu kullanıcıya ulaştıracak bir yol da yok (ADR-0030).
     const user = userEvent.setup();
-    await kur((path) =>
+    await setup((path) =>
       path.endsWith(CODE_PATH)
         ? {
             status: 503,
@@ -145,9 +145,9 @@ describe("kod isteme", () => {
 });
 
 describe("istemci doğrulaması isteği engeller", () => {
-  async function denemeyeHazirla() {
+  async function prepareAttempt() {
     const user = userEvent.setup();
-    const mock = await kur((path) =>
+    const mock = await setup((path) =>
       path.endsWith(CODE_PATH) ? ok({}) : ok(null),
     );
     await getCode(user);
@@ -155,7 +155,7 @@ describe("istemci doğrulaması isteği engeller", () => {
   }
 
   it("kod kutusu boşken sıfırlama GÖNDERİLMEZ", async () => {
-    const { user, calls } = await denemeyeHazirla();
+    const { user, calls } = await prepareAttempt();
 
     await user.type(screen.getByLabelText("Yeni şifre"), "yenisifre123");
     await user.type(screen.getByLabelText("Yeni şifre tekrar"), "yenisifre123");
@@ -164,13 +164,11 @@ describe("istemci doğrulaması isteği engeller", () => {
     expect(screen.getByRole("alert").textContent).toContain(
       "Doğrulama kodunu girin",
     );
-    expect(calls.filter((c) => c.path.endsWith(SIFIRLAMA_YOLU))).toHaveLength(
-      0,
-    );
+    expect(calls.filter((c) => c.path.endsWith(RESET_PATH))).toHaveLength(0);
   });
 
   it("kısa şifre sunucuya GÖNDERİLMEZ", async () => {
-    const { user, calls } = await denemeyeHazirla();
+    const { user, calls } = await prepareAttempt();
 
     await user.type(screen.getByLabelText("Doğrulama kodu"), "11111");
     await user.type(screen.getByLabelText("Yeni şifre"), "kisa");
@@ -178,13 +176,11 @@ describe("istemci doğrulaması isteği engeller", () => {
     await user.click(screen.getByText("Şifremi değiştir"));
 
     expect(screen.getByRole("alert").textContent).toContain("en az 10");
-    expect(calls.filter((c) => c.path.endsWith(SIFIRLAMA_YOLU))).toHaveLength(
-      0,
-    );
+    expect(calls.filter((c) => c.path.endsWith(RESET_PATH))).toHaveLength(0);
   });
 
   it("şifre tekrarı eşleşmezse sıfırlama GÖNDERİLMEZ", async () => {
-    const { user, calls } = await denemeyeHazirla();
+    const { user, calls } = await prepareAttempt();
 
     await user.type(screen.getByLabelText("Doğrulama kodu"), "11111");
     await user.type(screen.getByLabelText("Yeni şifre"), "yenisifre123");
@@ -192,16 +188,14 @@ describe("istemci doğrulaması isteği engeller", () => {
     await user.click(screen.getByText("Şifremi değiştir"));
 
     expect(screen.getByRole("alert").textContent).toContain("eşleşmiyor");
-    expect(calls.filter((c) => c.path.endsWith(SIFIRLAMA_YOLU))).toHaveLength(
-      0,
-    );
+    expect(calls.filter((c) => c.path.endsWith(RESET_PATH))).toHaveLength(0);
   });
 });
 
 describe("sıfırlamanın tamamlanması", () => {
-  async function sifirla(handler) {
+  async function reset(handler) {
     const user = userEvent.setup();
-    const mock = await kur(handler);
+    const mock = await setup(handler);
     await getCode(user);
     await user.type(screen.getByLabelText("Doğrulama kodu"), "11111");
     await user.type(screen.getByLabelText("Yeni şifre"), "yenisifre123");
@@ -213,15 +207,15 @@ describe("sıfırlamanın tamamlanması", () => {
   it("şifre tekrarı sunucuya GÖNDERİLMEZ", async () => {
     // İki kutunun eşitliği bir istemci doğrulaması. Gönderilseydi şifre
     // ağdan iki kez geçerdi.
-    const { calls } = await sifirla((path) =>
-      path.endsWith(CODE_PATH) || path.endsWith(SIFIRLAMA_YOLU)
+    const { calls } = await reset((path) =>
+      path.endsWith(CODE_PATH) || path.endsWith(RESET_PATH)
         ? ok({ ok: true })
         : ok(null),
     );
 
     await waitFor(() => screen.getByText("Giriş sayfası"));
 
-    const req = calls.find((c) => c.path.endsWith(SIFIRLAMA_YOLU));
+    const req = calls.find((c) => c.path.endsWith(RESET_PATH));
     const body = JSON.parse(req.init.body);
     expect(body.passwordRepeat).toBeUndefined();
     expect(Object.keys(body).sort()).toEqual(["code", "email", "password"]);
@@ -230,8 +224,8 @@ describe("sıfırlamanın tamamlanması", () => {
   it("şifre değişince OTURUM AÇILMAZ, girişe dönülür", async () => {
     // Sunucu da oturum açmıyor: kod posta kutusundan geldi ve posta
     // kutusu başka bir cihazda olabilir.
-    await sifirla((path) =>
-      path.endsWith(CODE_PATH) || path.endsWith(SIFIRLAMA_YOLU)
+    await reset((path) =>
+      path.endsWith(CODE_PATH) || path.endsWith(RESET_PATH)
         ? ok({ ok: true })
         : ok(null),
     );
@@ -240,9 +234,9 @@ describe("sıfırlamanın tamamlanması", () => {
   });
 
   it("yanlış kod kullanıcıya gösterilir ve formda kalınır", async () => {
-    await sifirla((path) => {
+    await reset((path) => {
       if (path.endsWith(CODE_PATH)) return ok({});
-      if (path.endsWith(SIFIRLAMA_YOLU)) {
+      if (path.endsWith(RESET_PATH)) {
         return {
           status: 400,
           body: {

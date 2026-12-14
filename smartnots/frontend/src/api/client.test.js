@@ -51,20 +51,20 @@ describe("istek gönderme", () => {
 
 describe("oturum sönmesi", () => {
   it("session_expired görünce bir kez yeniler ve isteği tekrarlar", async () => {
-    let meCagrisi = 0;
+    let meCall = 0;
 
     const { calls } = installFetch((path) => {
       if (path.endsWith("/auth/refresh")) return ok(null);
-      meCagrisi++;
+      meCall++;
       // İlk çağrı sönmüş, ikincisi başarılı.
-      return meCagrisi === 1
+      return meCall === 1
         ? unauthorized("auth.session_expired")
         : ok({ email: "omer@example.com" });
     });
 
-    const sonuc = await request("/me");
+    const result = await request("/me");
 
-    expect(sonuc).toEqual({ email: "omer@example.com" });
+    expect(result).toEqual({ email: "omer@example.com" });
     expect(calls.map((c) => c.path)).toEqual([
       "/api/v1/me",
       "/api/v1/auth/refresh",
@@ -85,9 +85,9 @@ describe("oturum sönmesi", () => {
   });
 
   it("yenileme başarısız olursa oturumu kapatır", async () => {
-    let kapandi = false;
+    let wasClosed = false;
     setSessionLostHandler(() => {
-      kapandi = true;
+      wasClosed = true;
     });
 
     installFetch((path) =>
@@ -98,7 +98,7 @@ describe("oturum sönmesi", () => {
 
     await expect(request("/me")).rejects.toThrow();
 
-    expect(kapandi).toBe(true);
+    expect(wasClosed).toBe(true);
   });
 
   it("no_session görünce DE yenileme dener", async () => {
@@ -117,9 +117,9 @@ describe("oturum sönmesi", () => {
         : ok({ email: "omer@example.com" });
     });
 
-    const sonuc = await request("/me");
+    const result = await request("/me");
 
-    expect(sonuc).toEqual({ email: "omer@example.com" });
+    expect(result).toEqual({ email: "omer@example.com" });
     expect(calls.map((c) => c.path)).toEqual([
       "/api/v1/me",
       "/api/v1/auth/refresh",
@@ -137,7 +137,7 @@ describe("tek uçuşlu yenileme", () => {
     //
     // Yani tek uçuş olmazsa NORMAL KULLANIM kullanıcıyı attırıyor
     // (design → karar 12).
-    const sonmus = new Set([
+    const expired = new Set([
       "/api/v1/a",
       "/api/v1/b",
       "/api/v1/c",
@@ -153,10 +153,10 @@ describe("tek uçuşlu yenileme", () => {
         // sınanabiliyor.
         await new Promise((r) => setTimeout(r, 10));
         // Yenileme bitince bütün yollar tekrar geçerli.
-        sonmus.clear();
+        expired.clear();
         return ok(null);
       }
-      return sonmus.has(path)
+      return expired.has(path)
         ? unauthorized("auth.session_expired")
         : ok({ path: path });
     });
@@ -165,30 +165,30 @@ describe("tek uçuşlu yenileme", () => {
 
     expect(refreshCount).toBe(1);
 
-    const yenilemeler = calls.filter((c) => c.path.endsWith("/auth/refresh"));
-    expect(yenilemeler).toHaveLength(1);
+    const refreshes = calls.filter((c) => c.path.endsWith("/auth/refresh"));
+    expect(refreshes).toHaveLength(1);
   });
 
   it("biten yenilemeden sonra yeniden denenebilir", async () => {
     // Uçuştaki söz temizlenmezse ikinci bir sönme hiç yenilenemezdi.
-    let yenileme = 0;
-    let sonmus = true;
+    let refreshing = 0;
+    let expired = true;
 
     installFetch(async (path) => {
       if (path.endsWith("/auth/refresh")) {
-        yenileme++;
-        sonmus = false;
+        refreshing++;
+        expired = false;
         return ok(null);
       }
-      return sonmus ? unauthorized("auth.session_expired") : ok({ ok: true });
+      return expired ? unauthorized("auth.session_expired") : ok({ ok: true });
     });
 
     await request("/me");
-    expect(yenileme).toBe(1);
+    expect(refreshing).toBe(1);
 
-    sonmus = true;
+    expired = true;
     await request("/me");
-    expect(yenileme).toBe(2);
+    expect(refreshing).toBe(2);
   });
 });
 
@@ -202,9 +202,9 @@ describe("kimlik uçlarında 401 oturum sönmesi DEĞİLDİR", () => {
     // hesabın BÜTÜN oturumlarını düşürüyor (ADR-0029). Yani başka bir
     // sekmede oturumu açıkken şifresini yanlış yazan kullanıcı, çalışan
     // oturumunu da kaybedebilirdi.
-    let kapandi = false;
+    let wasClosed = false;
     setSessionLostHandler(() => {
-      kapandi = true;
+      wasClosed = true;
     });
 
     const { calls } = installFetch(() => ({
@@ -226,14 +226,14 @@ describe("kimlik uçlarında 401 oturum sönmesi DEĞİLDİR", () => {
     expect(calls.filter((c) => c.path.endsWith("/auth/refresh"))).toHaveLength(
       0,
     );
-    expect(kapandi).toBe(false);
+    expect(wasClosed).toBe(false);
     expect(calls).toHaveLength(1);
   });
 
   it("kayıt ucu için de aynı", async () => {
-    let kapandi = false;
+    let wasClosed = false;
     setSessionLostHandler(() => {
-      kapandi = true;
+      wasClosed = true;
     });
 
     const { calls } = installFetch(() => unauthorized("auth.code_invalid"));
@@ -245,7 +245,7 @@ describe("kimlik uçlarında 401 oturum sönmesi DEĞİLDİR", () => {
     expect(calls.filter((c) => c.path.endsWith("/auth/refresh"))).toHaveLength(
       0,
     );
-    expect(kapandi).toBe(false);
+    expect(wasClosed).toBe(false);
   });
 
   it("korunan uçta 401 HÂLÂ yenileme deniyor", async () => {

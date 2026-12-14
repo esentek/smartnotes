@@ -13,7 +13,7 @@ const TREE = [
   { id: "d", parentId: "", name: "Spor" },
 ];
 
-const STATULER = [
+const STATUSES = [
   { value: "to-reread", label: "Tekrar Okunacaklar" },
   { value: "to-read", label: "Okunacaklar" },
   { value: "read", label: "Okunanlar" },
@@ -23,7 +23,7 @@ const STATULER = [
 function renderAt(props = {}) {
   const defaultValue = {
     flat: TREE,
-    statuses: STATULER,
+    statuses: STATUSES,
     selectedId: null,
     onSelect: vi.fn(),
     counts: new Map(),
@@ -35,12 +35,12 @@ function renderAt(props = {}) {
     onMove: vi.fn(),
     onDelete: vi.fn(),
   };
-  const hepsi = { ...defaultValue, ...props };
-  render(<TopicTree {...hepsi} />);
-  return hepsi;
+  const all = { ...defaultValue, ...props };
+  render(<TopicTree {...all} />);
+  return all;
 }
 
-// satir, adı verilen satırın <li> kutusunu bulur.
+// row, adı verilen satırın <li> kutusunu bulur.
 //
 // Artık her satırda açma oku var (Notlar düğümü yüzünden), bu yüzden
 // "Aç" etiketiyle doğrudan arama yapılamıyor — hangi satırın oku olduğu
@@ -51,7 +51,7 @@ function row(name) {
     .find((li) => within(li).queryByText(name));
 }
 
-// okaBas, o satırın açma/kapatma okuna basar.
+// pressArrow, o satırın açma/kapatma okuna basar.
 async function pressArrow(user, name) {
   const li = row(name);
   const ok =
@@ -159,12 +159,14 @@ describe("Notlar düğümü", () => {
     renderAt();
 
     const rows = screen.getAllByRole("listitem").map((li) => li.textContent);
-    const yazilim = rows.findIndex((t) => t.includes("Yazılım"));
-    const notes = rows.findIndex((t, i) => i > yazilim && t.includes("Notlar"));
-    const mimari = rows.findIndex((t) => t.includes("Mimari"));
+    const software = rows.findIndex((t) => t.includes("Yazılım"));
+    const notes = rows.findIndex(
+      (t, i) => i > software && t.includes("Notlar"),
+    );
+    const architecture = rows.findIndex((t) => t.includes("Mimari"));
 
-    expect(notes).toBe(yazilim + 1);
-    expect(mimari).toBeGreaterThan(notes);
+    expect(notes).toBe(software + 1);
+    expect(architecture).toBeGreaterThan(notes);
   });
 
   it("her açık başlıkta bir tane var", () => {
@@ -213,7 +215,7 @@ describe("dört statü", () => {
 
     await user.click(screen.getAllByText("Notlar")[0]);
 
-    for (const st of STATULER) {
+    for (const st of STATUSES) {
       expect(screen.getByText(st.label)).toBeTruthy();
     }
   });
@@ -406,11 +408,11 @@ describe("satır düğmelerinin erişilebilirliği", () => {
     const user = userEvent.setup();
     renderAt();
 
-    const ekle = screen.getByLabelText("Spor altına ekle");
+    const add = screen.getByLabelText("Spor altına ekle");
     await user.tab();
-    ekle.focus();
+    add.focus();
 
-    expect(document.activeElement).toBe(ekle);
+    expect(document.activeElement).toBe(add);
   });
 
   it("düğmeler satırın yatay yerinden pay almaz", () => {
@@ -419,9 +421,9 @@ describe("satır düğmelerinin erişilebilirliği", () => {
     // `absolute` ile; adın kutusu satırın tamamını alıyor.
     renderAt();
 
-    const ekle = screen.getByLabelText("Spor altına ekle");
+    const add = screen.getByLabelText("Spor altına ekle");
 
-    expect(ekle.parentElement.className).toContain("absolute");
+    expect(add.parentElement.className).toContain("absolute");
   });
 });
 
@@ -430,14 +432,15 @@ describe("girinti", () => {
     renderAt();
 
     const rows = screen.getAllByRole("listitem");
-    const yazilim = rows.find((li) => within(li).queryByText("Yazılım"));
-    const mimari = rows.find((li) => within(li).queryByText("Mimari"));
+    const software = rows.find((li) => within(li).queryByText("Yazılım"));
+    const architecture = rows.find((li) => within(li).queryByText("Mimari"));
 
-    const yazilimGirinti = yazilim.querySelector("div").style.paddingLeft;
-    const mimariGirinti = mimari.querySelector("div").style.paddingLeft;
+    const softwareIndent = software.querySelector("div").style.paddingLeft;
+    const architectureIndent =
+      architecture.querySelector("div").style.paddingLeft;
 
-    expect(yazilimGirinti).toBe("0px");
-    expect(mimariGirinti).toBe("10px");
+    expect(softwareIndent).toBe("0px");
+    expect(architectureIndent).toBe("10px");
   });
 });
 
@@ -453,11 +456,11 @@ describe("statü satırları", () => {
 
     await user.click(screen.getAllByText("Notlar")[1]);
 
-    const okunacak = screen.getByText("Okunacaklar").closest("button");
-    const okunan = screen.getByText("Okunanlar").closest("button");
+    const toRead = screen.getByText("Okunacaklar").closest("button");
+    const readCount = screen.getByText("Okunanlar").closest("button");
 
-    expect(okunacak.textContent).toContain("3");
-    expect(okunan.textContent).toContain("12");
+    expect(toRead.textContent).toContain("3");
+    expect(readCount.textContent).toContain("12");
   });
 
   it("notu olmayan statü SIFIR gösterir ve yine tıklanabilir", async () => {

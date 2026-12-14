@@ -38,7 +38,7 @@ export function TopicsPanel({
   // Açık notun sayfaları (ADR-0036). Bu bileşen yalnız geçiriyor;
   // kullanan taraf TopicTree.
   openPage,
-  onNot,
+  onNote,
   onSection,
   onSubheading,
 }) {
@@ -67,7 +67,7 @@ export function TopicsPanel({
         onMove={(id, name) => setDialog({ kind: "move", id, name })}
         onDelete={(id, name) => setDialog({ kind: "delete", id, name })}
         openPage={openPage}
-        onNot={onNot}
+        onNote={onNote}
         onSection={onSection}
         onSubheading={onSubheading}
       />

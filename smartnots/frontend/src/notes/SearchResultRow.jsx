@@ -16,13 +16,13 @@ import { highlightParts } from "./highlight.js";
 //
 // Satır okunurken neyin ne olduğu yazı tipinden anlaşılıyor; ayrıca
 // etiket yazmaya gerek kalmıyor.
-export function SearchResultRow({ hit, query, selected, onAc }) {
+export function SearchResultRow({ hit, query, selected, onOpen }) {
   const parts = highlightParts(hit.snippet, query);
 
   return (
     <button
       type="button"
-      onClick={() => onAc(hit.noteId)}
+      onClick={() => onOpen(hit.noteId)}
       // `aria-current` seçili satırı ekran okuyucuya da söylüyor:
       // klavyeyle gezinen kullanıcı nerede olduğunu duyuyor.
       aria-current={selected ? "true" : undefined}
@@ -46,7 +46,7 @@ export function SearchResultRow({ hit, query, selected, onAc }) {
       {hit.snippet && (
         <p className="mt-1 line-clamp-2 text-[0.8125rem] leading-6 text-muted">
           {parts.map((p, i) =>
-            p.vurgu ? (
+            p.highlight ? (
               // VURGU YUVARLATILMIŞ ZEMİN, kalın yazı değil: kalınlık
               // parçanın kendi biçimiyle (gövdeden gelen kalın metin)
               // karışırdı.

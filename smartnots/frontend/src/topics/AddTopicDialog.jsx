@@ -24,14 +24,14 @@ import { topicPath } from "./tree.js";
 // `fixedParentId` YOKSA ekleme kenar çubuğunun üstündeki düğmeden başlamış
 // ve hiçbir bağlam yok: üst başlık ağaç seçicisiyle sorulur, kök de seçilir.
 export function AddTopicDialog({ flat, fixedParentId, onClose, onDone }) {
-  const bagliMi = Boolean(fixedParentId);
+  const isLinked = Boolean(fixedParentId);
 
   const [name, setName] = useState("");
   const [parentId, setParentId] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const hedef = bagliMi ? fixedParentId : parentId;
+  const target = isLinked ? fixedParentId : parentId;
 
   async function submit(e) {
     e.preventDefault();
@@ -47,7 +47,7 @@ export function AddTopicDialog({ flat, fixedParentId, onClose, onDone }) {
 
     setBusy(true);
     try {
-      await topics.create(name.trim(), hedef);
+      await topics.create(name.trim(), target);
       await onDone();
     } catch (ex) {
       // Sunucunun reddi pencerede gösteriliyor ve pencere KAPANMIYOR:
@@ -62,7 +62,7 @@ export function AddTopicDialog({ flat, fixedParentId, onClose, onDone }) {
   return (
     <Sheet title="Konu Başlığı Ekle" onClose={onClose}>
       <form onSubmit={submit} className="space-y-3">
-        {bagliMi && (
+        {isLinked && (
           <p className="text-sm text-stone-600">
             <span className="font-medium">
               {topicPath(flat, fixedParentId)}
@@ -81,7 +81,7 @@ export function AddTopicDialog({ flat, fixedParentId, onClose, onDone }) {
           autoFocus
         />
 
-        {!bagliMi && (
+        {!isLinked && (
           <>
             <p className="text-xs text-stone-500">Üst başlık</p>
             <ParentPicker

@@ -7,8 +7,8 @@ import { Editor } from "@tiptap/core";
 import { Fragment, Slice } from "@tiptap/pm/model";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ANNOTATION_MARK, eklentiler } from "./editorSchema.js";
-import { normalleBicimler } from "./pasteNormalize.js";
+import { ANNOTATION_MARK, extensions } from "./editorSchema.js";
+import { normalizedFormats } from "./pasteNormalize.js";
 
 let editor = null;
 let box = null;
@@ -20,14 +20,14 @@ afterEach(() => {
   box = null;
 });
 
-// kur, sinanacak editoru kurar.
+// setup, sinanacak editoru kurar.
 //
 // Kutu belgeye EKLENMIYOR: bu testler cizimi degil SEMAYI siniyor ve
 // belgeye eklenen bir editor, paralel kosan baska test dosyalarinin
 // jsdom temizligine karisip sahipsiz hata uretiyordu.
-function kur(content) {
+function setup(content) {
   box = document.createElement("div");
-  editor = new Editor({ element: box, extensions: eklentiler(), content });
+  editor = new Editor({ element: box, extensions: extensions(), content });
   return editor;
 }
 
@@ -37,7 +37,7 @@ describe("açıklama işareti", () => {
   it("metnin altına noktalı çizgi koyuyor, ZEMİN koymuyor", () => {
     // Zemin VURGU işaretinin; açıklama da zemin kullansaydı ikisi aynı
     // cümlede ayırt edilemezdi (07 design → karar 5).
-    const e = kur("<p>bir iki</p>");
+    const e = setup("<p>bir iki</p>");
     e.chain()
       .setTextSelection({ from: 1, to: 4 })
       .setMark(ANNOTATION_MARK, { id: IDENTITY })
@@ -56,7 +56,7 @@ describe("açıklama işareti", () => {
     // İkisi ayrı şeyler: vurgu "burası önemli", açıklama "burada
     // söyleyeceğim bir şey var". Biri diğerini söküyor olsaydı
     // kullanıcı ikisini birden kullanamazdı.
-    const e = kur("<p>bir iki</p>");
+    const e = setup("<p>bir iki</p>");
     e.chain()
       .setTextSelection({ from: 1, to: 4 })
       .setHighlight({ color: "#fef08a" })
@@ -72,7 +72,7 @@ describe("açıklama işareti", () => {
     // `inclusive: false` bunun için. Varsayılan davranışta kullanıcı
     // açıklamalı cümlenin bittiği yere devam yazdığında yazdığı her şey
     // açıklamanın içine katılırdı.
-    const e = kur("<p>bir iki</p>");
+    const e = setup("<p>bir iki</p>");
     e.chain()
       .setTextSelection({ from: 1, to: 4 })
       .setMark(ANNOTATION_MARK, { id: IDENTITY })
@@ -82,12 +82,12 @@ describe("açıklama işareti", () => {
     e.chain().setTextSelection({ from: 4, to: 4 }).insertContent("X").run();
 
     const body = e.getJSON().content[0].content;
-    const isaretli = body
+    const marked = body
       .filter((p) => (p.marks || []).some((m) => m.type === ANNOTATION_MARK))
       .map((p) => p.text)
       .join("");
 
-    expect(isaretli).toBe("bir");
+    expect(marked).toBe("bir");
     expect(e.getText()).toBe("birX iki");
   });
 
@@ -98,8 +98,8 @@ describe("açıklama işareti", () => {
     //
     // Bu yüzden arayüzde kesişen seçimde düğme pasif kalıyor: sessiz
     // silme, reddetmekten kötü (07 design → karar 7).
-    const e = kur("<p>bir iki</p>");
-    const ikinci = "6512a1b2c3d4e5f6a7b8c9d1";
+    const e = setup("<p>bir iki</p>");
+    const second = "6512a1b2c3d4e5f6a7b8c9d1";
 
     e.chain()
       .setTextSelection({ from: 1, to: 4 })
@@ -107,18 +107,18 @@ describe("açıklama işareti", () => {
       .run();
     e.chain()
       .setTextSelection({ from: 1, to: 4 })
-      .setMark(ANNOTATION_MARK, { id: ikinci })
+      .setMark(ANNOTATION_MARK, { id: second })
       .run();
 
     const html = e.getHTML();
-    expect(html).toContain(ikinci);
+    expect(html).toContain(second);
     expect(html).not.toContain(IDENTITY);
   });
 });
 
 describe("yapıştırmada açıklama", () => {
-  // dilim, yapıştırılan parçayı taklit eder.
-  function dilim(e, json) {
+  // slice, yapıştırılan parçayı taklit eder.
+  function slice(e, json) {
     return new Slice(Fragment.fromJSON(e.schema, json), 0, 0);
   }
 
@@ -127,8 +127,8 @@ describe("yapıştırmada açıklama", () => {
     // gelmiyor: başka notta o kimlik yok, aynı notta ise aynı kimlik
     // iki aralığa düşüyor ve sunucu kaydı reddediyor
     // (07 design → karar 9).
-    const e = kur("<p>bos</p>");
-    const gelen = dilim(e, [
+    const e = setup("<p>bos</p>");
+    const incoming = slice(e, [
       {
         type: "paragraph",
         content: [
@@ -141,8 +141,8 @@ describe("yapıştırmada açıklama", () => {
       },
     ]);
 
-    const cikan = normalleBicimler(gelen, e.schema);
-    const json = cikan.content.toJSON();
+    const outgoing = normalizedFormats(incoming, e.schema);
+    const json = outgoing.content.toJSON();
 
     expect(JSON.stringify(json)).not.toContain(ANNOTATION_MARK);
     expect(JSON.stringify(json)).not.toContain(IDENTITY);
@@ -152,8 +152,8 @@ describe("yapıştırmada açıklama", () => {
   it("işaretin yanındaki BİÇİMLER duruyor", () => {
     // Yalnız açıklama düşüyor. Vurgu, kalın, renk yapıştırmada
     // korunuyor — onları da düşürmek bilgi kaybı olurdu.
-    const e = kur("<p>bos</p>");
-    const gelen = dilim(e, [
+    const e = setup("<p>bos</p>");
+    const incoming = slice(e, [
       {
         type: "paragraph",
         content: [
@@ -171,7 +171,7 @@ describe("yapıştırmada açıklama", () => {
     ]);
 
     const text = JSON.stringify(
-      normalleBicimler(gelen, e.schema).content.toJSON(),
+      normalizedFormats(incoming, e.schema).content.toJSON(),
     );
 
     expect(text).not.toContain(ANNOTATION_MARK);

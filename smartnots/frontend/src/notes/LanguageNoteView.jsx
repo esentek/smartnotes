@@ -1,6 +1,6 @@
 // Dil notunun çizimi: baş kutuları, kayıtlar ve gruplar.
 
-// ALAN_ADLARI, şema alanının kullanıcıya görünen adı.
+// FIELD_NAMES, şema alanının kullanıcıya görünen adı.
 //
 // Türkçe adlar BURADA, kod adları sunucuda. Sözlük ikisini eşliyor:
 // saklanan alan adları İngilizce (ADR-0024), kullanıcının gördüğü ad
@@ -18,7 +18,7 @@ const FIELD_NAMES = {
   combined: "Birleşince",
 };
 
-// DilNotuGorunumu, bir dil notunu çizer.
+// LanguageNoteView, bir dil notunu çizer.
 //
 // HİÇBİR YERDE HTML ÇİZİLMİYOR. İçerik güvenilmeyen kaynaktan geliyor
 // (kullanıcının dil modeli) ve alanlar düz metin; React metni zaten
@@ -36,12 +36,12 @@ export function LanguageNoteView({ form }) {
         <FieldBox key={field} field={field} form={form} />
       ))}
 
-      <Kuyruk form={form} />
+      <Queue form={form} />
     </div>
   );
 }
 
-// AlanKutusu, tek bir baş alanını kendi kutusunda çizer.
+// FieldBox, tek bir baş alanını kendi kutusunda çizer.
 //
 // BOŞ ALAN HİÇ ÇİZİLMİYOR: eksik alan için boş kutu göstermek,
 // kullanıcıya "burada bir şey olmalıydı" dedirtirdi. Yapıştırılan çıktı
@@ -65,14 +65,14 @@ function FieldBox({ field, form }) {
   );
 }
 
-// alanGovdesi, alanın türüne göre gövdesini üretir; boşsa null.
+// fieldBody, alanın türüne göre gövdesini üretir; boşsa null.
 function fieldBody(field, form) {
   switch (field) {
     case "otherSenses":
       return list(form.otherSenses);
 
     case "examples":
-      return ornekler(form.examples);
+      return examples(form.examples);
 
     case "words":
       return words(form.words);
@@ -98,7 +98,7 @@ function list(values) {
   );
 }
 
-function ornekler(values) {
+function examples(values) {
   if (!values || values.length === 0) return null;
   return (
     <ul className="space-y-1.5">
@@ -132,25 +132,25 @@ function words(values) {
   );
 }
 
-// Kuyruk, soru-cevap kayıtlarını gruplarıyla birlikte çizer.
+// Queue, soru-cevap kayıtlarını gruplarıyla birlikte çizer.
 //
 // GRUPLAR ÖNCE, gruplanmamışlar sonra. Grup içindeki kayıtlar
 // KRONOLOJİK sırada kalıyor: anlama sırayla biriktiği için grup içinde
 // sıra bozulmuyor (11 design → karar 11).
-function Kuyruk({ form }) {
+function Queue({ form }) {
   const entries = form.entries || [];
   if (entries.length === 0) return null;
 
-  const gruplar = form.groups || [];
-  const gruplanan = new Set();
-  for (const g of gruplar) {
-    for (const s of g.questions || []) gruplanan.add(s);
+  const groups = form.groups || [];
+  const grouped = new Set();
+  for (const g of groups) {
+    for (const s of g.questions || []) grouped.add(s);
   }
-  const remaining = entries.filter((k) => !gruplanan.has(k.question));
+  const remaining = entries.filter((k) => !grouped.has(k.question));
 
   return (
     <div className="space-y-3 pt-0.5">
-      {gruplar.map((g, i) => (
+      {groups.map((g, i) => (
         <div key={i}>
           <p className="mb-1.5 font-label text-[0.75rem] font-semibold uppercase tracking-[0.11em] text-mark">
             {g.title}
@@ -168,7 +168,7 @@ function Kuyruk({ form }) {
 
       {remaining.length > 0 && (
         <div className="space-y-2">
-          {gruplar.length > 0 && (
+          {groups.length > 0 && (
             <p className="font-label text-[0.75rem] font-semibold uppercase tracking-[0.11em] text-muted">
               Gruplanmamış
             </p>
@@ -182,7 +182,7 @@ function Kuyruk({ form }) {
   );
 }
 
-// Kayit, tek bir soru-cevap kaydı.
+// Entry, tek bir soru-cevap kaydı.
 //
 // SORU DA GÖRÜNÜYOR. Cevap tek başına çizilseydi kullanıcı üç ay sonra
 // ipliği okuduğunda cevabın NEYE cevap olduğunu bilemezdi.
@@ -202,7 +202,7 @@ function Entry({ entry }) {
   );
 }
 
-// Metin, düz metni satır sonlarını koruyarak basar.
+// Text, düz metni satır sonlarını koruyarak basar.
 function Text({ children }) {
   return (
     <p className="whitespace-pre-wrap font-content text-[0.9375rem] leading-[1.65] text-ink">

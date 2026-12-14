@@ -12,7 +12,7 @@ import { MAX_TAGS, MAX_TURNS } from "./limits.js";
 import { TagBox } from "./TagBox.jsx";
 import { TurnEditor } from "./TurnEditor.jsx";
 
-// VARSAYILAN_SIRA, parçaların varsayılan düzeni.
+// DEFAULT_ORDER, parçaların varsayılan düzeni.
 //
 // Etiketler üstte: etiket CÜMLEYE ait, tek tek yazılara değil — işaretli
 // cümlenin hemen altında durması bunu söylüyor (08 design → karar 6).
@@ -53,75 +53,75 @@ const DEFAULT_ORDER = ["tags", "free", "form"];
 // ekle"ye bastırması, aynı kararı iki kere sordurmak demekti.
 export function ThreadView({
   annotation,
-  kapi,
+  gate,
   start,
   onClose,
-  onKaldir,
+  onDrop,
   onChanged,
 }) {
-  const [err, setHata] = useState("");
+  const [err, setError] = useState("");
 
-  const [etiketKutusu, setEtiketKutusu] = useState(start === "etiket");
-  const [kaldirSoruluyor, setKaldirSoruluyor] = useState(false);
-  const [taslak, setTaslak] = useState(start === "aciklama");
-  const [calisiyor, setCalisiyor] = useState(false);
+  const [tagBox, setTagBox] = useState(start === "etiket");
+  const [askingRemove, setAskingRemove] = useState(false);
+  const [draft, setDraft] = useState(start === "aciklama");
+  const [running, setRunning] = useState(false);
 
   // promptKutusu, prompt üreticisinin açık olduğu.
-  const [promptKutusu, setPromptKutusu] = useState(false);
+  const [promptBox, setPromptBox] = useState(false);
 
   // yapistirma, dil notu parçasındaki yapıştırma alanının açık olduğu.
   //
   // PROMPT KUTUSU KAPANINCA AÇILIYOR: kullanıcı promptu almıştır,
   // sıradaki iş cevabı yapıştırmaktır ve bunun ekranda görünmesi
   // gerekiyor (11 design → karar 3).
-  const [yapistirma, setYapistirma] = useState(false);
+  const [paste, setPaste] = useState(false);
 
-  const [layoutOpen, setDuzenAcik] = useState(false);
+  const [layoutOpen, setLayoutOpen] = useState(false);
 
   const turns = annotation.turns || [];
   const tags = annotation.tags || [];
 
   const languageNote = turns.find((h) => h.kind === "form") || null;
-  const serbestler = turns.filter((h) => h.kind !== "form");
+  const freeOnes = turns.filter((h) => h.kind !== "form");
 
-  const dolu = turns.length >= MAX_TURNS;
+  const full = turns.length >= MAX_TURNS;
 
   // acikParcalar, hangi parçanın açık olduğu.
   //
   // KAPALI BAŞLIYOR, yalnız niyetle açılan parça açık doğuyor.
-  const [acikParcalar, setAcikParcalar] = useState({
+  const [openParts, setOpenParts] = useState({
     free: start === "aciklama",
     form: start === "dilnotu",
   });
 
-  // sira, parçaların çizim sırası.
+  // order, parçaların çizim sırası.
   //
   // SUNUCUDAN GELEN SIRA DOĞRU SAYILIYOR; yoksa ya da tanınmıyorsa
   // varsayılana düşülüyor — sıra bozuk diye ipliği çizmemek olmaz.
   const order = validOrder(annotation.partOrder);
 
-  function acKapa(part) {
-    setAcikParcalar((o) => ({ ...o, [part]: !o[part] }));
+  function toggle(part) {
+    setOpenParts((o) => ({ ...o, [part]: !o[part] }));
   }
 
-  // cagir, hatayı KENDİ gösteren çağrı: ipliğin altında kırmızı satır.
+  // call, hatayı KENDİ gösteren çağrı: ipliğin altında kırmızı satır.
   //
   // Tek tıklamayla biten işler için doğru — etiket çıkarmak, halka
   // silmek, parça taşımak. Kullanıcının o anda yazmakta olduğu bir şey
   // yok, kaybedecek bir şey de yok.
   async function call(is) {
-    setHata("");
-    setCalisiyor(true);
+    setError("");
+    setRunning(true);
     try {
       onChanged(await is());
     } catch (ex) {
-      setHata(ex.message);
+      setError(ex.message);
     } finally {
-      setCalisiyor(false);
+      setRunning(false);
     }
   }
 
-  // cagirVeAt, hatayı YUTMAYAN çağrı: çağıran kendi gösteriyor.
+  // callOrThrow, hatayı YUTMAYAN çağrı: çağıran kendi gösteriyor.
   //
   // İÇİNDE YAZILMIŞ BİR ŞEY OLAN kutular bunu kullanıyor — yapıştırma
   // alanı ve düzen düzenleyicisi. `cagir` hatayı yutunca o kutular
@@ -129,29 +129,29 @@ export function ThreadView({
   // kullanıcının yapıştırdığı metin ya da verdiği sıra o anda
   // kayboluyor. Bir test bu hatayı yakaladı.
   async function callOrThrow(is) {
-    setHata("");
-    setCalisiyor(true);
+    setError("");
+    setRunning(true);
     try {
       onChanged(await is());
     } finally {
-      setCalisiyor(false);
+      setRunning(false);
     }
   }
 
-  async function movePart(pos, yon) {
-    const next = move(order, pos, yon);
+  async function movePart(pos, direction) {
+    const next = move(order, pos, direction);
     if (next === order) return;
-    await call(() => kapi.setPartOrder(annotation.id, next));
+    await call(() => gate.setPartOrder(annotation.id, next));
   }
 
-  // kaldirUyarisi, kaldırmanın NE GÖTÜRECEĞİNİ sayan cümle.
+  // removeWarning, kaldırmanın NE GÖTÜRECEĞİNİ sayan cümle.
   //
   // DİL NOTU DA SAYILIYOR: yirmi kayıtlık bir dil notunu "bir açıklama"
   // diye saymak, kullanıcıya ne kaybettiğini söylememek olurdu.
-  function kaldirUyarisi() {
+  function removeWarning() {
     const parts = [];
-    if (serbestler.length > 0) {
-      parts.push(`${serbestler.length} açıklama`);
+    if (freeOnes.length > 0) {
+      parts.push(`${freeOnes.length} açıklama`);
     }
     if (languageNote) {
       parts.push("dil notu");
@@ -166,16 +166,16 @@ export function ThreadView({
     // ifadesi yalnız etiket varken gerekiyor: o durumda "bu açıklama
     // kaldırılacak" demek, giden şeyin etiketler olduğunu söylememek
     // olurdu ve kullanıcı bunu onaydan SONRA öğreniyordu (08 düzeltme).
-    let kapanis;
+    let closing;
     if (parts.length === 1 && tags.length > 0) {
-      kapanis = "Kaldırırsan etiketler de gidecek.";
+      closing = "Kaldırırsan etiketler de gidecek.";
     } else if (parts.length === 2) {
-      kapanis = "Kaldırırsan ikisi de gidecek.";
+      closing = "Kaldırırsan ikisi de gidecek.";
     } else {
-      kapanis = "Kaldırırsan hepsi gidecek.";
+      closing = "Kaldırırsan hepsi gidecek.";
     }
 
-    return `Bu kutuda ${türkçeListe(parts)} var. ${kapanis}`;
+    return `Bu kutuda ${turkishList(parts)} var. ${closing}`;
   }
 
   return (
@@ -219,7 +219,7 @@ export function ThreadView({
               kalırdı (11 design → karar 1). */}
           <button
             type="button"
-            onClick={() => setEtiketKutusu(true)}
+            onClick={() => setTagBox(true)}
             disabled={tags.length >= MAX_TAGS}
             title={
               tags.length >= MAX_TAGS
@@ -234,10 +234,10 @@ export function ThreadView({
           <button
             type="button"
             onClick={() => {
-              setPromptKutusu(true);
-              setAcikParcalar((o) => ({ ...o, form: true }));
+              setPromptBox(true);
+              setOpenParts((o) => ({ ...o, form: true }));
             }}
-            disabled={dolu && !languageNote}
+            disabled={full && !languageNote}
             title={
               languageNote
                 ? "Yeni bir prompt hazırla — cevabı Dil notu bölümüne yapıştırırsın"
@@ -250,7 +250,7 @@ export function ThreadView({
 
           <button
             type="button"
-            onClick={() => setKaldirSoruluyor(true)}
+            onClick={() => setAskingRemove(true)}
             title="Açıklamayı kaldır — cümle yerinde kalır"
             className={threadButtonDanger}
           >
@@ -272,9 +272,9 @@ export function ThreadView({
       {/* ONAY SATIRI PENCERE DEĞİL, ŞERİT: iplik zaten gövdenin
           akışında duran bir kutu; onu bir ekran penceresiyle örtmek,
           kullanıcının neyi kaldırdığını görmesini engellerdi. */}
-      {kaldirSoruluyor && (
+      {askingRemove && (
         <div className="border-b border-red-200 bg-red-50 px-4 py-3">
-          <p className="text-sm leading-6 text-red-800">{kaldirUyarisi()}</p>
+          <p className="text-sm leading-6 text-red-800">{removeWarning()}</p>
           <p className="mt-0.5 text-sm leading-6 text-red-700/80">
             Cümlenin kendisi yerinde kalıyor; giden şey altındaki çizgi ve bu
             kutu. Geri alınamaz.
@@ -290,8 +290,8 @@ export function ThreadView({
             <button
               type="button"
               onClick={() => {
-                setKaldirSoruluyor(false);
-                onKaldir();
+                setAskingRemove(false);
+                onDrop();
               }}
               className="rounded-lg bg-red-700 px-3 py-1 text-xs font-medium text-white hover:opacity-90"
             >
@@ -299,7 +299,7 @@ export function ThreadView({
             </button>
             <button
               type="button"
-              onClick={() => setKaldirSoruluyor(false)}
+              onClick={() => setAskingRemove(false)}
               className="rounded-lg border border-red-200 bg-white px-3 py-1 text-xs font-medium text-red-800 hover:bg-red-50"
             >
               Hayır
@@ -310,12 +310,12 @@ export function ThreadView({
 
       <div className="space-y-3 px-4 py-3.5">
         {order.map((part, i) => {
-          const ortak = {
+          const shared = {
             part,
             isFirst: i === 0,
             isLast: i === order.length - 1,
-            onYukari: () => movePart(i, -1),
-            onAsagi: () => movePart(i, 1),
+            onUp: () => movePart(i, -1),
+            onDown: () => movePart(i, 1),
           };
 
           // BOŞ PARÇA HİÇ ÇİZİLMİYOR. Tek serbest halkası olan bir
@@ -323,18 +323,16 @@ export function ThreadView({
           // için giriş üst bantta duruyor, yani kullanıcı onları
           // kutunun içinden bulmak zorunda değil.
           if (part === "tags") {
-            if (tags.length === 0 && !etiketKutusu) return null;
+            if (tags.length === 0 && !tagBox) return null;
             return (
-              <ThreadPart key={part} {...ortak} count={0} open>
+              <ThreadPart key={part} {...shared} count={0} open>
                 <TagPart
                   tags={tags}
-                  boxOpen={etiketKutusu}
-                  onClose={() => setEtiketKutusu(false)}
-                  onEkle={(name) =>
-                    call(() => kapi.addTag(annotation.id, name))
-                  }
-                  onCikar={(name) =>
-                    call(() => kapi.removeTag(annotation.id, name))
+                  boxOpen={tagBox}
+                  onClose={() => setTagBox(false)}
+                  onAdd={(name) => call(() => gate.addTag(annotation.id, name))}
+                  onRemove={(name) =>
+                    call(() => gate.removeTag(annotation.id, name))
                   }
                 />
               </ThreadPart>
@@ -344,40 +342,40 @@ export function ThreadView({
           if (part === "form") {
             // BOŞ PARÇA ÇİZİLMİYOR — ama yapıştırma bekliyorsa boş
             // değil: kullanıcı promptu almış, cevabı buraya koyacak.
-            if (!languageNote && !yapistirma) return null;
+            if (!languageNote && !paste) return null;
             return (
               <ThreadPart
                 key={part}
-                {...ortak}
+                {...shared}
                 count={languageNote ? 1 : 0}
                 summary={languageNoteSummary(languageNote)}
-                open={acikParcalar.form}
-                onAcKapa={() => acKapa("form")}
+                open={openParts.form}
+                onToggle={() => toggle("form")}
               >
                 <LanguageNotePart
                   turn={languageNote}
-                  pasteOpen={yapistirma}
-                  onYapistirmaAc={() => setYapistirma(true)}
-                  onPasteClose={() => setYapistirma(false)}
-                  onEkle={(sema, text) =>
-                    callOrThrow(() => kapi.setForm(annotation.id, sema, text))
+                  pasteOpen={paste}
+                  onOpenPaste={() => setPaste(true)}
+                  onPasteClose={() => setPaste(false)}
+                  onAdd={(schema, text) =>
+                    callOrThrow(() => gate.setForm(annotation.id, schema, text))
                   }
                   layoutOpen={layoutOpen}
-                  onLayout={() => setDuzenAcik(true)}
-                  onLayoutClose={() => setDuzenAcik(false)}
-                  onKaydet={(name, fieldOrder, gruplar) =>
+                  onLayout={() => setLayoutOpen(true)}
+                  onLayoutClose={() => setLayoutOpen(false)}
+                  onSave={(name, fieldOrder, groups) =>
                     callOrThrow(() =>
-                      kapi.setFormLayout(
+                      gate.setFormLayout(
                         annotation.id,
                         languageNote.id,
                         name,
                         fieldOrder,
-                        gruplar,
+                        groups,
                       ),
                     )
                   }
-                  onSil={() =>
-                    call(() => kapi.deleteTurn(annotation.id, languageNote.id))
+                  onDelete={() =>
+                    call(() => gate.deleteTurn(annotation.id, languageNote.id))
                   }
                 />
               </ThreadPart>
@@ -387,29 +385,27 @@ export function ThreadView({
           return (
             <ThreadPart
               key={part}
-              {...ortak}
-              count={serbestler.length}
-              open={acikParcalar.free}
-              onAcKapa={() => acKapa("free")}
+              {...shared}
+              count={freeOnes.length}
+              open={openParts.free}
+              onToggle={() => toggle("free")}
             >
               <FreePart
-                turns={serbestler}
-                taslak={taslak}
-                dolu={dolu}
-                calisiyor={calisiyor}
-                onTaslakAc={() => {
-                  setTaslak(true);
-                  setAcikParcalar((o) => ({ ...o, free: true }));
+                turns={freeOnes}
+                draft={draft}
+                full={full}
+                running={running}
+                onOpenDraft={() => {
+                  setDraft(true);
+                  setOpenParts((o) => ({ ...o, free: true }));
                 }}
-                onDraftClose={() => setTaslak(false)}
-                onKaydet={(belge) =>
-                  call(() => kapi.addTurn(annotation.id, belge))
+                onDraftClose={() => setDraft(false)}
+                onSave={(doc) => call(() => gate.addTurn(annotation.id, doc))}
+                onUpdate={(turnId, doc) =>
+                  call(() => gate.updateTurn(annotation.id, turnId, doc))
                 }
-                onGuncelle={(turnId, belge) =>
-                  call(() => kapi.updateTurn(annotation.id, turnId, belge))
-                }
-                onSil={(turnId) =>
-                  call(() => kapi.deleteTurn(annotation.id, turnId))
+                onDelete={(turnId) =>
+                  call(() => gate.deleteTurn(annotation.id, turnId))
                 }
               />
             </ThreadPart>
@@ -419,22 +415,22 @@ export function ThreadView({
         {err && <p className="text-xs leading-5 text-red-700">{err}</p>}
       </div>
 
-      {promptKutusu && (
+      {promptBox && (
         <LanguagePromptBox
           selectedText={annotation.selectedText}
-          onClose={() => setPromptKutusu(false)}
+          onClose={() => setPromptBox(false)}
           // KOPYALAYINCA YAPIŞTIRMA ALANI AÇILIYOR: kullanıcı kutuyu
           // kapattığında sıradaki adım gözünün önünde duruyor.
-          onKopyalandi={() => {
-            setYapistirma(true);
-            setAcikParcalar((o) => ({ ...o, form: true }));
+          onCopied={() => {
+            setPaste(true);
+            setOpenParts((o) => ({ ...o, form: true }));
           }}
           // Prompt üretmeden doğrudan yapıştırma: cevap günler önce
           // alınmış olabilir.
-          onCevabimHazir={() => {
-            setPromptKutusu(false);
-            setYapistirma(true);
-            setAcikParcalar((o) => ({ ...o, form: true }));
+          onAnswerReady={() => {
+            setPromptBox(false);
+            setPaste(true);
+            setOpenParts((o) => ({ ...o, form: true }));
           }}
         />
       )}
@@ -442,7 +438,7 @@ export function ThreadView({
   );
 }
 
-// dilNotuOzeti, dil notu parçasının başlığındaki özet.
+// languageNoteSummary, dil notu parçasının başlığındaki özet.
 //
 // "(1)" YAZMIYOR. Bir açıklamada zaten en fazla bir dil notu var, yani
 // o sayı hiçbir şey anlatmıyordu. Burada işe yarayan bilgi şema ve kaç
@@ -463,10 +459,10 @@ function languageNoteSummary(languageNote) {
     );
   }
 
-  const sema = languageNote.form.schemaId === "word" ? "kelime" : "cümle";
+  const schema = languageNote.form.schemaId === "word" ? "kelime" : "cümle";
   const entry = languageNote.form.entries?.length || 0;
-  if (entry === 0) return sema;
-  return `${sema} · ${entry} soru`;
+  if (entry === 0) return schema;
+  return `${schema} · ${entry} soru`;
 }
 
 // türkçeListe, parçaları Türkçe okunacak biçimde birleştirir.
@@ -474,19 +470,19 @@ function languageNoteSummary(languageNote) {
 // "1 açıklama, dil notu, 1 etiket" değil "1 açıklama, dil notu ve
 // 1 etiket": son öğeden önce "ve" gelmezse cümle liste gibi değil
 // kesik gibi okunuyor.
-function türkçeListe(parts) {
+function turkishList(parts) {
   if (parts.length <= 1) return parts.join("");
   return parts.slice(0, -1).join(", ") + " ve " + parts.at(-1);
 }
 
-// gecerliSira, saklanan parça sırasını çizilebilir hâle getirir.
+// validOrder, saklanan parça sırasını çizilebilir hâle getirir.
 //
 // Tanınmayan ad atılıyor, eksik kalan parçalar varsayılan sıradaki
 // yerlerinden sona ekleniyor. Sunucudaki `NormalizePartOrder`'ın aynısı;
 // istemcide de olması gerekiyor çünkü eski kayıtlarda bu alan hiç yok.
-function validOrder(verilen) {
+function validOrder(given) {
   const order = [];
-  for (const p of verilen || []) {
+  for (const p of given || []) {
     if (DEFAULT_ORDER.includes(p) && !order.includes(p)) order.push(p);
   }
   if (order.length === 0) return DEFAULT_ORDER;
@@ -496,8 +492,8 @@ function validOrder(verilen) {
   return order;
 }
 
-// EtiketParcasi, etiketler parçasının gövdesi.
-function TagPart({ tags, boxOpen, onClose, onEkle, onCikar }) {
+// TagPart, etiketler parçasının gövdesi.
+function TagPart({ tags, boxOpen, onClose, onAdd, onRemove }) {
   return (
     <>
       {tags.length > 0 && (
@@ -508,7 +504,7 @@ function TagPart({ tags, boxOpen, onClose, onEkle, onCikar }) {
                 #{e}
                 <button
                   type="button"
-                  onClick={() => onCikar(e)}
+                  onClick={() => onRemove(e)}
                   aria-label={e + " etiketini kaldır"}
                   title="Bu cümleden kaldır — başka notlardaki aynı etiket kalır"
                   className="text-muted hover:text-red-700"
@@ -523,28 +519,28 @@ function TagPart({ tags, boxOpen, onClose, onEkle, onCikar }) {
 
       {boxOpen && (
         <div className="mt-2 max-w-xs">
-          <TagBox current={tags} onEkle={onEkle} onClose={onClose} />
+          <TagBox current={tags} onAdd={onAdd} onClose={onClose} />
         </div>
       )}
     </>
   );
 }
 
-// SerbestParcasi, kullanıcının kendi yazdığı halkalar.
+// FreePart, kullanıcının kendi yazdığı halkalar.
 function FreePart({
   turns,
-  taslak,
-  dolu,
-  calisiyor,
-  onTaslakAc,
+  draft,
+  full,
+  running,
+  onOpenDraft,
   onDraftClose,
-  onKaydet,
-  onGuncelle,
-  onSil,
+  onSave,
+  onUpdate,
+  onDelete,
 }) {
   return (
     <>
-      {turns.length === 0 && !taslak && (
+      {turns.length === 0 && !draft && (
         <p className="mb-2.5 text-xs leading-5 text-muted">
           Bu cümle için henüz bir şey yazmadın. İlk açıklamanı yaz.
         </p>
@@ -556,40 +552,40 @@ function FreePart({
         {turns.map((h, i) => (
           <TurnEditor
             key={h.id}
-            belge={h.payload}
+            doc={h.payload}
             tag={"Açıklama " + (i + 1)}
-            onKaydet={(belge) => onGuncelle(h.id, belge)}
+            onSave={(doc) => onUpdate(h.id, doc)}
             // SİLME ONAYI YOK ve bu bilinçli: silinen şey tek bir
             // halka, açıklamanın kendisi değil. Onay penceresi
             // gövdedeki AÇIKLAMA silmede var (07 design → karar 8).
-            onSil={() => onSil(h.id)}
+            onDelete={() => onDelete(h.id)}
           />
         ))}
 
-        {taslak && (
+        {draft && (
           <TurnEditor
             next
-            belge={null}
+            doc={null}
             tag={"Açıklama " + (turns.length + 1)}
-            otomatikOdak
-            yerTutucu="Bu cümle için söyleyeceğin…"
-            onKaydet={async (belge) => {
-              await onKaydet(belge);
+            autoFocus
+            placeholder="Bu cümle için söyleyeceğin…"
+            onSave={async (doc) => {
+              await onSave(doc);
               onDraftClose();
             }}
-            onVazgec={onDraftClose}
+            onCancel={onDraftClose}
           />
         )}
       </div>
 
-      {!taslak && (
+      {!draft && (
         <div className="mt-3.5 flex items-center gap-2">
           <button
             type="button"
-            onClick={onTaslakAc}
-            disabled={dolu || calisiyor}
+            onClick={onOpenDraft}
+            disabled={full || running}
             className={
-              dolu
+              full
                 ? "cursor-not-allowed rounded-lg border border-threadLine px-3 py-1 text-xs font-medium text-muted opacity-60"
                 : "rounded-lg border border-threadLine bg-white px-3 py-1 text-xs font-medium text-mark shadow-sm hover:border-mark"
             }
@@ -597,7 +593,7 @@ function FreePart({
             + Açıklama ekle
           </button>
 
-          {dolu && (
+          {full && (
             <p className="text-xs leading-5 text-muted">
               Bu iplikte açıklama sınırı doldu ({MAX_TURNS}).
             </p>
@@ -608,7 +604,7 @@ function FreePart({
   );
 }
 
-// DilNotuParcasi, dil notu parçasının gövdesi.
+// LanguageNotePart, dil notu parçasının gövdesi.
 //
 // ÜÇ HÂLİ VAR:
 //
@@ -618,24 +614,24 @@ function FreePart({
 function LanguageNotePart({
   turn,
   pasteOpen,
-  onYapistirmaAc,
+  onOpenPaste,
   onPasteClose,
-  onEkle,
+  onAdd,
   layoutOpen,
   onLayout,
   onLayoutClose,
-  onKaydet,
-  onSil,
+  onSave,
+  onDelete,
 }) {
   // silSoruluyor, silme onayının açık olduğu.
   //
   // ONAY VAR, serbest halkada yoksa da. Serbest halkayı silmek tek bir
   // yazıyı siliyor; dil notu yirmi kayıtlık bir birikim olabiliyor ve
   // geri getirmenin tek yolu bütün sohbeti yeniden yapıştırmak.
-  const [silSoruluyor, setSilSoruluyor] = useState(false);
+  const [askingDelete, setAskingDelete] = useState(false);
 
   const form = turn?.form || null;
-  const sema = form?.schemaId === "word" ? "kelime / deyim" : "cümle";
+  const schema = form?.schemaId === "word" ? "kelime / deyim" : "cümle";
   const entryCount = form?.entries?.length || 0;
 
   return (
@@ -643,14 +639,14 @@ function LanguageNotePart({
       {form && (
         <div className="flex flex-wrap items-center gap-1.5">
           <p className="flex-1 text-xs leading-5 text-muted">
-            Şema: {sema}
+            Şema: {schema}
             {entryCount > 0 && ` · ${entryCount} soru-cevap`}
           </p>
 
           {!pasteOpen && (
             <button
               type="button"
-              onClick={onYapistirmaAc}
+              onClick={onOpenPaste}
               title="Sohbette yeni soru sorduysan, dönen cevabı buradan yapıştır"
               className={threadButton}
             >
@@ -671,7 +667,7 @@ function LanguageNotePart({
               silme yolundan gidiyor. */}
           <button
             type="button"
-            onClick={() => setSilSoruluyor(true)}
+            onClick={() => setAskingDelete(true)}
             title="Dil notunu sil — açıklamanın kendisi kalır"
             className={threadButtonDanger}
           >
@@ -680,12 +676,12 @@ function LanguageNotePart({
         </div>
       )}
 
-      {silSoruluyor && (
+      {askingDelete && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-3">
           <p className="text-sm leading-6 text-red-800">
             Bu dil notu silinecek
             {entryCount > 0 &&
-              `: ${sema} çözümlemesi ve ${entryCount} soru-cevap`}
+              `: ${schema} çözümlemesi ve ${entryCount} soru-cevap`}
             .
           </p>
           <p className="mt-0.5 text-sm leading-6 text-red-700/80">
@@ -698,8 +694,8 @@ function LanguageNotePart({
             <button
               type="button"
               onClick={() => {
-                setSilSoruluyor(false);
-                onSil();
+                setAskingDelete(false);
+                onDelete();
               }}
               className="rounded-lg bg-red-700 px-3 py-1 text-xs font-medium text-white hover:opacity-90"
             >
@@ -707,7 +703,7 @@ function LanguageNotePart({
             </button>
             <button
               type="button"
-              onClick={() => setSilSoruluyor(false)}
+              onClick={() => setAskingDelete(false)}
               className="rounded-lg border border-red-200 bg-white px-3 py-1 text-xs font-medium text-red-800 hover:bg-red-50"
             >
               Hayır
@@ -720,7 +716,7 @@ function LanguageNotePart({
         <LanguageNotePaste
           currentSchema={form?.schemaId}
           entryCount={entryCount}
-          onEkle={onEkle}
+          onAdd={onAdd}
           onClose={onPasteClose}
         />
       )}
@@ -728,7 +724,7 @@ function LanguageNotePart({
       {layoutOpen && form && (
         <LanguageNoteLayout
           form={form}
-          onKaydet={onKaydet}
+          onSave={onSave}
           onClose={onLayoutClose}
         />
       )}

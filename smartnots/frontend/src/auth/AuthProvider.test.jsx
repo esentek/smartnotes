@@ -17,8 +17,8 @@ beforeEach(() => {
   window.sessionStorage.clear();
 });
 
-// Durum, oturum durumunu ekrana yazan küçük bir tanık bileşen.
-function Durum() {
+// Status, oturum durumunu ekrana yazan küçük bir tanık bileşen.
+function Status() {
   const { status, user, expired } = useAuth();
   return (
     <div>
@@ -29,7 +29,7 @@ function Durum() {
   );
 }
 
-function kur(ui = <Durum />, { route = "/" } = {}) {
+function setup(ui = <Status />, { route = "/" } = {}) {
   return render(
     <MemoryRouter initialEntries={[route]}>
       <AuthProvider>{ui}</AuthProvider>
@@ -45,7 +45,7 @@ describe("üç değerli durum makinesi", () => {
       () => new Promise(() => {}), // hiç cevap vermeyen sunucu
     );
 
-    kur();
+    setup();
 
     expect(screen.getByTestId("durum").textContent).toBe("checking");
   });
@@ -55,7 +55,7 @@ describe("üç değerli durum makinesi", () => {
       ok({ id: "1", email: "omer@example.com", displayName: "Ömer" }),
     );
 
-    kur();
+    setup();
 
     await waitFor(() =>
       expect(screen.getByTestId("durum").textContent).toBe("authenticated"),
@@ -70,7 +70,7 @@ describe("üç değerli durum makinesi", () => {
     // doldu" demek yanlış olurdu — hiç oturum açmamıştı.
     installFetch(() => unauthorized("auth.no_session"));
 
-    kur();
+    setup();
 
     await waitFor(() =>
       expect(screen.getByTestId("durum").textContent).toBe("anonymous"),
@@ -88,7 +88,7 @@ describe("tarayıcı deposu", () => {
       ok({ id: "1", email: "omer@example.com", displayName: "Ömer" }),
     );
 
-    kur();
+    setup();
 
     await waitFor(() =>
       expect(screen.getByTestId("durum").textContent).toBe("authenticated"),
@@ -100,7 +100,7 @@ describe("tarayıcı deposu", () => {
 });
 
 describe("RequireAuth", () => {
-  function kurYonlendirme() {
+  function setupRedirect() {
     return render(
       <MemoryRouter initialEntries={["/"]}>
         <AuthProvider>
@@ -126,7 +126,7 @@ describe("RequireAuth", () => {
     // titremez").
     installFetch(() => new Promise(() => {}));
 
-    kurYonlendirme();
+    setupRedirect();
 
     expect(screen.queryByText("Giriş sayfası")).toBeNull();
     expect(screen.queryByText("Defter içeriği")).toBeNull();
@@ -136,7 +136,7 @@ describe("RequireAuth", () => {
   it("girişsiz ziyaretçi defter içeriğini hiç görmez", async () => {
     installFetch(() => unauthorized("auth.no_session"));
 
-    kurYonlendirme();
+    setupRedirect();
 
     await waitFor(() => expect(screen.getByText("Giriş sayfası")).toBeTruthy());
     expect(screen.queryByText("Defter içeriği")).toBeNull();
@@ -145,7 +145,7 @@ describe("RequireAuth", () => {
   it("girişli kullanıcı doğrudan içeriği görür", async () => {
     installFetch(() => ok({ id: "1", email: "omer@example.com" }));
 
-    kurYonlendirme();
+    setupRedirect();
 
     await waitFor(() =>
       expect(screen.getByText("Defter içeriği")).toBeTruthy(),
@@ -170,7 +170,7 @@ describe("oturum sönmesi bildirilir", () => {
         : unauthorized("auth.session_expired");
     });
 
-    function Tetikle() {
+    function Trigger() {
       const { status, expired } = useAuth();
       return (
         <div>
@@ -189,7 +189,7 @@ describe("oturum sönmesi bildirilir", () => {
       );
     }
 
-    kur(<Tetikle />);
+    setup(<Trigger />);
 
     await waitFor(() =>
       expect(screen.getByTestId("durum").textContent).toBe("authenticated"),
@@ -224,7 +224,7 @@ describe("çıkış", () => {
       );
     }
 
-    kur(<LogoutButton />);
+    setup(<LogoutButton />);
 
     await waitFor(() =>
       expect(screen.getByTestId("durum").textContent).toBe("authenticated"),
@@ -236,9 +236,9 @@ describe("çıkış", () => {
       expect(screen.getByTestId("durum").textContent).toBe("anonymous"),
     );
 
-    const cikis = calls.filter((c) => c.path.endsWith("/auth/logout"));
-    expect(cikis).toHaveLength(1);
-    expect(cikis[0].init.method).toBe("POST");
+    const signOut = calls.filter((c) => c.path.endsWith("/auth/logout"));
+    expect(signOut).toHaveLength(1);
+    expect(signOut[0].init.method).toBe("POST");
   });
 });
 
@@ -257,7 +257,7 @@ describe("sayfa yenilemesinde oturum kurtarma", () => {
         : ok({ id: "1", email: "omer@example.com", displayName: "Ömer" });
     });
 
-    kur();
+    setup();
 
     await waitFor(() =>
       expect(screen.getByTestId("durum").textContent).toBe("authenticated"),
@@ -275,7 +275,7 @@ describe("sayfa yenilemesinde oturum kurtarma", () => {
     // demek yanlış olurdu.
     installFetch(() => unauthorized("auth.no_session"));
 
-    kur();
+    setup();
 
     await waitFor(() =>
       expect(screen.getByTestId("durum").textContent).toBe("anonymous"),

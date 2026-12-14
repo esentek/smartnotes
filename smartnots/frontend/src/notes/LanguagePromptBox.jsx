@@ -4,9 +4,9 @@ import { useMemo, useState } from "react";
 
 import { Sheet } from "../ui/Sheet.jsx";
 import { btn, btnSoft, field, ghost } from "../ui.js";
-import { SEMALAR, promptUret, findSchema } from "./languagePrompt.js";
+import { SCHEMAS, buildPrompt, findSchema } from "./languagePrompt.js";
 
-// DilPromptuKutusu, dil notu için promptu kurar.
+// LanguagePromptBox, dil notu için promptu kurar.
 //
 // YALNIZ PROMPT ÜRETİR. Cevap buraya değil, açıklama kutusundaki Dil
 // notu parçasına yapıştırılıyor (11 design → karar 3).
@@ -32,38 +32,38 @@ import { SEMALAR, promptUret, findSchema } from "./languagePrompt.js";
 export function LanguagePromptBox({
   selectedText,
   onClose,
-  onKopyalandi,
-  onCevabimHazir,
+  onCopied,
+  onAnswerReady,
 }) {
-  const [adim, setAdim] = useState("uyari");
-  const [sema, setSema] = useState("");
-  const [text, setMetin] = useState(selectedText || "");
-  const [question, setSoru] = useState("");
-  const [kopyalandi, setKopyalandi] = useState(false);
-  const [err, setHata] = useState("");
+  const [step, setStep] = useState("uyari");
+  const [schema, setSchema] = useState("");
+  const [text, setText] = useState(selectedText || "");
+  const [question, setQuestion] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [err, setError] = useState("");
 
-  const selected = findSchema(sema);
+  const selected = findSchema(schema);
 
   const prompt = useMemo(
-    () => promptUret(sema, text, question),
-    [sema, text, question],
+    () => buildPrompt(schema, text, question),
+    [schema, text, question],
   );
 
-  async function kopyala() {
-    setHata("");
+  async function copy() {
+    setError("");
     try {
       await navigator.clipboard.writeText(prompt);
-      setKopyalandi(true);
-      onKopyalandi();
+      setCopied(true);
+      onCopied();
     } catch {
       // Pano izni yoksa kullanıcı metni elle seçebilsin diye kutu
       // SEÇİLEBİLİR kalıyor; sessizce başarısız olmak, kopyalandı
       // sanıp aracına boş yapıştırmasına yol açardı.
-      setHata("Panoya kopyalanamadı. Metni elle seçip kopyalayabilirsin.");
+      setError("Panoya kopyalanamadı. Metni elle seçip kopyalayabilirsin.");
     }
   }
 
-  if (adim === "uyari") {
+  if (step === "uyari") {
     return (
       <Sheet title="Dil notu ekle" onClose={onClose}>
         <p className="text-sm leading-6 text-ink">
@@ -78,14 +78,14 @@ export function LanguagePromptBox({
         </p>
 
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <button type="button" className={btn} onClick={() => setAdim("kutu")}>
+          <button type="button" className={btn} onClick={() => setStep("kutu")}>
             Promptu hazırla
           </button>
 
           {/* PROMPT ÜRETMEDEN YAPIŞTIRMA YOLU.
               Cevap günler önce alınmış olabilir; o durumda kullanıcıyı
               ihtiyacı olmayan bir prompt üretmeye zorlamak olmaz. */}
-          <button type="button" className={btnSoft} onClick={onCevabimHazir}>
+          <button type="button" className={btnSoft} onClick={onAnswerReady}>
             Cevabım hazır, yapıştıracağım
           </button>
 
@@ -98,22 +98,22 @@ export function LanguagePromptBox({
   }
 
   return (
-    <Sheet title="Dil promptu" onClose={onClose} genis>
+    <Sheet title="Dil promptu" onClose={onClose} wide>
       {/* ŞEMA SEÇİMİ EN ÜSTTE: alanların etiketleri ona göre değişiyor. */}
       <div>
         <p className="mb-1.5 font-label text-[0.75rem] font-semibold uppercase tracking-[0.11em] text-muted">
           Ne çözümleyeceksin
         </p>
         <div className="flex flex-wrap gap-2">
-          {SEMALAR.map((s) => (
+          {SCHEMAS.map((s) => (
             <button
               key={s.id}
               type="button"
-              onClick={() => setSema(s.id)}
-              aria-pressed={sema === s.id}
+              onClick={() => setSchema(s.id)}
+              aria-pressed={schema === s.id}
               title={s.annotation}
               className={
-                sema === s.id
+                schema === s.id
                   ? "rounded-xl border border-mark bg-mist px-3 py-1.5 text-sm font-medium text-mark"
                   : "rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-sm text-muted hover:border-mark"
               }
@@ -134,7 +134,7 @@ export function LanguagePromptBox({
               className={field + " h-20"}
               value={text}
               placeholder={selected.textPlaceholder}
-              onChange={(e) => setMetin(e.target.value)}
+              onChange={(e) => setText(e.target.value)}
             />
           </div>
 
@@ -149,7 +149,7 @@ export function LanguagePromptBox({
               className={field + " h-16"}
               value={question}
               placeholder="burada ne demek istiyor?"
-              onChange={(e) => setSoru(e.target.value)}
+              onChange={(e) => setQuestion(e.target.value)}
             />
           </div>
 
@@ -187,18 +187,18 @@ export function LanguagePromptBox({
           <button
             type="button"
             className={btn}
-            onClick={kopyala}
+            onClick={copy}
             disabled={!prompt}
           >
-            {kopyalandi ? "Kopyalandı" : "Promptu kopyala"}
+            {copied ? "Kopyalandı" : "Promptu kopyala"}
           </button>
           <button type="button" className={ghost} onClick={onClose}>
-            {kopyalandi ? "Kapat" : "Vazgeç"}
+            {copied ? "Kapat" : "Vazgeç"}
           </button>
         </div>
 
         <p className="text-xs leading-5 text-muted">
-          {kopyalandi
+          {copied
             ? "Şimdi promptu kendi aracına yapıştır. Dönen cevabı buraya değil, açıklama kutusundaki Dil notu bölümüne yapıştıracaksın — kutuyu kapatınca orası açık gelecek."
             : "Kopyaladıktan sonra promptu kendi aracına vereceksin; dönen cevap açıklama kutusundaki Dil notu bölümüne yapıştırılıyor."}
         </p>

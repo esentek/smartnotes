@@ -1,6 +1,6 @@
 // İpliğin bir parçası: açılıp kapanan başlık ve taşıma okları.
 
-// PARCA_YUZEYI, parçanın zemini ve solundaki şerit.
+// PART_SURFACE, parçanın zemini ve solundaki şerit.
 //
 // ÜÇÜ DE AYRI ZEMİN. Önce üçü de aynı açık griydi ve iplik tek bir uzun
 // gri blok gibi okunuyordu — hangi yazının kime ait olduğu ayırt
@@ -18,28 +18,28 @@ const PART_SURFACE = {
   form: "bg-markSoft border-l-mark",
 };
 
-// PARCA_YAZISI, parça başlığının rengi. Zeminle aynı aileden.
+// PART_TEXT, parça başlığının rengi. Zeminle aynı aileden.
 const PART_TEXT = {
   tags: "text-accent",
   free: "text-muted",
   form: "text-mark",
 };
 
-// PARCA_CIZGISI, başlığın altındaki ortak çizginin rengi.
+// PART_LINE, başlığın altındaki ortak çizginin rengi.
 const PART_LINE = {
   tags: "border-accent/30",
   free: "border-line",
   form: "border-mark/30",
 };
 
-// PARCA_ADLARI, parçanın kullanıcıya görünen adı.
+// PART_NAMES, parçanın kullanıcıya görünen adı.
 export const PART_NAMES = {
   tags: "Etiketler",
   free: "Açıklamalar",
   form: "Dil notu",
 };
 
-// IplikParcasi, tek bir parçayı başlığıyla ve taşıma oklarıyla çizer.
+// ThreadPart, tek bir parçayı başlığıyla ve taşıma oklarıyla çizer.
 //
 // TAŞIMA SÜRÜKLE-BIRAK DEĞİL, OK DÜĞMELERİ.
 //
@@ -53,11 +53,11 @@ export function ThreadPart({
   count,
   summary,
   open,
-  onAcKapa,
+  onToggle,
   isFirst,
   isLast,
-  onYukari,
-  onAsagi,
+  onUp,
+  onDown,
   children,
 }) {
   const name = PART_NAMES[part] || part;
@@ -65,8 +65,8 @@ export function ThreadPart({
   // KAPANAMAYAN PARÇA: içinde hiç öğe yoksa kapanmanın anlamı yok ve
   // kapalı bir "Açıklamalar (0)" başlığı kullanıcıya içerik varmış gibi
   // görünürdü. Başlık yine duruyor — taşıma okları oradan geliyor.
-  const kapanabilir = count > 0;
-  const bodyOpen = !kapanabilir || open;
+  const dismissible = count > 0;
+  const bodyOpen = !dismissible || open;
 
   return (
     // PARÇALAR GÖRSEL OLARAK AYRI: her birinin kendi kutusu, kendi
@@ -83,10 +83,10 @@ export function ThreadPart({
       }
     >
       <div className="flex items-center gap-1 px-2.5 py-1.5">
-        {kapanabilir ? (
+        {dismissible ? (
           <button
             type="button"
-            onClick={onAcKapa}
+            onClick={onToggle}
             aria-expanded={open}
             className={
               "flex items-center gap-1.5 rounded-lg px-1 py-0.5 font-label " +
@@ -156,7 +156,7 @@ export function ThreadPart({
 
         <button
           type="button"
-          onClick={onYukari}
+          onClick={onUp}
           disabled={isFirst}
           aria-label={name + " parçasını yukarı taşı"}
           title="Yukarı taşı"
@@ -166,7 +166,7 @@ export function ThreadPart({
         </button>
         <button
           type="button"
-          onClick={onAsagi}
+          onClick={onDown}
           disabled={isLast}
           aria-label={name + " parçasını aşağı taşı"}
           title="Aşağı taşı"
@@ -185,12 +185,12 @@ export function ThreadPart({
   );
 }
 
-// tasi, bir diziyi verilen konumdan bir adım kaydırır.
-export function move(dizi, pos, yon) {
-  const hedef = pos + yon;
-  if (pos < 0 || hedef < 0 || hedef >= dizi.length) return dizi;
+// move, bir diziyi verilen konumdan bir adım kaydırır.
+export function move(list, pos, direction) {
+  const target = pos + direction;
+  if (pos < 0 || target < 0 || target >= list.length) return list;
 
-  const copyOf = [...dizi];
-  [copyOf[pos], copyOf[hedef]] = [copyOf[hedef], copyOf[pos]];
+  const copyOf = [...list];
+  [copyOf[pos], copyOf[target]] = [copyOf[target], copyOf[pos]];
   return copyOf;
 }

@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 
 import { IMAGE_MAX, IMAGE_MIN } from "./editorSchema.js";
 
-// ResimGorunumu, resmi ve sağ alt köşesindeki tutamağı çizer.
+// ImageView, resmi ve sağ alt köşesindeki tutamağı çizer.
 //
 // NİÇİN DÜĞME DEĞİL TUTAMAK: önce "küçült / büyüt" düğmeleri vardı ve
 // dört basamak arasında geziyordu. Ekranda denenince kullanılamaz
@@ -19,7 +19,7 @@ import { IMAGE_MAX, IMAGE_MIN } from "./editorSchema.js";
 // dar bir ekranda resim kolonu taşardı.
 export function ImageView({ node, updateAttributes, selected, editor }) {
   const box = useRef(null);
-  const [surukleniyor, setSurukleniyor] = useState(false);
+  const [dragging, setDragging] = useState(false);
 
   // onizleme, sürükleme SIRASINDA gösterilen genişlik.
   //
@@ -27,27 +27,27 @@ export function ImageView({ node, updateAttributes, selected, editor }) {
   // biri geri alma geçmişine bir adım eklerdi: tek bir boyutlandırma
   // sonrası Ctrl+Z yüz kere basılması gerekirdi. Belgeye YALNIZ fare
   // bırakılınca yazılıyor.
-  const [onizleme, setOnizleme] = useState(null);
+  const [preview, setPreview] = useState(null);
 
   // tamEkran, resmin büyütülmüş hâlinin açık olduğu.
-  const [tamEkran, setTamEkran] = useState(false);
+  const [fullScreen, setFullScreen] = useState(false);
 
-  const genislik = onizleme ?? node.attrs.width;
+  const width = preview ?? node.attrs.width;
 
   // ESC KAPATIYOR. Tam ekran bir resim sayfanın tamamını örtüyor ve
   // kapatma düğmesini aramak zorunda kalmak, en sık yapılacak işi
   // yavaşlatırdı.
   useEffect(() => {
-    if (!tamEkran) return;
+    if (!fullScreen) return;
 
-    function tus(e) {
-      if (e.key === "Escape") setTamEkran(false);
+    function handleKey(e) {
+      if (e.key === "Escape") setFullScreen(false);
     }
-    window.addEventListener("keydown", tus);
-    return () => window.removeEventListener("keydown", tus);
-  }, [tamEkran]);
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [fullScreen]);
 
-  function tutamakBasildi(e) {
+  function handlePressed(e) {
     e.preventDefault();
     e.stopPropagation();
 
@@ -56,31 +56,31 @@ export function ImageView({ node, updateAttributes, selected, editor }) {
 
     // Ölçünün paydası GÖVDENİN genişliği: yüzde ona göre anlamlı.
     const text2 = editor?.view?.dom;
-    const tam = text2 ? text2.clientWidth : el.parentElement?.clientWidth;
-    if (!tam) return;
+    const exact = text2 ? text2.clientWidth : el.parentElement?.clientWidth;
+    if (!exact) return;
 
-    const sol = el.getBoundingClientRect().left;
-    setSurukleniyor(true);
+    const left = el.getBoundingClientRect().left;
+    setDragging(true);
 
     let last = node.attrs.width || IMAGE_MAX;
 
-    function hareket(ev) {
-      const oran = ((ev.clientX - sol) / tam) * 100;
-      last = Math.round(Math.min(IMAGE_MAX, Math.max(IMAGE_MIN, oran)));
-      setOnizleme(last);
+    function move(ev) {
+      const ratio = ((ev.clientX - left) / exact) * 100;
+      last = Math.round(Math.min(IMAGE_MAX, Math.max(IMAGE_MIN, ratio)));
+      setPreview(last);
     }
 
-    function birak() {
-      window.removeEventListener("mousemove", hareket);
-      window.removeEventListener("mouseup", birak);
+    function release() {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", release);
 
-      setSurukleniyor(false);
-      setOnizleme(null);
+      setDragging(false);
+      setPreview(null);
       updateAttributes({ width: last });
     }
 
-    window.addEventListener("mousemove", hareket);
-    window.addEventListener("mouseup", birak);
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", release);
   }
 
   return (
@@ -88,7 +88,7 @@ export function ImageView({ node, updateAttributes, selected, editor }) {
       as="span"
       ref={box}
       className={"resim-kutu" + (selected ? " secili" : "")}
-      style={genislik ? { width: genislik + "%" } : undefined}
+      style={width ? { width: width + "%" } : undefined}
       data-drag-handle
     >
       <img src={node.attrs.src} alt={node.attrs.alt || ""} draggable={false} />
@@ -98,7 +98,7 @@ export function ImageView({ node, updateAttributes, selected, editor }) {
       {selected && (
         <span
           className="resim-tutamak"
-          onMouseDown={tutamakBasildi}
+          onMouseDown={handlePressed}
           title="Sürükleyerek boyutlandır"
           aria-hidden="true"
         />
@@ -106,9 +106,7 @@ export function ImageView({ node, updateAttributes, selected, editor }) {
 
       {/* Sürüklerken oran YAZILI: kullanıcı bıraktığında ne olacağını
           bırakmadan önce görüyor. */}
-      {surukleniyor && (
-        <span className="resim-olcu">%{genislik || IMAGE_MAX}</span>
-      )}
+      {dragging && <span className="resim-olcu">%{width || IMAGE_MAX}</span>}
 
       {/* BÜYÜTEÇ: tam ekran açıyor.
 
@@ -130,7 +128,7 @@ export function ImageView({ node, updateAttributes, selected, editor }) {
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          setTamEkran(true);
+          setFullScreen(true);
         }}
         title="Büyüt"
         aria-label="Resmi büyüt"
@@ -143,12 +141,12 @@ export function ImageView({ node, updateAttributes, selected, editor }) {
           İçeride kalsaydı editörün kendi yığılma bağlamına girer ve
           sayfanın tamamını örtemezdi; dahası basılan tuşlar
           ProseMirror'a ulaşır, Esc gövdeye yazılırdı. */}
-      {tamEkran &&
+      {fullScreen &&
         typeof document !== "undefined" &&
         createPortal(
           <div
             className="resim-tam-ekran"
-            onClick={() => setTamEkran(false)}
+            onClick={() => setFullScreen(false)}
             role="dialog"
             aria-modal="true"
             aria-label={node.attrs.alt || "Resim"}
@@ -164,7 +162,7 @@ export function ImageView({ node, updateAttributes, selected, editor }) {
             <button
               type="button"
               className="resim-tam-ekran-kapat"
-              onClick={() => setTamEkran(false)}
+              onClick={() => setFullScreen(false)}
               aria-label="Kapat"
             >
               ✕

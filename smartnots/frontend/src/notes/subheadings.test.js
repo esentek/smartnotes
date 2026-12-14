@@ -12,21 +12,21 @@ function title(level, s) {
   return { type: "heading", attrs: { level: level }, content: [text(s)] };
 }
 
-function paragraf(s) {
+function paragraph(s) {
   return { type: "paragraph", content: s ? [text(s)] : [] };
 }
 
-function belge(...cocuklar) {
-  return { type: "doc", content: cocuklar };
+function doc(...childList) {
+  return { type: "doc", content: childList };
 }
 
 describe("ara başlıkların türetilmesi", () => {
   it("gövdedeki başlıklar sırayla çıkıyor", () => {
     const got = subheadings(
-      belge(
-        paragraf("giriş yazısı"),
+      doc(
+        paragraph("giriş yazısı"),
         title(1, "Aggregate"),
-        paragraf("..."),
+        paragraph("..."),
         title(2, "Sınırlar"),
         title(1, "Kaynaklar"),
       ),
@@ -43,11 +43,11 @@ describe("ara başlıkların türetilmesi", () => {
   });
 
   it("başlık yoksa liste boş, hata yok", () => {
-    expect(subheadings(belge(paragraf("yalnız metin")))).toEqual([]);
+    expect(subheadings(doc(paragraph("yalnız metin")))).toEqual([]);
   });
 
   it("boş belgede çökmüyor", () => {
-    expect(subheadings(belge())).toEqual([]);
+    expect(subheadings(doc())).toEqual([]);
     expect(subheadings(null)).toEqual([]);
     expect(subheadings(undefined)).toEqual([]);
     expect(subheadings({})).toEqual([]);
@@ -57,7 +57,7 @@ describe("ara başlıkların türetilmesi", () => {
     // Kullanıcı başlık biçimi verip metni henüz yazmamış olabiliyor;
     // adsız bir satır tıklanabilir ama nereye gittiği okunamaz olurdu.
     const got = subheadings(
-      belge(
+      doc(
         { type: "heading", attrs: { level: 1 }, content: [] },
         title(1, "Dolu"),
         { type: "heading", attrs: { level: 1 }, content: [text("   ")] },
@@ -74,7 +74,7 @@ describe("ara başlıkların türetilmesi", () => {
     // bakılsaydı bu başlık listeye hiç girmezdi ve kullanıcı gövdede
     // gördüğünü listede bulamazdı.
     const got = subheadings(
-      belge({
+      doc({
         type: "blockquote",
         content: [title(2, "Alıntının içindeki")],
       }),
@@ -86,7 +86,7 @@ describe("ara başlıkların türetilmesi", () => {
   it("başlığın içindeki biçimli parçalar birleşiyor", () => {
     // Kalınlaştırılmış bir kelime ayrı bir metin düğümü oluyor.
     const got = subheadings(
-      belge({
+      doc({
         type: "heading",
         attrs: { level: 1 },
         content: [
@@ -102,7 +102,7 @@ describe("ara başlıkların türetilmesi", () => {
   it("seviye yoksa 1 sayılıyor", () => {
     // Sunucu da aynısını yapıyor (domain/document.go).
     const got = subheadings(
-      belge({ type: "heading", content: [text("Seviyesiz")] }),
+      doc({ type: "heading", content: [text("Seviyesiz")] }),
     );
     expect(got[0].level).toBe(1);
   });

@@ -42,7 +42,7 @@ export class ApiError extends Error {
   }
 }
 
-// varsayilanMesaj, sunucu bir mesaj GÖNDEREMEDİĞİNDE gösterilecek yazı.
+// defaultMessage, sunucu bir mesaj GÖNDEREMEDİĞİNDE gösterilecek yazı.
 //
 // Buraya düşmek, yanıtın bizim hata gövdemiz OLMADIĞI anlamına geliyor:
 // uygulama yeniden başlıyor ve vekil sunucu 502 veriyordur, ya da araya
@@ -65,7 +65,7 @@ function defaultMessage(status) {
   return "İstek tamamlanamadı. Tekrar dene.";
 }
 
-// KIMLIK_UCLARI, 401'i "oturum söndü" DİYE OKUNMAYACAK uçlar.
+// IDENTITY_PATHS, 401'i "oturum söndü" DİYE OKUNMAYACAK uçlar.
 //
 // Bu uçlarda 401, kullanıcının yazdığı bilginin yanlış olduğunu söylüyor —
 // oturumun öldüğünü değil. Zaten oturum açmak için çağrılıyorlar.
@@ -174,8 +174,8 @@ export async function request(path, options = {}, retry = true) {
   }
 
   if (res.status === 401 && retry && !isIdentityPath(path)) {
-    const yenilendi = await refreshOnce();
-    if (yenilendi) {
+    const refreshed = await refreshOnce();
+    if (refreshed) {
       // İstek tekrarlanıyor; bu kez retry kapalı.
       res = await send(path, options);
     }

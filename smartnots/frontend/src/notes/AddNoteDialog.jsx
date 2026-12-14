@@ -8,7 +8,7 @@ import { topicPath } from "../topics/tree.js";
 import { Sheet } from "../ui/Sheet.jsx";
 import { btn, field, ghost } from "../ui.js";
 
-// VARSAYILAN_STATU, not açılırken seçili gelen statü.
+// DEFAULT_STATUS, not açılırken seçili gelen statü.
 //
 // Sunucudaki varsayılanla AYNI (create_note_handler.go →
 // StatusToRead). İki yerde olması bilinçli: bu bir KURAL değil,
@@ -37,8 +37,8 @@ export function AddNoteDialog({
   onDone,
   onNeedTopic,
 }) {
-  const bagliMi = Boolean(fixedTopicId);
-  const basliksiz = !bagliMi && (flat || []).length === 0;
+  const isLinked = Boolean(fixedTopicId);
+  const untitled = !isLinked && (flat || []).length === 0;
 
   const [title, setTitle] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
@@ -68,7 +68,7 @@ export function AddNoteDialog({
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const hedef = bagliMi ? fixedTopicId : topicId;
+  const target = isLinked ? fixedTopicId : topicId;
 
   async function submit(e) {
     e.preventDefault();
@@ -81,7 +81,7 @@ export function AddNoteDialog({
       setErr("Not adı yaz");
       return;
     }
-    if (!hedef) {
+    if (!target) {
       setErr("Bir konu başlığı seç");
       return;
     }
@@ -89,7 +89,7 @@ export function AddNoteDialog({
     setBusy(true);
     try {
       const created = await notes.create(
-        hedef,
+        target,
         title.trim(),
         sourceUrl.trim(),
         status,
@@ -104,7 +104,7 @@ export function AddNoteDialog({
     }
   }
 
-  if (basliksiz) {
+  if (untitled) {
     return (
       <Sheet title="Not Ekle" onClose={onClose}>
         <div className="space-y-3">
@@ -127,7 +127,7 @@ export function AddNoteDialog({
   return (
     <Sheet title="Not Ekle" onClose={onClose}>
       <form onSubmit={submit} className="space-y-3">
-        {bagliMi && (
+        {isLinked && (
           <p className="text-sm text-stone-600">
             <span className="font-medium">{topicPath(flat, fixedTopicId)}</span>{" "}
             altına eklenecek
@@ -181,7 +181,7 @@ export function AddNoteDialog({
           </div>
         )}
 
-        {!bagliMi && (
+        {!isLinked && (
           <>
             <p className="text-xs text-stone-500">Konu başlığı</p>
             {/* allowRoot YOK: not köke bağlanamaz, bir başlığın altında

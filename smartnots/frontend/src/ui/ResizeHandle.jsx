@@ -1,7 +1,7 @@
 import { clampWidth } from "./sidebarWidth.js";
 
 // Klavyeyle bir basışta değişen miktar.
-const ADIM = 16;
+const STEP = 16;
 
 // ResizeHandle, iki sütun arasındaki sürüklenebilir çizgi.
 //
@@ -26,14 +26,14 @@ const ADIM = 16;
 // erişilebilirlik etiketini taşıması da ekran okuyucuda ikisini
 // ayırt edilemez yapardı.
 export function ResizeHandle({
-  ayar,
+  settings,
   label,
   width,
   onChange,
   onCommit,
-  ters = false,
+  reverse = false,
 }) {
-  const mark = ters ? -1 : 1;
+  const mark = reverse ? -1 : 1;
 
   function startDrag(e) {
     e.preventDefault();
@@ -46,26 +46,26 @@ export function ResizeHandle({
     // `width` değeri sürükleme bitince eskimiş olurdu.
     let last = startWidth;
 
-    function hareket(ev) {
-      last = clampWidth(ayar, startWidth + mark * (ev.clientX - startX));
+    function move(ev) {
+      last = clampWidth(settings, startWidth + mark * (ev.clientX - startX));
       onChange(last);
     }
 
-    function birak() {
-      window.removeEventListener("mousemove", hareket);
-      window.removeEventListener("mouseup", birak);
+    function release() {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", release);
       onCommit(last);
     }
 
-    window.addEventListener("mousemove", hareket);
-    window.addEventListener("mouseup", birak);
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", release);
   }
 
-  function tus(e) {
+  function handleKey(e) {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
-    const adim = (e.key === "ArrowRight" ? ADIM : -ADIM) * mark;
-    const next = clampWidth(ayar, width + adim);
+    const step = (e.key === "ArrowRight" ? STEP : -STEP) * mark;
+    const next = clampWidth(settings, width + step);
     onChange(next);
     onCommit(next);
   }
@@ -78,7 +78,7 @@ export function ResizeHandle({
       aria-valuenow={width}
       tabIndex={0}
       onMouseDown={startDrag}
-      onKeyDown={tus}
+      onKeyDown={handleKey}
       className="group flex w-1.5 shrink-0 cursor-col-resize items-center justify-center focus:outline-none"
     >
       {/* Tutamağın kendisi GÖRÜNMEZ; imleç ya da odak gelince içinde

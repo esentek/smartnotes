@@ -10,7 +10,7 @@
 // Bedeli: liste her çizimde yeniden hesaplanıyor. Ölçüsü bir gövde
 // ağacını bir kez gezmek — en uzun notta bile binlerce düğüm değil.
 
-// araBasliklar, belgedeki başlık düğümlerini sırayla döner.
+// subheadings, belgedeki başlık düğümlerini sırayla döner.
 //
 // Dönen her öğe:
 //
@@ -25,13 +25,13 @@
 // Kalıcı bir kimlik gerekmiyor çünkü bu bir SAYFA İÇİ gezinme — kayıt
 // dışına çıkan bir referans değil. Bölümler arası referans için ise
 // bölümün kendi kimliği var (ADR-0036).
-export function subheadings(belge) {
+export function subheadings(doc) {
   const out = [];
-  walk(belge, out);
+  walk(doc, out);
   return out;
 }
 
-// gez, ağacı derinlik öncelikli dolaşır.
+// walk, ağacı derinlik öncelikli dolaşır.
 //
 // ÖZYİNELEMELİ ve bu bilinçli: başlık yalnız kökte durmuyor —
 // alıntının ya da liste maddesinin içinde de olabilir. Yalnız kökün
@@ -64,7 +64,7 @@ function walk(node, out) {
   for (const c of node.content || []) walk(c, out);
 }
 
-// duzMetin, bir düğümün altındaki metni birleştirir.
+// plainText, bir düğümün altındaki metni birleştirir.
 function plainText(node) {
   if (!node || typeof node !== "object") return "";
   if (node.type === "text") return node.text || "";
@@ -74,7 +74,7 @@ function plainText(node) {
   return s;
 }
 
-// baslikNumarasi, ara başlığın görünen numarasını üretir.
+// headingNumber, ara başlığın görünen numarasını üretir.
 //
 // Sayfanın numarası ile ara başlığın sırası birleşiyor: "2.1", "2.2".
 // Birinci sayfada sayfa numarası 1, yani "1.1".

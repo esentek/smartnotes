@@ -3,9 +3,9 @@
 import { useState } from "react";
 
 import { btnSoft, field, ghost } from "../ui.js";
-import { SEMALAR, SEMA_CUMLE } from "./languagePrompt.js";
+import { SCHEMAS, SCHEMA_SENTENCE } from "./languagePrompt.js";
 
-// DilNotuYapistirma, dil modelinden dönen cevabı alır.
+// LanguageNotePaste, dil modelinden dönen cevabı alır.
 //
 // PROMPT KUTUSUNDA DEĞİL, BURADA. İki iş aynı anda olmuyor: promptu
 // alıp uygulamadan çıkıyorsun, cevap dakikalar — bazen günler — sonra
@@ -19,32 +19,32 @@ import { SEMALAR, SEMA_CUMLE } from "./languagePrompt.js";
 export function LanguageNotePaste({
   currentSchema,
   entryCount = 0,
-  onEkle,
+  onAdd,
   onClose,
 }) {
-  const [sema, setSema] = useState(currentSchema || SEMA_CUMLE);
-  const [text, setMetin] = useState("");
-  const [err, setHata] = useState("");
-  const [calisiyor, setCalisiyor] = useState(false);
+  const [schema, setSchema] = useState(currentSchema || SCHEMA_SENTENCE);
+  const [text, setText] = useState("");
+  const [err, setError] = useState("");
+  const [running, setRunning] = useState(false);
 
-  async function ekle() {
-    setHata("");
+  async function add() {
+    setError("");
     if (!text.trim()) {
-      setHata("Dil modelinin verdiği cevabı yapıştır");
+      setError("Dil modelinin verdiği cevabı yapıştır");
       return;
     }
 
-    setCalisiyor(true);
+    setRunning(true);
     try {
-      await onEkle(sema, text);
-      setMetin("");
+      await onAdd(schema, text);
+      setText("");
       onClose();
     } catch (ex) {
       // Alan KAPANMIYOR: kapanırsa kullanıcı yapıştırdığını kaybeder.
       // Tanınmayan yapıştırmanın sebebi de bu yoldan okunuyor.
-      setHata(ex.message);
+      setError(ex.message);
     } finally {
-      setCalisiyor(false);
+      setRunning(false);
     }
   }
 
@@ -71,14 +71,14 @@ export function LanguageNotePaste({
 
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-muted">Şema:</span>
-        {SEMALAR.map((s) => (
+        {SCHEMAS.map((s) => (
           <button
             key={s.id}
             type="button"
-            onClick={() => setSema(s.id)}
-            aria-pressed={sema === s.id}
+            onClick={() => setSchema(s.id)}
+            aria-pressed={schema === s.id}
             className={
-              sema === s.id
+              schema === s.id
                 ? "rounded-lg border border-mark bg-mist px-2.5 py-1 text-xs font-medium text-mark"
                 : "rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs text-muted hover:border-mark"
             }
@@ -92,7 +92,7 @@ export function LanguageNotePaste({
         className={field + " h-28 font-mono text-xs"}
         value={text}
         placeholder="Cevabın tamamını yapıştır — JSON bloğu dahil"
-        onChange={(e) => setMetin(e.target.value)}
+        onChange={(e) => setText(e.target.value)}
       />
       <p className="text-xs leading-5 text-muted">
         Cevabın tamamını yapıştırabilirsin — Türkçe anlatımıyla birlikte.
@@ -105,10 +105,10 @@ export function LanguageNotePaste({
         <button
           type="button"
           className={btnSoft}
-          onClick={ekle}
-          disabled={calisiyor}
+          onClick={add}
+          disabled={running}
         >
-          {calisiyor ? "Ekleniyor…" : "Ekle"}
+          {running ? "Ekleniyor…" : "Ekle"}
         </button>
         <button type="button" className={ghost} onClick={onClose}>
           Vazgeç

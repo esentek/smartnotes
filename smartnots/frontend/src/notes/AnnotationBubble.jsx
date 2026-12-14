@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { kesisiyorMu, selectedText2 } from "./annotations.js";
+import { doesOverlap, selectedText2 } from "./annotations.js";
 import { ANNOTATION_MARK, SECTION_REF } from "./editorSchema.js";
 import { MAX_ANNOTATIONS, MAX_SELECTED_TEXT } from "./limits.js";
 import { SectionRefPicker } from "./SectionRefPicker.jsx";
@@ -19,28 +19,28 @@ import { SectionRefPicker } from "./SectionRefPicker.jsx";
 // DÜĞME PASİFLEŞİYOR, GİZLENMİYOR. Gizlenen düğme kullanıcıya hiçbir şey
 // söylemiyor — "neden olmuyor" sorusunun cevabı ekranda yok. Pasif
 // düğmenin yanında sebebi yazılı (karar 7).
-export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
+export function AnnotationBubble({ editor, gate, annotations, onAdded }) {
   // referansAcik, bölüm seçicisinin açık olup olmadığı.
   //
   // BALONUN İÇİNDE, ayrı bir pencerede değil: seçim duruyorken bir
   // pencere açmak seçimi bozuyor ve referans sarılacak metni
   // kaybediyor (ADR-0036).
-  const [referansAcik, setReferansAcik] = useState(false);
+  const [refOpen, setRefOpen] = useState(false);
 
-  // referansliMi, seçimde zaten bir bölüm referansı var mı.
+  // hasRef, seçimde zaten bir bölüm referansı var mı.
   //
   // `isActive` EDİTÖRDEN okunuyor, belgeden elle hesaplanmıyor:
   // ProseMirror seçimin tam aralığındaki işaretleri biliyor ve aynı
   // bilgiyi ikinci bir yolla üretmek iki cevabın ayrı düşmesine
   // açıktı.
-  const referansliMi = Boolean(editor?.isActive?.(SECTION_REF));
+  const hasRef = Boolean(editor?.isActive?.(SECTION_REF));
 
-  // referansiKaldir, işareti kaldırır ve METNİ YERİNDE BIRAKIR.
+  // removeRef, işareti kaldırır ve METNİ YERİNDE BIRAKIR.
   //
   // `unsetMark` yalnız işareti söküyor; sardığı metne dokunmuyor
   // (`section-references` spec'i: "metin yerinde kalır, yalnız
   // tıklanabilirliği gider").
-  function referansiKaldir() {
+  function removeRef() {
     // ARALIK ÖNCE GENİŞLETİLİYOR (`extendMarkRange`), sonra işaret
     // sökülüyor.
     //
@@ -59,44 +59,44 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
       .unsetMark(SECTION_REF)
       .run();
 
-    setReferansAcik(false);
+    setRefOpen(false);
   }
   // durum, kutunun yeri ve o anki seçim. Seçim BURAYA kopyalanıyor:
   // düğmeye tıklamak editörün odağını düşürüyor ve tıklama anında
   // seçimi yeniden okumak güvenilmez.
-  const [durum, setDurum] = useState(null);
-  const [calisiyor, setCalisiyor] = useState(false);
-  const [err, setHata] = useState("");
+  const [status, setStatus] = useState(null);
+  const [running, setRunning] = useState(false);
+  const [err, setError] = useState("");
 
-  // kapatilan, kullanıcının çarpıya basarak kapattığı seçim.
+  // dismissed, kullanıcının çarpıya basarak kapattığı seçim.
   //
   // SEÇİME BAĞLI, kalıcı değil: aynı seçim duruyorken balon geri
   // gelmiyor, başka bir yer seçilince geliyor. Kalıcı olsaydı kullanıcı
   // bir daha hiç açıklama ekleyemezdi.
-  const kapatilan = useRef("");
+  const dismissed = useRef("");
 
   useEffect(() => {
     if (!editor) return;
 
-    function guncelle() {
+    function update() {
       const { from, to, empty } = editor.state.selection;
 
       // Boş seçimde kutu yok: imleç yerleştirmek bir seçim değil.
       if (empty || from === to) {
-        setDurum(null);
-        setHata("");
+        setStatus(null);
+        setError("");
         return;
       }
 
-      if (kapatilan.current === from + "-" + to) {
-        setDurum(null);
+      if (dismissed.current === from + "-" + to) {
+        setStatus(null);
         return;
       }
 
       const text = selectedText2(editor.state.doc, from, to).trim();
       if (!text) {
         // Yalnız boşluk seçilmiş.
-        setDurum(null);
+        setStatus(null);
         return;
       }
 
@@ -110,54 +110,54 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
       // açıyor, sonra başka bir cümle seçiyor ve liste O seçimin
       // balonunda açık geliyordu — görüntüyü bozuyor ve yanlışlıkla
       // tıklanmaya açık bırakıyordu.
-      setReferansAcik(false);
+      setRefOpen(false);
 
-      setDurum({
+      setStatus({
         from,
         to,
         text,
-        ust: k.top,
-        sol: k.left,
-        kesisiyor: kesisiyorMu(editor.state.doc, from, to),
+        top: k.top,
+        left: k.left,
+        overlaps: doesOverlap(editor.state.doc, from, to),
       });
     }
 
-    editor.on("selectionUpdate", guncelle);
-    editor.on("transaction", guncelle);
+    editor.on("selectionUpdate", update);
+    editor.on("transaction", update);
     return () => {
-      editor.off("selectionUpdate", guncelle);
-      editor.off("transaction", guncelle);
+      editor.off("selectionUpdate", update);
+      editor.off("transaction", update);
     };
   }, [editor]);
 
-  if (!durum) return null;
+  if (!status) return null;
 
   // SEBEP TEK YERDE belirleniyor: düğmenin pasifliği ve ekrana yazılan
   // açıklama aynı değerden okunuyor, yoksa ikisi zamanla ayrı düşer.
   const count = (annotations || []).length;
-  const sebep = durum.kesisiyor
+  const reason = status.overlaps
     ? "Seçimde açıklamalı metin var. Açıklamalar üst üste binemiyor."
-    : durum.text.length > MAX_SELECTED_TEXT
+    : status.text.length > MAX_SELECTED_TEXT
       ? `Seçim çok uzun — en fazla ${MAX_SELECTED_TEXT.toLocaleString("tr")} karakter.`
       : count >= MAX_ANNOTATIONS
         ? `Bu notta açıklama sınırı doldu (${MAX_ANNOTATIONS}).`
         : "";
 
   function close() {
-    kapatilan.current = durum.from + "-" + durum.to;
-    setDurum(null);
-    setHata("");
+    dismissed.current = status.from + "-" + status.to;
+    setStatus(null);
+    setError("");
   }
 
-  // ekle, seçime açıklama kaydı açar.
+  // add, seçime açıklama kaydı açar.
   //
   // İKİ DÜĞME DE BURAYA GELİYOR ve ikisi de AYNI kaydı açıyor
   // (08 design → karar 1, 4). Fark yalnız sonrası: "Etiket ekle"
   // ipliği hemen açıyor, çünkü kullanıcının bir sonraki adımı
   // etiketi yazmak.
-  async function ekle(forTag) {
-    setHata("");
-    setCalisiyor(true);
+  async function add(forTag) {
+    setError("");
+    setRunning(true);
 
     // Kimlikler ÇAĞRIDAN ÖNCE not ediliyor. Sunucu "işte yeni açıklama"
     // demiyor, notun TAMAMINI döndürüyor; yeni kayıt, önceden olmayan
@@ -169,18 +169,18 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
     try {
       // SIRA BU YÖNDE OLMAK ZORUNDA: işaretin taşıdığı kimliği sunucu
       // üretiyor, yani kayıt işaretten önce doğuyor.
-      const n = await kapi.addAnnotation(durum.text);
+      const n = await gate.addAnnotation(status.text);
 
       const fresh = (n.annotations || []).filter((a) => !previous.has(a.id));
       if (fresh.length !== 1) {
-        setHata("Açıklama açıldı ama kimliği okunamadı. Sayfayı yenile.");
+        setError("Açıklama açıldı ama kimliği okunamadı. Sayfayı yenile.");
         return;
       }
 
       editor
         .chain()
         .focus()
-        .setTextSelection({ from: durum.from, to: durum.to })
+        .setTextSelection({ from: status.from, to: status.to })
         .setMark(ANNOTATION_MARK, { id: fresh[0].id })
 
         // SEÇİM EKLENDİKTEN SONRA KAPATILIYOR ve bu kasıtlı.
@@ -193,7 +193,7 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
         // Kural DEĞİŞMEDİ: sonradan bilerek üstüne gelip seçen kullanıcı
         // uyarıyı yine görüyor. Değişen şey, eklemenin kendisinin o
         // uyarıyı tetiklememesi.
-        .setTextSelection({ from: durum.to, to: durum.to })
+        .setTextSelection({ from: status.to, to: status.to })
         .run();
 
       // İŞARET KONULDU AMA HENÜZ KAYDEDİLMEDİ: gövde oto-kayıtla
@@ -206,12 +206,12 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
       // o zaman kayıt işaretsiz kalıyor ve ilk gövde kaydında düşüyor.
       // Kullanıcıya görünen şey "açıklama kaydolmamış" — veri kaybı
       // değil.
-      setDurum(null);
-      if (onEklendi) onEklendi(n, fresh[0].id, { tag: !!forTag });
+      setStatus(null);
+      if (onAdded) onAdded(n, fresh[0].id, { tag: !!forTag });
     } catch (ex) {
-      setHata(ex.message);
+      setError(ex.message);
     } finally {
-      setCalisiyor(false);
+      setRunning(false);
     }
   }
 
@@ -221,23 +221,23 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
       // Kapsayıcıya göre konumlansaydı iki rayın genişliği ve sayfanın
       // kaydırması hesaba katılmak zorunda kalırdı — LinkBubble da
       // aynı sebeple böyle.
-      style={{ top: Math.max(8, durum.ust - 46), left: durum.sol }}
+      style={{ top: Math.max(8, status.top - 46), left: status.left }}
       className="fixed z-40 flex max-w-[24rem] items-start gap-1 rounded-xl border border-line bg-white px-2.5 py-1.5 text-xs shadow-xl"
     >
       <div className="min-w-0">
         <div className="flex items-center gap-0.5">
           <button
             type="button"
-            onClick={() => ekle(false)}
-            disabled={!!sebep || calisiyor}
-            title={sebep || "Seçilen cümleye açıklama ekle"}
+            onClick={() => add(false)}
+            disabled={!!reason || running}
+            title={reason || "Seçilen cümleye açıklama ekle"}
             className={
-              sebep
+              reason
                 ? "cursor-not-allowed rounded-lg px-1.5 py-1 text-muted opacity-60"
                 : "rounded-lg px-1.5 py-1 text-accent hover:bg-accentSoft"
             }
           >
-            {calisiyor ? "Ekleniyor…" : "Açıklama ekle"}
+            {running ? "Ekleniyor…" : "Açıklama ekle"}
           </button>
 
           <span className="h-4 w-px bg-line" />
@@ -253,11 +253,11 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
               bir açıklama. */}
           <button
             type="button"
-            onClick={() => ekle(true)}
-            disabled={!!sebep || calisiyor}
-            title={sebep || "Seçilen cümleye etiket ekle"}
+            onClick={() => add(true)}
+            disabled={!!reason || running}
+            title={reason || "Seçilen cümleye etiket ekle"}
             className={
-              sebep
+              reason
                 ? "cursor-not-allowed rounded-lg px-1.5 py-1 text-muted opacity-60"
                 : "rounded-lg px-1.5 py-1 text-mark hover:bg-markSoft"
             }
@@ -277,7 +277,7 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
               iki açıklamanın aynı metni paylaşmasını önlüyor ve
               referans bir açıklama değil. Referans işareti açıklama
               işaretiyle üst üste durabiliyor. */}
-          {referansliMi ? (
+          {hasRef ? (
             // SEÇİMDE ZATEN REFERANS VARSA düğme KALDIRIYOR.
             //
             // İki ayrı düğme yan yana durmuyor: referanslı bir metne
@@ -287,8 +287,8 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
             // düğmeleri de böyle çalışıyor.
             <button
               type="button"
-              onClick={referansiKaldir}
-              disabled={calisiyor}
+              onClick={removeRef}
+              disabled={running}
               title="Seçilen metnin bölüm bağını kaldır"
               className="rounded-lg px-1.5 py-1 text-muted hover:bg-mist"
             >
@@ -297,9 +297,9 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
           ) : (
             <button
               type="button"
-              onClick={() => setReferansAcik(!referansAcik)}
-              disabled={calisiyor}
-              aria-expanded={referansAcik}
+              onClick={() => setRefOpen(!refOpen)}
+              disabled={running}
+              aria-expanded={refOpen}
               title="Seçilen metni bu notun bir bölümüne bağla"
               className="rounded-lg px-1.5 py-1 text-muted hover:bg-mist"
             >
@@ -308,16 +308,16 @@ export function AnnotationBubble({ editor, kapi, annotations, onEklendi }) {
           )}
         </div>
 
-        {referansAcik && (
+        {refOpen && (
           <SectionRefPicker
             editor={editor}
-            noteId={kapi.noteId}
-            sectionId={kapi.sectionId}
-            onClose={() => setReferansAcik(false)}
+            noteId={gate.noteId}
+            sectionId={gate.sectionId}
+            onClose={() => setRefOpen(false)}
           />
         )}
 
-        {sebep && <p className="mt-1 leading-5 text-muted">{sebep}</p>}
+        {reason && <p className="mt-1 leading-5 text-muted">{reason}</p>}
         {err && <p className="mt-1 leading-5 text-red-700">{err}</p>}
       </div>
 

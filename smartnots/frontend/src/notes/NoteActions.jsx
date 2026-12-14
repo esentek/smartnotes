@@ -25,7 +25,7 @@ export function NoteActions({
   onAddSection,
   onAddSubheading,
 }) {
-  const [open, setAcik] = useState(false);
+  const [open, setOpen] = useState(false);
   const box = useRef(null);
 
   // Dışarı tıklayınca ve Escape ile kapanıyor. İkisi de olmazsa menü
@@ -33,24 +33,24 @@ export function NoteActions({
   useEffect(() => {
     if (!open) return;
 
-    function disariTikla(e) {
-      if (box.current && !box.current.contains(e.target)) setAcik(false);
+    function clickOutside(e) {
+      if (box.current && !box.current.contains(e.target)) setOpen(false);
     }
     function pressKey(e) {
-      if (e.key === "Escape") setAcik(false);
+      if (e.key === "Escape") setOpen(false);
     }
 
-    document.addEventListener("mousedown", disariTikla);
+    document.addEventListener("mousedown", clickOutside);
     document.addEventListener("keydown", pressKey);
     return () => {
-      document.removeEventListener("mousedown", disariTikla);
+      document.removeEventListener("mousedown", clickOutside);
       document.removeEventListener("keydown", pressKey);
     };
   }, [open]);
 
-  function sec(islem) {
-    setAcik(false);
-    islem();
+  function pick(action) {
+    setOpen(false);
+    action();
   }
 
   return (
@@ -60,7 +60,7 @@ export function NoteActions({
         aria-label="İşlemler"
         aria-expanded={open}
         aria-haspopup="menu"
-        onClick={() => setAcik((v) => !v)}
+        onClick={() => setOpen((v) => !v)}
         // KUTU HER ZAMAN GÖRÜNÜR. Önce yalnız imleçle beliriyordu;
         // dinlenme hâlinde çıplak üç nokta tıklanabilir görünmüyordu.
         // İmleç tepkisi zemine düşüyor.
@@ -87,20 +87,20 @@ export function NoteActions({
           </p>
 
           {(statuses || []).map((s) => {
-            const simdiki = s.value === note.status;
+            const current = s.value === note.status;
             return (
               <button
                 key={s.value}
                 type="button"
                 role="menuitemradio"
-                aria-checked={simdiki}
-                onClick={() => sec(() => onPickStatus(s.value))}
+                aria-checked={current}
+                onClick={() => pick(() => onPickStatus(s.value))}
                 className={
                   "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-card " +
-                  (simdiki ? "text-accent" : "")
+                  (current ? "text-accent" : "")
                 }
               >
-                <span className="w-4 shrink-0">{simdiki ? "✓" : ""}</span>
+                <span className="w-4 shrink-0">{current ? "✓" : ""}</span>
                 {s.label}
               </button>
             );
@@ -112,41 +112,43 @@ export function NoteActions({
               "Bölüm ekle" aynı türden iş gibi okunuyordu. */}
           {(onAddSection || onAddSubheading) && (
             <>
-              <Ayirici />
+              <Divider />
               {onAddSection && (
-                <Oge onClick={() => sec(onAddSection)}>Bölüm ekle</Oge>
+                <Item onClick={() => pick(onAddSection)}>Bölüm ekle</Item>
               )}
               {/* ARA BAŞLIK bölüm DEĞİL: bu sayfanın gövdesine başlık
                   koyuyor (ADR-0036 madde 4). Bölümler düz, iç içe
                   geçmiyor; sayfa içindeki derinlik bununla
                   sağlanıyor. */}
               {onAddSubheading && (
-                <Oge onClick={() => sec(onAddSubheading)}>Ara başlık ekle</Oge>
+                <Item onClick={() => pick(onAddSubheading)}>
+                  Ara başlık ekle
+                </Item>
               )}
             </>
           )}
 
-          <Ayirici />
-          <Oge onClick={() => sec(onRename)}>Yeniden Adlandır</Oge>
-          <Oge onClick={() => sec(onMove)}>Taşı</Oge>
+          <Divider />
+          <Item onClick={() => pick(onRename)}>Yeniden Adlandır</Item>
+          <Item onClick={() => pick(onMove)}>Taşı</Item>
 
-          <Ayirici />
+          <Divider />
           {/* Sil ayrı bölmede: geri alınamayan tek işlem, diğerlerinin
               arasında dururken yanlışlıkla tıklanmaya en yakın olan oydu. */}
-          <Oge onClick={() => sec(onDelete)} tehlike>
+          <Item onClick={() => pick(onDelete)} danger>
             Sil
-          </Oge>
+          </Item>
         </div>
       )}
     </div>
   );
 }
 
-function Ayirici() {
+function Divider() {
   return <div className="my-1.5 border-t border-line" />;
 }
 
-function Oge({ onClick, tehlike, children }) {
+function Item({ onClick, danger, children }) {
   return (
     <button
       type="button"
@@ -154,7 +156,7 @@ function Oge({ onClick, tehlike, children }) {
       onClick={onClick}
       className={
         "block w-full px-3 py-1.5 text-left text-sm " +
-        (tehlike ? "text-red-700 hover:bg-red-50" : "hover:bg-card")
+        (danger ? "text-red-700 hover:bg-red-50" : "hover:bg-card")
       }
     >
       {children}

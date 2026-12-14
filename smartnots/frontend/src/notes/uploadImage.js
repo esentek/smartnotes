@@ -2,7 +2,7 @@
 
 import { notes as notesApi } from "../api/notes.js";
 
-// resimleriYukle, dosyaları sırayla yükler ve her birini gövdeye koyar.
+// uploadImages, dosyaları sırayla yükler ve her birini gövdeye koyar.
 //
 // SIRA: yükle → düğümü koy. Tersi — önce yer tutucu, sonra yükleme —
 // daha hızlı görünürdü ama başarısızlıkta gövdede kırık bir resim
@@ -15,29 +15,29 @@ import { notes as notesApi } from "../api/notes.js";
 // orada düzenleme hiç çalışmıyor.
 //
 // `view` ProseMirror'ın görünümü; `bildir` şeridi yazan işlev.
-export async function uploadImages(view, noteId, files, bildir) {
-  bildir({ tur: "yukleniyor", count: files.length });
+export async function uploadImages(view, noteId, files, notify) {
+  notify({ kind: "yukleniyor", count: files.length });
 
   try {
     for (const d of files) {
       const r = await notesApi.uploadImage(noteId, d);
 
-      const tip = view.state.schema.nodes.image;
-      if (!tip) return;
+      const kind = view.state.schema.nodes.image;
+      if (!kind) return;
 
       view.dispatch(
         view.state.tr.replaceSelectionWith(
-          tip.create({ src: r.src, alt: d.name || "" }),
+          kind.create({ src: r.src, alt: d.name || "" }),
         ),
       );
     }
-    bildir(null);
+    notify(null);
   } catch (ex) {
-    bildir({ tur: "hata", mesaj: ex.message });
+    notify({ kind: "hata", message: ex.message });
   }
 }
 
-// resimDosyalari, panodaki resim dosyalarını ayıklar.
+// imageFiles, panodaki resim dosyalarını ayıklar.
 //
 // Kullanıcı resme sağ tıklayıp kopyaladığında pano METİN değil DOSYA
 // taşıyor. Tarayıcının kendi yapıştırması bu durumda ya hiçbir şey

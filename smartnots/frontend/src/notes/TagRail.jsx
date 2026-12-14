@@ -37,10 +37,10 @@ const VIEWS = [
 ];
 
 export function TagRail({ annotations, sectionTags, onTag }) {
-  const [genislik, setGenislik] = useState(() => readWidth(TAG));
-  const [kapali, setKapali] = useState(() => readCollapsed(TAG));
+  const [width, setWidth] = useState(() => readWidth(TAG));
+  const [closed, setClosed] = useState(() => readCollapsed(TAG));
 
-  const [gorunum, setGorunum] = useState("not");
+  const [view, setView] = useState("not");
 
   // hepsi, hesaptaki bütün etiketler ve sayıları.
   //
@@ -48,15 +48,15 @@ export function TagRail({ annotations, sectionTags, onTag }) {
   // nottaki değil TOPLAM eşleşme sayısı — kullanıcının merak ettiği
   // şey "bu etikete tıklarsam kaç şey göreceğim"
   // (08 design → karar 7).
-  const [hepsi, setHepsi] = useState([]);
+  const [all, setAll] = useState([]);
 
   useEffect(() => {
-    let iptal = false;
+    let cancel = false;
 
     tagsApi
       .list()
       .then((r) => {
-        if (!iptal) setHepsi(r?.tags || []);
+        if (!cancel) setAll(r?.tags || []);
       })
       .catch(() => {
         // Ray boş kalıyor. Hata dili kullanılmıyor: etiketi olmayan
@@ -64,14 +64,14 @@ export function TagRail({ annotations, sectionTags, onTag }) {
       });
 
     return () => {
-      iptal = true;
+      cancel = true;
     };
     // `aciklamalar` değişince tazeleniyor: etiket eklendiğinde
     // sayılar da değişiyor. Bölümlerin etiketleri de aynı sebeple
     // bağımlılıkta.
   }, [annotations, sectionTags]);
 
-  // nottakiler, açık olan NOTUN etiket adları — açık SAYFANIN değil.
+  // noteOwn, açık olan NOTUN etiket adları — açık SAYFANIN değil.
   //
   // İki kaynaktan birleşiyor: bulunulan sayfanın açıklamaları ve
   // notun ÖBÜR sayfalarının etiket adları (`bolumEtiketleri`).
@@ -82,18 +82,17 @@ export function TagRail({ annotations, sectionTags, onTag }) {
   // etiketlediği şeyi başka bir sayfadayken bulamazdı
   // (`tag-index` spec'i: liste hangi sayfada bulunulduğundan
   // BAĞIMSIZ).
-  const nottakiler = new Set();
+  const noteOwn = new Set();
   for (const a of annotations || []) {
-    for (const e of a.tags || []) nottakiler.add(e);
+    for (const e of a.tags || []) noteOwn.add(e);
   }
-  for (const e of sectionTags || []) nottakiler.add(e);
+  for (const e of sectionTags || []) noteOwn.add(e);
 
-  const list =
-    gorunum === "hepsi" ? hepsi : hepsi.filter((t) => nottakiler.has(t.tag));
+  const list = view === "hepsi" ? all : all.filter((t) => noteOwn.has(t.tag));
 
-  function katla() {
-    const next = !kapali;
-    setKapali(next);
+  function fold() {
+    const next = !closed;
+    setClosed(next);
     writeCollapsed(TAG, next);
   }
 
@@ -102,14 +101,14 @@ export function TagRail({ annotations, sectionTags, onTag }) {
       {/* Tutamak TERS: ray ekranın sağ kenarında, sağa çekmek onu
           daraltıyor. Kapalıyken yok — kapalı bir rayı sürüklemenin
           anlamı yok. */}
-      {!kapali && (
+      {!closed && (
         <ResizeHandle
-          ayar={TAG}
+          settings={TAG}
           label="Etiket rayı genişliği"
-          width={genislik}
-          onChange={setGenislik}
+          width={width}
+          onChange={setWidth}
           onCommit={(w) => writeWidth(TAG, w)}
-          ters
+          reverse
         />
       )}
 
@@ -125,12 +124,12 @@ export function TagRail({ annotations, sectionTags, onTag }) {
         className={
           "hidden shrink-0 overflow-hidden border-l border-line/60 py-8 " +
           "transition-[width] duration-200 ease-out lg:block " +
-          (kapali ? "px-1.5" : "px-3")
+          (closed ? "px-1.5" : "px-3")
         }
-        style={{ width: (kapali ? 52 : genislik) + "px" }}
+        style={{ width: (closed ? 52 : width) + "px" }}
       >
-        {kapali ? (
-          <RailToggle kapali onToggle={katla} label="Etiketleri göster" />
+        {closed ? (
+          <RailToggle closed onToggle={fold} label="Etiketleri göster" />
         ) : (
           <>
             <div className="flex items-center gap-2">
@@ -140,8 +139,8 @@ export function TagRail({ annotations, sectionTags, onTag }) {
               {/* Düğme başlığın SAĞINDA: ray sağ kenarda, katlama yönü
                   de o tarafa bakıyor. */}
               <RailToggle
-                kapali={false}
-                onToggle={katla}
+                closed={false}
+                onToggle={fold}
                 label="Etiketleri gizle"
               />
             </div>
@@ -154,11 +153,11 @@ export function TagRail({ annotations, sectionTags, onTag }) {
                 <button
                   key={g.value}
                   type="button"
-                  onClick={() => setGorunum(g.value)}
-                  aria-pressed={gorunum === g.value}
+                  onClick={() => setView(g.value)}
+                  aria-pressed={view === g.value}
                   className={
                     "min-w-0 flex-1 truncate rounded-lg px-1.5 py-1 text-[0.6875rem] " +
-                    (gorunum === g.value
+                    (view === g.value
                       ? "bg-accentSoft text-accent"
                       : "text-muted hover:bg-card")
                   }
@@ -173,7 +172,7 @@ export function TagRail({ annotations, sectionTags, onTag }) {
                 kullanılmıyor. */}
             {list.length === 0 ? (
               <p className="mt-3 text-xs leading-5 text-muted">
-                {gorunum === "not"
+                {view === "not"
                   ? "Bu notta etiket yok. Bir cümle seçip etiket ekleyebilirsin."
                   : "Henüz hiç etiket yok."}
               </p>

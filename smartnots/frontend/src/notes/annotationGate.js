@@ -24,8 +24,8 @@ import { sections as sectionsApi } from "../api/sections.js";
 // (`NoteResponse` / `SectionResponse`), yani çağıranın yanıtı ayrı
 // işlemesi gerekmiyor.
 
-// notKapisi, notun kendi gövdesine yazan kapı — birinci sayfa.
-export function notKapisi(noteId) {
+// noteGate, notun kendi gövdesine yazan kapı — birinci sayfa.
+export function noteGate(noteId) {
   return {
     noteId,
     sectionId: null,
@@ -64,7 +64,7 @@ export function notKapisi(noteId) {
   };
 }
 
-// bolumKapisi, bir bölümün gövdesine yazan kapı.
+// sectionGate, bir bölümün gövdesine yazan kapı.
 export function sectionGate(noteId, sectionId) {
   return {
     noteId,

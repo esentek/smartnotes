@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { numarala, sections as sectionsApi } from "../api/sections.js";
+import { withNumbers, sections as sectionsApi } from "../api/sections.js";
 import { Sheet } from "../ui/Sheet.jsx";
 import { btn, field, ghost } from "../ui.js";
 
@@ -30,7 +30,7 @@ export function AddSectionDialog({ noteId, sections, onClose, onDone }) {
 
   // hedef, yeni bölümün kaçıncı BÖLÜM olacağı (0 tabanlı). Varsayılan
   // sona eklemek.
-  const [hedef, setHedef] = useState(current.length);
+  const [target, setTarget] = useState(current.length);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -53,8 +53,8 @@ export function AddSectionDialog({ noteId, sections, onClose, onDone }) {
       // ARAYA EKLEME: sunucu sona ekledi, şimdi hedefe taşınıyor.
       // Sona ekleniyorsa taşıma HİÇ YAPILMIYOR — gereksiz bir tur
       // olurdu.
-      if (hedef < current.length && added?.id) {
-        await sectionsApi.reorder(noteId, added.id, hedef);
+      if (target < current.length && added?.id) {
+        await sectionsApi.reorder(noteId, added.id, target);
       }
 
       await onDone();
@@ -68,16 +68,16 @@ export function AddSectionDialog({ noteId, sections, onClose, onDone }) {
     }
   }
 
-  // secenekler, "kaçıncı sayfa olsun" listesi.
+  // numbered, "kaçıncı sayfa olsun" listesi.
   //
   // SAYFA numarasıyla yazılıyor, bölüm sırasıyla değil: kullanıcı sol
   // rayda ve sayfa başlığında sayfa numarası görüyor (not birinci
   // sayfa, ADR-0036 madde 2) ve burada başka bir sayı görmesi kafa
   // karıştırırdı.
-  const numarali = numarala(current);
-  const options = numarali.map((s) => ({
-    value: s.numara - 2, // 0 tabanlı bölüm sırası
-    tag: `${s.numara}. sayfa — şu an: ${s.title}`,
+  const numbered = withNumbers(current);
+  const options = numbered.map((s) => ({
+    value: s.number - 2, // 0 tabanlı bölüm sırası
+    tag: `${s.number}. sayfa — şu an: ${s.title}`,
   }));
   options.push({
     value: current.length,
@@ -112,8 +112,8 @@ export function AddSectionDialog({ noteId, sections, onClose, onDone }) {
           <p className="mb-1 text-xs text-muted">Sıra</p>
           <select
             className={field}
-            value={hedef}
-            onChange={(ev) => setHedef(Number(ev.target.value))}
+            value={target}
+            onChange={(ev) => setTarget(Number(ev.target.value))}
             aria-label="Sıra"
           >
             {options.map((s) => (

@@ -1,6 +1,6 @@
 // Gövde belgesi üzerinde saf yardımcılar.
 
-// BOS_BELGE, gövdesi olmayan notun belgesi.
+// EMPTY_DOC, gövdesi olmayan notun belgesi.
 export const EMPTY_DOC = { type: "doc" };
 
 // plainText, belgenin metin içeriğini döndürür.
@@ -35,7 +35,7 @@ function write(nodes) {
   return out;
 }
 
-// bosMu, belgenin hiç metni olup olmadığını söyler.
+// isEmpty, belgenin hiç metni olup olmadığını söyler.
 //
 // `content` dizisinin boşluğuna bakmak YETMİYOR: editör boş bir
 // paragrafla başlıyor, yani gövde boşken bile bir düğüm var.
@@ -43,15 +43,15 @@ export function isEmpty(doc) {
   return plainText(doc).trim() === "";
 }
 
-// ayniMi, iki belgenin aynı olup olmadığını söyler.
+// isSame, iki belgenin aynı olup olmadığını söyler.
 //
 // Oto-kayıt bunu kullanıyor: aynı belgeyi iki kere göndermenin anlamı
 // yok. Dize karşılaştırması yerine serileştirme, çünkü belge bir ağaç.
-export function ayniMi(a, b) {
+export function isSame(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-// resimleriSatirIciYap, eski kayıtlardaki BLOK resimleri paragrafın
+// inlineImages, eski kayıtlardaki BLOK resimleri paragrafın
 // içine alır.
 //
 // NİÇİN VAR: resim önce blok bir düğümdü ve belgenin doğrudan çocuğu

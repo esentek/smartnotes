@@ -13,7 +13,7 @@ import {
   SIZE_MIN,
   SIZE_MAX,
   COLORS,
-  VURGULAR,
+  HIGHLIGHTS,
   FONT_FAMILIES,
   normalizeSize,
   normalizeColor,
@@ -35,35 +35,35 @@ const GO = readFileSync(
   "utf8",
 );
 
-// goKumesi, Go dosyasındaki bir `map[string]bool` sabitinin
+// goSet, Go dosyasındaki bir `map[string]bool` sabitinin
 // anahtarlarını döndürür.
 //
 // Satır satır okunuyor, tek bir düzenli ifadeyle değil: anahtarların
 // içinde kaçışlı tırnak olabiliyor (Times New Roman gibi) ve onu tek
 // bir ifadeyle doğru yakalamak kırılgan. Her satırdaki anahtar geçerli
 // bir JSON dizesi olduğu için çözümü JSON'a bırakıyoruz.
-function goKumesi(name) {
+function goSet(name) {
   const block = GO.split("var " + name + " = map[string]bool{")[1];
   if (!block) throw new Error(name + " kümesi Go dosyasında bulunamadı");
 
-  const kume = new Set();
+  const set = new Set();
   for (const row of block.split("}")[0].split("\n")) {
     const t = row.trim();
     if (!t.startsWith('"')) continue;
 
     const last = t.lastIndexOf('"');
     if (last <= 0) continue;
-    kume.add(JSON.parse(t.slice(0, last + 1)));
+    set.add(JSON.parse(t.slice(0, last + 1)));
   }
-  return kume;
+  return set;
 }
 
 describe("istemci ve sunucu beyaz listesi", () => {
   it("yazı tipleri aynı", () => {
-    const sunucu = goKumesi("allowedFontFamilies");
-    const istemci = new Set(FONT_FAMILIES.map((y) => y.value));
+    const sunucu = goSet("allowedFontFamilies");
+    const client = new Set(FONT_FAMILIES.map((y) => y.value));
 
-    expect([...istemci].sort()).toEqual([...sunucu].sort());
+    expect([...client].sort()).toEqual([...sunucu].sort());
   });
 
   it("hazır boyutlar sunucunun ARALIĞININ içinde", () => {
@@ -71,7 +71,7 @@ describe("istemci ve sunucu beyaz listesi", () => {
     // sunucuya dokunmadan genişleyebiliyor. Sınanan şey listenin
     // aynılığı değil, hepsinin aralığa SIĞMASI.
     const alt = Number(/minFontSize = (\d+)/.exec(GO)[1]);
-    const ust = Number(/maxFontSize = (\d+)/.exec(GO)[1]);
+    const top = Number(/maxFontSize = (\d+)/.exec(GO)[1]);
 
     expect(SIZES.length).toBeGreaterThan(0);
     for (const b of SIZES) {
@@ -79,7 +79,7 @@ describe("istemci ve sunucu beyaz listesi", () => {
 
       const n = Number(b.replace("px", ""));
       expect(n).toBeGreaterThanOrEqual(alt);
-      expect(n).toBeLessThanOrEqual(ust);
+      expect(n).toBeLessThanOrEqual(top);
     }
   });
 
@@ -90,10 +90,10 @@ describe("istemci ve sunucu beyaz listesi", () => {
     //
     // Hazır kutucukların da o biçimde olması gerekiyor, yoksa
     // tıklandığında sessizce atılırlardı.
-    const hepsi = [...COLORS, ...VURGULAR];
+    const all = [...COLORS, ...HIGHLIGHTS];
 
-    expect(hepsi.length).toBeGreaterThan(0);
-    for (const color of hepsi) {
+    expect(all.length).toBeGreaterThan(0);
+    for (const color of all) {
       expect(color).toMatch(/^#[0-9a-f]{6}$/);
     }
   });
@@ -106,10 +106,10 @@ describe("istemci ve sunucu beyaz listesi", () => {
     // BAŞLIK, ALINTI VE KOD BLOĞU ARTIK AÇIK: yapıştırılan makalenin
     // yapısı onlarda duruyordu ve düz paragrafa düşmeleri bilgi
     // kaybıydı. Kapalı kalanlar bir makalede bilgi taşımayanlar.
-    const nodes = goKumesi("allowedNodes");
+    const nodes = goSet("allowedNodes");
 
-    for (const kapali of ["horizontalRule", "table", "tableRow"]) {
-      expect(nodes.has(kapali)).toBe(false);
+    for (const closed of ["horizontalRule", "table", "tableRow"]) {
+      expect(nodes.has(closed)).toBe(false);
     }
     for (const next of [
       "heading",
@@ -206,8 +206,8 @@ describe("istemci ve sunucu beyaz listesi", () => {
     // Sunucu tarafında ad JSON etiketinde yazılı.
     expect(GO).toMatch(/json:"sectionId,omitempty"/);
 
-    const sema = SectionRef.config.addAttributes();
-    expect(Object.keys(sema)).toEqual(["sectionId"]);
+    const schema = SectionRef.config.addAttributes();
+    expect(Object.keys(schema)).toEqual(["sectionId"]);
   });
 
   it("bölüm referansı `link` işaretini yeniden kullanmıyor", () => {
@@ -220,9 +220,9 @@ describe("istemci ve sunucu beyaz listesi", () => {
   });
 
   it("sunucunun işaret listesi araç çubuğunu karşılıyor", () => {
-    const marks = goKumesi("allowedMarks");
+    const marks = goSet("allowedMarks");
 
-    for (const gereken of [
+    for (const needed of [
       "bold",
       "italic",
       "underline",
@@ -231,7 +231,7 @@ describe("istemci ve sunucu beyaz listesi", () => {
       "highlight",
       "link",
     ]) {
-      expect(marks.has(gereken)).toBe(true);
+      expect(marks.has(needed)).toBe(true);
     }
   });
 });
@@ -256,7 +256,7 @@ describe("yapıştırma normalleştirme", () => {
 
   it("çevrilemeyeni null döndürüyor", () => {
     // Yanlış bir renge dönüştürmek, kaybetmekten beter.
-    for (const kotu of [
+    for (const bad of [
       "url(javascript:alert(1))",
       "var(--x)",
       "red",
@@ -264,7 +264,7 @@ describe("yapıştırma normalleştirme", () => {
       null,
       undefined,
     ]) {
-      expect(normalizeColor(kotu)).toBeNull();
+      expect(normalizeColor(bad)).toBeNull();
     }
   });
 
@@ -282,8 +282,8 @@ describe("yapıştırma normalleştirme", () => {
   });
 
   it("px olmayan birimi reddediyor", () => {
-    for (const kotu of ["2em", "150%", "calc(10px*9)", "16", "", null]) {
-      expect(normalizeSize(kotu)).toBeNull();
+    for (const bad of ["2em", "150%", "calc(10px*9)", "16", "", null]) {
+      expect(normalizeSize(bad)).toBeNull();
     }
   });
 });

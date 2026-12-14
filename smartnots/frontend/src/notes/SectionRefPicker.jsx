@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 
-import { numarala, sections as sectionsApi } from "../api/sections.js";
+import { withNumbers, sections as sectionsApi } from "../api/sections.js";
 import { SECTION_REF } from "./editorSchema.js";
 
 // SectionRefPicker, hedef bölümü seçtiren küçük liste.
@@ -16,24 +16,24 @@ import { SECTION_REF } from "./editorSchema.js";
 // kullanıcı her seçimde referans vermiyor ve her seçimde bir istek
 // atmak gereksiz.
 export function SectionRefPicker({ editor, noteId, sectionId, onClose }) {
-  const [list, setListe] = useState(null);
-  const [err, setHata] = useState("");
+  const [list, setList] = useState(null);
+  const [err, setError] = useState("");
 
   useEffect(() => {
-    let iptal = false;
+    let cancel = false;
 
     sectionsApi
       .list(noteId)
       .then((y) => {
-        if (iptal) return;
-        setListe(numarala(y?.sections));
+        if (cancel) return;
+        setList(withNumbers(y?.sections));
       })
       .catch((ex) => {
-        if (!iptal) setHata(ex?.message || "Bölümler okunamadı.");
+        if (!cancel) setError(ex?.message || "Bölümler okunamadı.");
       });
 
     return () => {
-      iptal = true;
+      cancel = true;
     };
   }, [noteId]);
 
@@ -48,12 +48,12 @@ export function SectionRefPicker({ editor, noteId, sectionId, onClose }) {
   // (`section-references` spec'i).
   const options = (list || []).filter((s) => s.id !== sectionId);
 
-  function bagla(hedefId) {
+  function bind(targetId) {
     // İŞARET EDİTÖR ÜZERİNDEN KONUYOR, belgeye elle yazılarak değil:
     // ProseMirror seçimin tam aralığını biliyor ve işareti oraya
     // koyuyor. Elle yazmak seçimin sınırlarını yeniden hesaplamak
     // olurdu.
-    editor.chain().focus().setMark(SECTION_REF, { sectionId: hedefId }).run();
+    editor.chain().focus().setMark(SECTION_REF, { sectionId: targetId }).run();
 
     onClose();
   }
@@ -82,11 +82,11 @@ export function SectionRefPicker({ editor, noteId, sectionId, onClose }) {
         <li key={s.id}>
           <button
             type="button"
-            onClick={() => bagla(s.id)}
+            onClick={() => bind(s.id)}
             className="block w-full truncate rounded-lg px-1.5 py-1 text-left text-xs text-ink hover:bg-mist"
           >
             <span aria-hidden="true" className="mr-1 text-muted">
-              {s.numara}.
+              {s.number}.
             </span>
             {s.title}
           </button>

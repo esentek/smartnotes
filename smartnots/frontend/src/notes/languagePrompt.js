@@ -8,13 +8,13 @@
 // kutuda üretildiği için o dosyalar aynı soruya ikinci kez cevap
 // veriyordu; kaldırıldılar (11 design → karar 14).
 
-export const SEMA_CUMLE = "sentence";
+export const SCHEMA_SENTENCE = "sentence";
 export const SCHEMA_WORD = "word";
 
-// SEMALAR, kutuda sunulan iki şema.
-export const SEMALAR = [
+// SCHEMAS, kutuda sunulan iki şema.
+export const SCHEMAS = [
   {
-    id: SEMA_CUMLE,
+    id: SCHEMA_SENTENCE,
     name: "Cümle",
     annotation: "Anlamadığın bir cümlenin çözümlenmesi",
     textLabel: "Anlamadığın cümle",
@@ -29,12 +29,12 @@ export const SEMALAR = [
   },
 ];
 
-// semaBul, kimliğinden şemayı döner.
+// findSchema, kimliğinden şemayı döner.
 export function findSchema(id) {
-  return SEMALAR.find((s) => s.id === id) || null;
+  return SCHEMAS.find((s) => s.id === id) || null;
 }
 
-// ORTAK_KURALLAR, iki şemada da aynı olan çıktı kuralları.
+// SHARED_RULES, iki şemada da aynı olan çıktı kuralları.
 //
 // "ÖNCE TÜRKÇE ANLATIM, SONRA JSON" sırası kasıtlı: kullanıcı JSON'u
 // okuyamıyor, önce konuyu anlaması gerekiyor. JSON yapıştırmak için.
@@ -50,7 +50,7 @@ export function findSchema(id) {
 // çünkü problemi bu satır zaten çözüyor ve kullanıcı ikinci soruyu
 // sormak için uygulamaya dönmüyor — sohbet penceresinde yazıyor
 // (11 design → risk listesi).
-const ORTAK_KURALLAR = `## Nasıl cevap ver
+const SHARED_RULES = `## Nasıl cevap ver
 
 1. Önce bana Türkçe olarak anlat. Normal konuşur gibi, JSON olmadan.
 2. Sonra, en altta, tek bir JSON kod bloğu ver. Uygulamaya onu
@@ -67,10 +67,10 @@ const ORTAK_KURALLAR = `## Nasıl cevap ver
 - "question" alanına benim sorumu kısaca yaz, "answer" alanına cevabını,
   "title" alanına da o kaydı tek bakışta tanıtacak kısa bir başlık.`;
 
-// cumleSablonu, cümle şemasının prompt gövdesi.
-const CUMLE_SABLONU = `Aşağıdaki İngilizce cümleyi çözümle.
+// SENTENCE_TEMPLATE, cümle şemasının prompt gövdesi.
+const SENTENCE_TEMPLATE = `Aşağıdaki İngilizce cümleyi çözümle.
 
-${ORTAK_KURALLAR}
+${SHARED_RULES}
 
 ## JSON biçimi
 
@@ -86,7 +86,7 @@ ${ORTAK_KURALLAR}
 }
 \`\`\``;
 
-// kelimeSablonu, kelime şemasının prompt gövdesi.
+// WORD_TEMPLATE, kelime şemasının prompt gövdesi.
 const WORD_TEMPLATE = `Aşağıdaki İngilizce kelimeyi ya da deyimi çözümle.
 
 Kelime tek başına değil, GEÇTİĞİ CÜMLEYLE birlikte anlatılsın: önce
@@ -95,7 +95,7 @@ cümleyi yaz, sonra Türkçesini, sonra kelimenin anlamını.
 Kelime birden çok sözcükten oluşuyorsa önce her sözcüğü TEK BAŞINA
 açıkla, sonra birleşince ne anlama geldiğini yaz.
 
-${ORTAK_KURALLAR}
+${SHARED_RULES}
 
 ## JSON biçimi
 
@@ -119,25 +119,25 @@ ${ORTAK_KURALLAR}
 }
 \`\`\``;
 
-const SABLONLAR = {
-  [SEMA_CUMLE]: CUMLE_SABLONU,
+const TEMPLATES = {
+  [SCHEMA_SENTENCE]: SENTENCE_TEMPLATE,
   [SCHEMA_WORD]: WORD_TEMPLATE,
 };
 
-// promptUret, ilk sorunun promptunu kurar.
+// buildPrompt, ilk sorunun promptunu kurar.
 //
 // Boş metinde BOŞ DİZGE dönüyor, hata fırlatmıyor: kutu promptu
 // kullanıcı yazarken canlı gösteriyor ve her tuşta hata yakalamak
 // gerekmesin.
-export function promptUret(semaId, text, question) {
-  const sablon = SABLONLAR[semaId];
+export function buildPrompt(schemaId, text, question) {
+  const template = TEMPLATES[schemaId];
   const trimmedText = (text || "").trim();
-  if (!sablon || !trimmedText) return "";
+  if (!template || !trimmedText) return "";
 
-  const sema = findSchema(semaId);
+  const schema = findSchema(schemaId);
   const trimmedQuestion = (question || "").trim();
 
-  let out = sablon + "\n\n## " + sema.textLabel + "\n\n" + trimmedText;
+  let out = template + "\n\n## " + schema.textLabel + "\n\n" + trimmedText;
   if (trimmedQuestion) {
     out += "\n\n## Sorum\n\n" + trimmedQuestion;
   }

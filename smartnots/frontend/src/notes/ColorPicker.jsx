@@ -11,30 +11,30 @@ import { useEffect, useRef, useState } from "react";
 // Tarayıcının kendi renk girdisi kullanılıyor, elle yazılmış bir çark
 // değil: işletim sisteminin seçicisi her platformda tanıdık ve
 // erişilebilir.
-export function ColorPicker({ tag, colors, value, onSec, children }) {
-  const [open, setAcik] = useState(false);
+export function ColorPicker({ tag, colors, value, onPick, children }) {
+  const [open, setOpen] = useState(false);
   const box = useRef(null);
 
   useEffect(() => {
     if (!open) return;
 
-    function disari(e) {
-      if (box.current && !box.current.contains(e.target)) setAcik(false);
+    function outside(e) {
+      if (box.current && !box.current.contains(e.target)) setOpen(false);
     }
-    function tus(e) {
-      if (e.key === "Escape") setAcik(false);
+    function handleKey(e) {
+      if (e.key === "Escape") setOpen(false);
     }
-    document.addEventListener("mousedown", disari);
-    document.addEventListener("keydown", tus);
+    document.addEventListener("mousedown", outside);
+    document.addEventListener("keydown", handleKey);
     return () => {
-      document.removeEventListener("mousedown", disari);
-      document.removeEventListener("keydown", tus);
+      document.removeEventListener("mousedown", outside);
+      document.removeEventListener("keydown", handleKey);
     };
   }, [open]);
 
-  function sec(color) {
-    onSec(color);
-    setAcik(false);
+  function pick(color) {
+    onPick(color);
+    setOpen(false);
   }
 
   return (
@@ -48,7 +48,7 @@ export function ColorPicker({ tag, colors, value, onSec, children }) {
         // seçim editörün kendi kaydında duruyor ve komut çalışınca geri
         // geliyor.
         onMouseDown={(e) => e.preventDefault()}
-        onClick={() => setAcik((v) => !v)}
+        onClick={() => setOpen((v) => !v)}
         className={
           "flex h-7 items-center gap-1 rounded-lg px-1.5 text-xs " +
           "transition-colors " +
@@ -75,7 +75,7 @@ export function ColorPicker({ tag, colors, value, onSec, children }) {
                 aria-label={r}
                 title={r}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => sec(r)}
+                onClick={() => pick(r)}
                 className={
                   "h-4 w-4 rounded border transition-transform hover:scale-125 " +
                   (value === r ? "border-accent" : "border-line/70")
@@ -92,7 +92,7 @@ export function ColorPicker({ tag, colors, value, onSec, children }) {
                 type="color"
                 aria-label={tag + " — kendi rengin"}
                 value={value || "#152128"}
-                onChange={(e) => onSec(e.target.value)}
+                onChange={(e) => onPick(e.target.value)}
                 className="h-6 w-8 cursor-pointer rounded border border-line bg-white"
               />
             </label>
@@ -100,7 +100,7 @@ export function ColorPicker({ tag, colors, value, onSec, children }) {
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => sec(null)}
+              onClick={() => pick(null)}
               className="rounded-lg px-2 py-1 text-[11px] text-muted hover:bg-card"
             >
               Kaldır

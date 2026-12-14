@@ -24,7 +24,7 @@ import { RailToggle } from "./ui/RailToggle.jsx";
 import { ResizeHandle } from "./ui/ResizeHandle.jsx";
 import {
   TREE,
-  SERIT,
+  BAND,
   readCollapsed,
   readWidth,
   writeCollapsed,
@@ -71,12 +71,12 @@ export default function Desk() {
   // yolu notun altında ve burada da öyle okunuyor.
   const sectionId = noteId ? params.sectionId || null : null;
 
-  // etiket, açık olan etiket sonucunun adı. ADRESTEN okunuyor:
+  // tag, açık olan etiket sonucunun adı. ADRESTEN okunuyor:
   // katman bir durum ve adreste olmayan durum sayfa yenilenince
   // kayboluyor (08 design → karar 8).
   const tag = params.tag ? decodeURIComponent(params.tag) : null;
 
-  // arama, açık olan tam sayfa sonucun kapsamı ve sözü. ADRESTEN
+  // search, açık olan tam sayfa sonucun kapsamı ve sözü. ADRESTEN
   // okunuyor; mode DOĞRULANIYOR, adresten olduğu gibi alınmıyor —
   // uydurma bir mode yazıldığında ekran boş kalmak yerine düşüyor
   // (etiket ve statü de böyle doğrulanıyor).
@@ -85,7 +85,7 @@ export default function Desk() {
       ? { mode: params.mode, query: decodeURIComponent(params.query) }
       : null;
 
-  // secim, orta kolonda hangi listenin açık olduğu. null ise liste yok.
+  // statusValid, orta kolonda hangi listenin açık olduğu. null ise liste yok.
   //
   // İKİ parça da DOĞRULANIYOR, adresten olduğu gibi alınmıyor:
   //
@@ -112,7 +112,7 @@ export default function Desk() {
         }
       : null;
 
-  const [list, setListe] = useState([]);
+  const [list, setList] = useState([]);
 
   // selTopic, ağaçta seçili başlık. Bir GEZİNME DEĞİL, görsel işaret —
   // o yüzden adreste yok ve durumda kalıyor.
@@ -131,17 +131,17 @@ export default function Desk() {
 
   // Ağacın katlanmışlığı: genişlikle aynı cinsten bir tercih, aynı yerde
   // saklanıyor.
-  const [agacKapali, setAgacKapali] = useState(() => readCollapsed(TREE));
+  const [treeCollapsed, setTreeCollapsed] = useState(() => readCollapsed(TREE));
 
   // Şeridin katlanmışlığı. Okunan sayfaya yer açmanın üçüncü yolu:
   // sol ray, sağ etiket rayı ve şerit. Üçü de katlanınca ekranda
   // yalnız not kalıyor.
-  const [seritKapali, setSeritKapali] = useState(() => readCollapsed(SERIT));
+  const [bandCollapsed, setBandCollapsed] = useState(() => readCollapsed(BAND));
 
   // odakIstegi, şerit Ctrl+K ile açıldığında arama kutusuna odak
   // verilmesini ister. Ada tıklayarak açmakta verilmiyor: orada niyet
   // şeridi görmek, aramak değil.
-  const [odakIstegi, setOdakIstegi] = useState(false);
+  const [focusRequest, setFocusRequest] = useState(false);
 
   // acikSayfa, ağacın açık notun sayfalarını çizmek için bildiği her
   // şey: notun adı, konu başlığı, statüsü, bölüm listesi ve AÇIK
@@ -155,20 +155,20 @@ export default function Desk() {
   // Sayfa değişince NULL'a dönüyor (aşağıdaki effect): yoksa yeni
   // sayfanın bilgisi gelene kadar ağaç eskisini gösterir ve kullanıcı
   // bir an yanlış sayfayı açık görür.
-  const [openPage, setAcikSayfa] = useState(null);
+  const [openPage, setOpenPage] = useState(null);
 
-  function agaciKatla() {
-    const next = !agacKapali;
-    setAgacKapali(next);
+  function collapseTree() {
+    const next = !treeCollapsed;
+    setTreeCollapsed(next);
     writeCollapsed(TREE, next);
   }
 
-  // seridiAc, şeridi açar ya da kapatır. `odak`, açarken arama
+  // openBand, şeridi açar ya da kapatır. `odak`, açarken arama
   // kutusuna odaklanılsın mı.
-  function seridiAc(acilsin, odak) {
-    setSeritKapali(!acilsin);
-    writeCollapsed(SERIT, !acilsin);
-    setOdakIstegi(Boolean(acilsin && odak));
+  function openBand(shouldOpen, focus) {
+    setBandCollapsed(!shouldOpen);
+    writeCollapsed(BAND, !shouldOpen);
+    setFocusRequest(Boolean(shouldOpen && focus));
   }
 
   // KAPALI ŞERİTTE Ctrl+K ŞERİDİ AÇIYOR.
@@ -177,24 +177,24 @@ export default function Desk() {
   // bileşen hiç çizilmiyor — yani kısayol da yok oluyordu. Aramanın
   // klavye yolu, şeridi katladığı için kullanıcıdan alınmamalı.
   useEffect(() => {
-    if (!seritKapali) return;
+    if (!bandCollapsed) return;
 
-    function tus(e) {
+    function handleKey(e) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        seridiAc(true, true);
+        openBand(true, true);
       }
     }
 
-    window.addEventListener("keydown", tus);
-    return () => window.removeEventListener("keydown", tus);
-  }, [seritKapali]);
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [bandCollapsed]);
 
-  // yenile, ağacı ve sayıları yeniden çeker.
+  // refresh, ağacı ve sayıları yeniden çeker.
   //
   // Üç uç AYRI ama birlikte isteniyor: üçü de ağacı çizmek için gerekli
   // ve sıralı istek atmak açılışı üç ağ turu uzatırdı.
-  async function yenile() {
+  async function refresh() {
     const [t, s, c] = await Promise.all([
       topicsApi.list(),
       topicsApi.statuses(),
@@ -206,28 +206,28 @@ export default function Desk() {
   }
 
   useEffect(() => {
-    yenile().catch(console.error);
+    refresh().catch(console.error);
   }, []);
 
   // Açık liste, seçim değişince ya da bir not değişince yeniden çekiliyor.
-  async function listeyiCek(se) {
+  async function fetchList(se) {
     if (!se) {
-      setListe([]);
+      setList([]);
       return;
     }
     try {
       const r = await notesApi.list(se.topicId, se.status);
-      setListe(r?.notes || []);
+      setList(r?.notes || []);
     } catch {
-      setListe([]);
+      setList([]);
     }
   }
 
   useEffect(() => {
-    setAcikSayfa(null);
+    setOpenPage(null);
   }, [noteId, sectionId]);
 
-  // okunanYol, kullanıcının O AN okuduğu sayfanın adresi.
+  // readPath, kullanıcının O AN okuduğu sayfanın adresi.
   //
   // Katman kapatmaları buraya dönüyor. Üç yerde tekrarlanıyordu
   // (`etiketKapat`, `aramaKapat`, silme sonrası) ve bölüm eklenince
@@ -237,43 +237,43 @@ export default function Desk() {
   function readPath() {
     if (!noteId) return "/";
 
-    const not = "/n/" + encodeURIComponent(noteId);
-    if (!sectionId) return not;
-    return not + "/b/" + encodeURIComponent(sectionId);
+    const note = "/n/" + encodeURIComponent(noteId);
+    if (!sectionId) return note;
+    return note + "/b/" + encodeURIComponent(sectionId);
   }
 
   // Seçimler ADRESE yazıyor. Durum oradan türüyor, burada tutulmuyor.
-  function statuSec(topicId, status) {
+  function pickStatus(topicId, status) {
     setDrawer(null);
     navigate(
       "/t/" + encodeURIComponent(topicId) + "/" + encodeURIComponent(status),
     );
   }
 
-  // etiketAc, etiket sonucunu açar.
+  // openTag, etiket sonucunu açar.
   //
   // Adres notun ALTINA yazılıyor: katmanın arkasında o not duruyor
   // ve kapatınca kullanıcı okuduğu yere dönüyor.
   function openTag(name) {
-    const kuyruk = "/e/" + encodeURIComponent(name);
-    const path = noteId ? readPath() + kuyruk : kuyruk;
+    const queue = "/e/" + encodeURIComponent(name);
+    const path = noteId ? readPath() + queue : queue;
 
     setDrawer(null);
     navigate(path);
   }
 
-  // etiketKapat, geldiği yere döndürüyor — bölüm sayfasındaysa o
+  // closeTag, geldiği yere döndürüyor — bölüm sayfasındaysa o
   // bölüme, notun birinci sayfasına değil.
   function closeTag() {
     navigate(readPath());
   }
 
-  // aramaAc, tam sayfa sonucu açıyor. Etiket katmanıyla aynı kalıp:
+  // openSearch, tam sayfa sonucu açıyor. Etiket katmanıyla aynı kalıp:
   // adres notun ALTINA yazılıyor, kapatınca kullanıcı okuduğu yere
   // dönüyor.
   function openSearch(mode, query) {
-    const kuyruk = "/ara/" + mode + "/" + encodeURIComponent(query);
-    const path = noteId ? readPath() + kuyruk : kuyruk;
+    const queue = "/ara/" + mode + "/" + encodeURIComponent(query);
+    const path = noteId ? readPath() + queue : queue;
 
     setDrawer(null);
     navigate(path);
@@ -283,12 +283,12 @@ export default function Desk() {
     navigate(readPath());
   }
 
-  function notSec(id) {
+  function pickNote(id) {
     setDrawer(null);
     navigate("/n/" + encodeURIComponent(id));
   }
 
-  // araBaslikSec, bulunulan sayfayı o ara başlığa kaydırır.
+  // selectSubheading, bulunulan sayfayı o ara başlığa kaydırır.
   //
   // SAYFA DEĞİŞTİRMİYOR (ADR-0036 madde 4). Kaydırma DOM'dan yapılıyor:
   // ara başlık saklanmıyor, yani tutunacak bir kimlik yok — gövdedeki
@@ -305,13 +305,13 @@ export default function Desk() {
     if (!field) return;
 
     const topics = field.querySelectorAll("h1, h2, h3");
-    const hedef = topics[order];
-    if (!hedef) return;
+    const target = topics[order];
+    if (!target) return;
 
-    hedef.scrollIntoView({ behavior: "smooth", block: "start" });
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  // bolumSec, bir bölümün sayfasına gider.
+  // selectSection, bir bölümün sayfasına gider.
   //
   // SAYFA DEĞİŞTİRİYOR, kaydırma yapmıyor: bölüm bir sayfa
   // (ADR-0036). Ara başlığa tıklamak ise sayfayı kaydırıyor ve o
@@ -327,10 +327,10 @@ export default function Desk() {
   // listeyi çekme işi seçim fonksiyonundan buraya taşındı.
   useEffect(() => {
     if (!selection) {
-      setListe([]);
+      setList([]);
       return;
     }
-    listeyiCek(selection).catch(console.error);
+    fetchList(selection).catch(console.error);
     // Adresten türeyen iki alanı izliyoruz; `secim` her çizimde yeni bir
     // nesne olduğu için onu izlemek sonsuz döngü olurdu.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -349,11 +349,11 @@ export default function Desk() {
   useEffect(() => {
     if (!noteId) return;
 
-    let iptal = false;
+    let cancel = false;
     notesApi
       .get(noteId)
       .then((n) => {
-        if (!iptal && n?.topicId) setSelTopic(n.topicId);
+        if (!cancel && n?.topicId) setSelTopic(n.topicId);
       })
       .catch(() => {
         // Geçersiz ya da başka hesaba ait kimlik: ağaçtaki seçim
@@ -362,26 +362,26 @@ export default function Desk() {
       });
 
     return () => {
-      iptal = true;
+      cancel = true;
     };
   }, [noteId]);
 
-  // notDegisti, bir not eklendikten, değiştikten ya da silindikten sonra
+  // noteChanged, bir not eklendikten, değiştikten ya da silindikten sonra
   // ağacı, sayıları ve açık listeyi tazeler.
   //
   // `silindi` ise açık not kapatılıyor: silinen notu göstermeye devam
   // etmek kullanıcıya var olmayan bir şeyi gösterirdi.
-  async function noteChanged(silindi) {
+  async function noteChanged(deleted) {
     // Silinen notun adresinde kalmak, var olmayan bir şeyi göstermek
     // olurdu. Ana sayfaya dönülüyor; notun hangi statüde olduğu burada
     // bilinmiyor, o yüzden listeye değil boş ekrana.
     //
     // `replace`: adres geçmişe YAZILMIYOR, üzerine yazılıyor — yoksa
     // geri düğmesi silinmiş notun adresine dönerdi.
-    if (silindi) navigate("/", { replace: true });
+    if (deleted) navigate("/", { replace: true });
 
-    await yenile();
-    await listeyiCek(selection);
+    await refresh();
+    await fetchList(selection);
   }
 
   const sideProps = {
@@ -398,14 +398,14 @@ export default function Desk() {
       setSelTopic(id);
       setDrawer(null);
     },
-    onPickStatus: statuSec,
+    onPickStatus: pickStatus,
     onReload: noteChanged,
     onNeedTopic: () => setSheet("topic"),
     onOpenCreate: setSheet,
 
     // Ağacın açık notun sayfalarını çizmesi için gerekenler.
     openPage,
-    onNot: notSec,
+    onNote: pickNote,
     onSection: (sId) => selectSection(noteId, sId),
     onSubheading: selectSubheading,
   };
@@ -427,10 +427,10 @@ export default function Desk() {
         className={
           "relative z-30 flex items-center gap-2 border-b border-line/60 " +
           "bg-gradient-to-r from-white via-white to-card/70 backdrop-blur " +
-          (seritKapali ? "px-3 py-1" : "px-3 py-2.5")
+          (bandCollapsed ? "px-3 py-1" : "px-3 py-2.5")
         }
       >
-        {!seritKapali && (
+        {!bandCollapsed && (
           <button
             className={ghost + " lg:hidden"}
             onClick={() => setDrawer("tree")}
@@ -447,21 +447,21 @@ export default function Desk() {
             Rayların ızgara düğmesiyle aynı dil: üç çizgi, aynı iş. */}
         <button
           type="button"
-          onClick={() => seridiAc(seritKapali, false)}
-          aria-expanded={!seritKapali}
+          onClick={() => openBand(bandCollapsed, false)}
+          aria-expanded={!bandCollapsed}
           aria-label={
-            seritKapali ? "Arama şeridini aç" : "Arama şeridini kapat"
+            bandCollapsed ? "Arama şeridini aç" : "Arama şeridini kapat"
           }
-          title={seritKapali ? "Arama şeridini aç" : "Arama şeridini kapat"}
+          title={bandCollapsed ? "Arama şeridini aç" : "Arama şeridini kapat"}
           className={
             "flex shrink-0 items-center rounded-xl text-ink transition-colors " +
             "hover:bg-card focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 " +
-            (seritKapali ? "gap-1 px-1.5 py-0.5" : "gap-1.5 px-2 py-1")
+            (bandCollapsed ? "gap-1 px-1.5 py-0.5" : "gap-1.5 px-2 py-1")
           }
         >
           <svg
-            width={seritKapali ? 13 : 16}
-            height={seritKapali ? 13 : 16}
+            width={bandCollapsed ? 13 : 16}
+            height={bandCollapsed ? 13 : 16}
             viewBox="0 0 18 18"
             aria-hidden="true"
             fill="none"
@@ -474,7 +474,7 @@ export default function Desk() {
           </svg>
           <strong
             className={
-              "tracking-tight " + (seritKapali ? "text-[0.8125rem]" : "")
+              "tracking-tight " + (bandCollapsed ? "text-[0.8125rem]" : "")
             }
           >
             SmartNots
@@ -491,18 +491,18 @@ export default function Desk() {
 
             Kapalıyken BİLEŞEN HİÇ ÇİZİLMİYOR, gizlenmiyor: gizlense
             yerini korur ve kapatmanın bir anlamı kalmazdı. */}
-        {!seritKapali && (
+        {!bandCollapsed && (
           <div className="flex min-w-0 flex-1 justify-center px-2">
             <SearchBox
-              onNotaGit={notSec}
-              onEtikete={openTag}
-              onTumunuGor={openSearch}
-              otomatikOdak={odakIstegi}
+              onGoToNote={pickNote}
+              onTagPick={openTag}
+              onSeeAll={openSearch}
+              autoFocus={focusRequest}
             />
           </div>
         )}
 
-        {seritKapali && <div className="flex-1" />}
+        {bandCollapsed && <div className="flex-1" />}
 
         {/* Hesap ve ayarlar TEK BİLEŞENDE. Önce burada çıplak bir
             e-posta ve bir "Çıkış" düğmesi duruyordu: şeridin sağını
@@ -510,8 +510,8 @@ export default function Desk() {
         <AccountMenu
           user={user}
           onLogout={logout}
-          onHesapAyarlari={() => navigate("/hesap")}
-          kompakt={seritKapali}
+          onAccountSettings={() => navigate("/hesap")}
+          compact={bandCollapsed}
         />
       </header>
 
@@ -538,29 +538,29 @@ export default function Desk() {
           className={
             "hidden shrink-0 flex-col overflow-hidden rounded-2xl bg-rail " +
             "transition-[width] duration-200 ease-out lg:flex " +
-            (agacKapali ? "p-1.5" : "p-3")
+            (treeCollapsed ? "p-1.5" : "p-3")
           }
-          style={{ width: (agacKapali ? 52 : sidebarW) + "px" }}
+          style={{ width: (treeCollapsed ? 52 : sidebarW) + "px" }}
         >
-          {agacKapali ? (
+          {treeCollapsed ? (
             <RailToggle
-              kapali
-              onToggle={agaciKatla}
+              closed
+              onToggle={collapseTree}
               label="Konu ağacını göster"
             />
           ) : (
             <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-              <Sidebar {...sideProps} onKatla={agaciKatla} />
+              <Sidebar {...sideProps} onFold={collapseTree} />
             </div>
           )}
         </aside>
 
-        {!agacKapali && (
+        {!treeCollapsed && (
           <div className="hidden lg:flex">
             <ResizeHandle
               width={sidebarW}
               onChange={setSidebarW}
-              ayar={TREE}
+              settings={TREE}
               label="Konu ağacı genişliği"
               onCommit={(w) => writeWidth(TREE, w)}
             />
@@ -585,7 +585,7 @@ export default function Desk() {
               sectionId={sectionId}
               onChanged={noteChanged}
               onTag={openTag}
-              onPage={setAcikSayfa}
+              onPage={setOpenPage}
               onSelectSection={(sId) => selectSection(noteId, sId)}
               // Bölüm silinince NOTUN BİRİNCİ SAYFASINA dönülüyor.
               //
@@ -593,7 +593,7 @@ export default function Desk() {
               // üzerine yazılıyor — yoksa geri düğmesi kullanıcıyı
               // silinmiş bir sayfaya döndürürdü. Not silmede de aynı
               // tercih yapıldı.
-              onSilindi={() =>
+              onDeleted={() =>
                 navigate("/n/" + encodeURIComponent(noteId), {
                   replace: true,
                 })
@@ -606,7 +606,7 @@ export default function Desk() {
               statuses={statuses}
               onChanged={noteChanged}
               onTag={openTag}
-              onPage={setAcikSayfa}
+              onPage={setOpenPage}
               onSelectSection={(sId) => selectSection(noteId, sId)}
             />
           ) : selection ? (
@@ -616,7 +616,7 @@ export default function Desk() {
               statusLabel={selection.label}
               notes={list}
               selectedId={noteId}
-              onOpen={notSec}
+              onOpen={pickNote}
               onOpenSection={selectSection}
               onAdd={() =>
                 setSheet({ kind: "note", topicId: selection.topicId })
@@ -649,7 +649,7 @@ export default function Desk() {
           flat={flat}
           onClose={() => setSheet(null)}
           onDone={async () => {
-            await yenile();
+            await refresh();
             setSheet(null);
           }}
         />
@@ -666,8 +666,8 @@ export default function Desk() {
           onNeedTopic={() => setSheet("topic")}
           onDone={async (id) => {
             setSheet(null);
-            await yenile();
-            if (id) notSec(id);
+            await refresh();
+            if (id) pickNote(id);
           }}
         />
       )}
@@ -682,7 +682,7 @@ export default function Desk() {
           onDone={async (id) => {
             setSheet(null);
             await noteChanged();
-            if (id) notSec(id);
+            if (id) pickNote(id);
           }}
         />
       )}
@@ -692,7 +692,7 @@ export default function Desk() {
         <TagResult
           tag={tag}
           onClose={closeTag}
-          onNotaGit={(id) => navigate("/n/" + encodeURIComponent(id))}
+          onGoToNote={(id) => navigate("/n/" + encodeURIComponent(id))}
         />
       )}
 
@@ -703,8 +703,8 @@ export default function Desk() {
           mode={search.mode}
           query={search.query}
           onClose={closeSearch}
-          onNotaGit={(id) => navigate("/n/" + encodeURIComponent(id))}
-          onEtikete={openTag}
+          onGoToNote={(id) => navigate("/n/" + encodeURIComponent(id))}
+          onTagPick={openTag}
         />
       )}
     </div>
@@ -723,7 +723,7 @@ function Sidebar({
   onReload,
   onNeedTopic,
   onOpenCreate,
-  onKatla,
+  onFold,
 
   // Açık notun sayfaları (ADR-0036). DÖRDÜ DE BURADAN GEÇİYOR ve
   // bu satırlar olmadan ağaç onları hiç görmüyordu: Desk `sideProps`
@@ -734,7 +734,7 @@ function Sidebar({
   // kırmızıya düşmüyordu, çünkü testler TopicTree'yi doğrudan
   // çiziyordu — zinciri değil.
   openPage,
-  onNot,
+  onNote,
   onSection,
   onSubheading,
 }) {
@@ -774,10 +774,10 @@ function Sidebar({
           )}
         </div>
 
-        {onKatla && (
+        {onFold && (
           <RailToggle
-            kapali={false}
-            onToggle={onKatla}
+            closed={false}
+            onToggle={onFold}
             label="Konu ağacını gizle"
           />
         )}
@@ -794,7 +794,7 @@ function Sidebar({
         onReload={onReload}
         onNeedTopic={onNeedTopic}
         openPage={openPage}
-        onNot={onNot}
+        onNote={onNote}
         onSection={onSection}
         onSubheading={onSubheading}
       />

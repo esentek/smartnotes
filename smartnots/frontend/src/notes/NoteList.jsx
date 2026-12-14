@@ -3,7 +3,7 @@
 
 import { useState } from "react";
 
-import { numarala, sections as sectionsApi } from "../api/sections.js";
+import { withNumbers, sections as sectionsApi } from "../api/sections.js";
 import { column, measure } from "../ui.js";
 import { topicPath } from "../topics/tree.js";
 import { SectionBox, SectionList } from "./SectionBox.jsx";
@@ -126,32 +126,32 @@ function NoteRow({ note, selected, onOpen, onOpenSection }) {
   // BÖLÜM LİSTESİ BURADA, kutunun içinde değil: liste kartın ALTINDA
   // çiziliyor ve kutu onun kardeşi. Durum kutuda dursaydı listeyi
   // çizen taraf ona erişemezdi.
-  const [open, setAcik] = useState(false);
-  const [list, setListe] = useState(null);
-  const [yukleniyor, setYukleniyor] = useState(false);
-  const [err, setHata] = useState("");
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [err, setError] = useState("");
 
-  // bolumleriOku, listeyi sunucudan çeker.
+  // readSections, listeyi sunucudan çeker.
   //
   // AÇILIŞTA ÇEKİLMİYOR, ilk açılışta çekiliyor: yirmi notlu bir
   // statüde her satır kendi listesini önceden çekseydi yirmi istek
   // olurdu ve kullanıcı onların on dokuzuna hiç bakmaz.
   async function readSections() {
-    setYukleniyor(true);
-    setHata("");
+    setLoading(true);
+    setError("");
     try {
       const resp = await sectionsApi.list(note.id);
-      setListe(numarala(resp?.sections));
+      setList(withNumbers(resp?.sections));
     } catch (e) {
-      setHata(e?.message || "Bölümler okunamadı.");
+      setError(e?.message || "Bölümler okunamadı.");
     } finally {
-      setYukleniyor(false);
+      setLoading(false);
     }
   }
 
-  async function acKapat() {
+  async function toggle() {
     const next = !open;
-    setAcik(next);
+    setOpen(next);
 
     // HER AÇILIŞTA YENİDEN OKUNUYOR: kullanıcı başka sekmede bölüm
     // eklemiş olabilir ve bayat liste ona silinmiş bir sayfayı
@@ -159,10 +159,10 @@ function NoteRow({ note, selected, onOpen, onOpenSection }) {
     if (next) await readSections();
   }
 
-  async function eklendi() {
+  async function added() {
     // Ekledikten sonra liste AÇILIYOR: kullanıcı eklediği şeyi
     // görmeden kapalı bir satıra bakıyor olmamalı.
-    setAcik(true);
+    setOpen(true);
     await readSections();
   }
 
@@ -176,8 +176,8 @@ function NoteRow({ note, selected, onOpen, onOpenSection }) {
           open={open}
           list={list}
           onListNeeded={readSections}
-          onToggle={acKapat}
-          onEklendi={eklendi}
+          onToggle={toggle}
+          onAdded={added}
         />
 
         <button
@@ -236,7 +236,7 @@ function NoteRow({ note, selected, onOpen, onOpenSection }) {
         <div className="ml-[7.25rem]">
           <SectionList
             list={list}
-            yukleniyor={yukleniyor}
+            loading={loading}
             err={err}
             onOpenSection={(sectionId) => onOpenSection(note.id, sectionId)}
           />

@@ -14,7 +14,7 @@ export function RequireAuth({ children }) {
   // yenilemesinde onu bir an görürdü (spec → "Açılışta giriş ekranı
   // titremez").
   if (status === AUTH_CHECKING) {
-    return <Bekleme />;
+    return <Pending />;
   }
 
   if (status === AUTH_ANONYMOUS) {
@@ -26,7 +26,7 @@ export function RequireAuth({ children }) {
   return children;
 }
 
-function Bekleme() {
+function Pending() {
   return (
     <div className="min-h-screen flex items-center justify-center">
       <p className="text-sm text-stone-500">Yükleniyor…</p>

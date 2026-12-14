@@ -15,41 +15,41 @@ import { plainText } from "./document.js";
 // KAPSAM YOK: defterin tamamı taranıyor. Etiketin işi dağınık
 // yerlerdeki cümleleri birleştirmek; konu başlığıyla sınırlansaydı asıl
 // ihtiyacın doğduğu yerde işe yaramazdı (08 design → karar 3).
-export function TagResult({ tag, onClose, onNotaGit }) {
-  const [sonuc, setSonuc] = useState(null);
-  const [err, setHata] = useState("");
+export function TagResult({ tag, onClose, onGoToNote }) {
+  const [result, setResult] = useState(null);
+  const [err, setError] = useState("");
 
   useEffect(() => {
-    let iptal = false;
+    let cancel = false;
 
-    setSonuc(null);
-    setHata("");
+    setResult(null);
+    setError("");
 
     tagsApi
       .get(tag)
       .then((r) => {
-        if (!iptal) setSonuc(r);
+        if (!cancel) setResult(r);
       })
       .catch((ex) => {
-        if (!iptal) setHata(ex.message);
+        if (!cancel) setError(ex.message);
       });
 
     return () => {
-      iptal = true;
+      cancel = true;
     };
   }, [tag]);
 
   // ESC KAPATIYOR. Katman sayfanın tamamını örtüyor ve kapatma
   // düğmesini aramak zorunda kalmak en sık yapılacak işi yavaşlatırdı.
   useEffect(() => {
-    function tus(e) {
+    function handleKey(e) {
       if (e.key === "Escape") onClose();
     }
-    window.addEventListener("keydown", tus);
-    return () => window.removeEventListener("keydown", tus);
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
   }, [onClose]);
 
-  const eslesmeler = sonuc?.matches || [];
+  const matches = result?.matches || [];
 
   return (
     <div
@@ -70,9 +70,9 @@ export function TagResult({ tag, onClose, onNotaGit }) {
             #{tag}
           </h2>
 
-          {sonuc && (
+          {result && (
             <span className="shrink-0 pt-1 text-xs text-muted">
-              {eslesmeler.length} eşleşme
+              {matches.length} eşleşme
             </span>
           )}
 
@@ -89,19 +89,19 @@ export function TagResult({ tag, onClose, onNotaGit }) {
         <div className="px-5 py-4">
           {err && <p className="text-sm leading-6 text-red-700">{err}</p>}
 
-          {!sonuc && !err && <p className="text-sm text-muted">Yükleniyor…</p>}
+          {!result && !err && <p className="text-sm text-muted">Yükleniyor…</p>}
 
           {/* BOŞ SONUÇ HATA DEĞİL: etiket ayrı bir kayıt değil, bir ad.
               "Yok" diyebilmek için var olan adların listesini tutmak
               gerekirdi ve o liste zaten açıklamaların içinden türüyor. */}
-          {sonuc && eslesmeler.length === 0 && (
+          {result && matches.length === 0 && (
             <p className="text-sm leading-6 text-muted">
               Bu etikete bağlı bir şey kalmamış.
             </p>
           )}
 
           <ul className="space-y-5">
-            {eslesmeler.map((m) => (
+            {matches.map((m) => (
               <li
                 key={m.noteId + "-" + m.annotation.id}
                 className="border-b border-line/60 pb-5 last:border-b-0 last:pb-0"
@@ -136,7 +136,7 @@ export function TagResult({ tag, onClose, onNotaGit }) {
                 {/* KAYNAK NOT: eşleşmenin nereden geldiği. */}
                 <button
                   type="button"
-                  onClick={() => onNotaGit(m.noteId)}
+                  onClick={() => onGoToNote(m.noteId)}
                   className="mt-2.5 text-xs text-accent hover:underline"
                 >
                   → {m.noteTitle}

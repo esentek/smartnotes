@@ -18,8 +18,8 @@ export const search = {
   //
   // `limit` verilmezse sunucu sekiz satır döndürüyor — açılır listenin
   // gösterdiği sayı. Tam sayfa sonuç daha yükseğini istiyor.
-  notes: (query, mod, limit) => {
-    const p = new URLSearchParams({ q: query, mode: mod });
+  notes: (query, mode, limit) => {
+    const p = new URLSearchParams({ q: query, mode: mode });
     if (limit) p.set("limit", String(limit));
     return request(`/notes/search?${p.toString()}`);
   },

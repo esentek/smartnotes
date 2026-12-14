@@ -24,15 +24,15 @@ import {
 // Düzeltme burada, yapıştırma anında: tek bir biçim saklanıyor ve
 // sunucu listesi gevşemiyor.
 
-// normalleBicimler, yapıştırılan parçanın işaretlerini düzeltir.
-export function normalleBicimler(slice, schema) {
+// normalizedFormats, yapıştırılan parçanın işaretlerini düzeltir.
+export function normalizedFormats(slice, schema) {
   const json = slice.content.toJSON();
   if (!json) return slice;
 
-  const duzeltilmis = Array.isArray(json) ? json.map(node) : node(json);
+  const corrected = Array.isArray(json) ? json.map(node) : node(json);
 
   return new Slice(
-    Fragment.fromJSON(schema, duzeltilmis),
+    Fragment.fromJSON(schema, corrected),
     slice.openStart,
     slice.openEnd,
   );

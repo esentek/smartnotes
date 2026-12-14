@@ -85,17 +85,17 @@ describe("saklama", () => {
 });
 
 describe("tutamak", () => {
-  function renderAt(width = 240, ekstra = {}) {
+  function renderAt(width = 240, overrides = {}) {
     const onChange = vi.fn();
     const onCommit = vi.fn();
     render(
       <ResizeHandle
-        ayar={TREE}
+        settings={TREE}
         label="Konu ağacı genişliği"
         width={width}
         onChange={onChange}
         onCommit={onCommit}
-        {...ekstra}
+        {...overrides}
       />,
     );
     return { onChange, onCommit };
@@ -104,8 +104,8 @@ describe("tutamak", () => {
   it("sürükleyince genişlik artar", () => {
     const { onChange } = renderAt(240);
 
-    const tutamak = screen.getByRole("separator");
-    fireEvent.mouseDown(tutamak, { clientX: 240 });
+    const handle = screen.getByRole("separator");
+    fireEvent.mouseDown(handle, { clientX: 240 });
     fireEvent.mouseMove(window, { clientX: 300 });
 
     expect(onChange).toHaveBeenCalledWith(300);
@@ -123,7 +123,7 @@ describe("tutamak", () => {
   it("TERS tutamakta sağa çekmek DARALTIR", () => {
     // Sağ ray ekranın öbür kenarında: sağa çekmek onu küçültüyor.
     // İşaret çevrilmezse tutamak imlecin tersine kaçıyor.
-    const { onChange } = renderAt(300, { ayar: TAG, ters: true });
+    const { onChange } = renderAt(300, { settings: TAG, reverse: true });
 
     fireEvent.mouseDown(screen.getByRole("separator"), { clientX: 300 });
     fireEvent.mouseMove(window, { clientX: 360 });
@@ -132,7 +132,7 @@ describe("tutamak", () => {
   });
 
   it("TERS tutamak kendi sınırlarını kullanır", () => {
-    const { onChange } = renderAt(300, { ayar: TAG, ters: true });
+    const { onChange } = renderAt(300, { settings: TAG, reverse: true });
 
     fireEvent.mouseDown(screen.getByRole("separator"), { clientX: 300 });
     fireEvent.mouseMove(window, { clientX: -2000 });
@@ -179,8 +179,8 @@ describe("tutamak", () => {
     const user = userEvent.setup();
     const { onChange, onCommit } = renderAt(240);
 
-    const tutamak = screen.getByRole("separator");
-    tutamak.focus();
+    const handle = screen.getByRole("separator");
+    handle.focus();
     await user.keyboard("{ArrowRight}");
 
     expect(onChange).toHaveBeenCalledWith(256);
@@ -188,7 +188,7 @@ describe("tutamak", () => {
   });
 
   it("TERS tutamakta sağ ok DARALTIR", () => {
-    const { onChange } = renderAt(300, { ayar: TAG, ters: true });
+    const { onChange } = renderAt(300, { settings: TAG, reverse: true });
 
     fireEvent.keyDown(screen.getByRole("separator"), { key: "ArrowRight" });
 

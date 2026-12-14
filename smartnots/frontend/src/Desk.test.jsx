@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthContext } from "./auth/AuthProvider.jsx";
 import Desk from "./Desk.jsx";
 import { installFetch, ok } from "./test/fetchMock.js";
-import { TREE, SERIT } from "./ui/sidebarWidth.js";
+import { TREE, BAND } from "./ui/sidebarWidth.js";
 
 function renderAt() {
   installFetch((path) => {
@@ -67,10 +67,10 @@ describe("Konu ağacı rayı", () => {
     // — yazılar iç içe giriyor. Gözle görülene kadar fark edilmeyen,
     // hiçbir başka testin dokunmadığı bir kırılma.
     const { container } = renderAt();
-    const serit = container.querySelector("header");
+    const bar = container.querySelector("header");
 
-    expect(serit.className).toContain("z-30");
-    expect(serit.className).toContain("relative");
+    expect(bar.className).toContain("z-30");
+    expect(bar.className).toContain("relative");
   });
 
   it("kapalıyken ızgara DURUYOR ve geri açıyor", async () => {
@@ -80,8 +80,8 @@ describe("Konu ağacı rayı", () => {
     renderAt();
 
     await user.click(await screen.findByLabelText("Konu ağacını gizle"));
-    const geri = screen.getByLabelText("Konu ağacını göster");
-    await user.click(geri);
+    const back = screen.getByLabelText("Konu ağacını göster");
+    await user.click(back);
 
     expect(screen.getByText("Başlık / Not ekle")).toBeTruthy();
   });
@@ -120,7 +120,7 @@ describe("Konu ağacı rayı", () => {
 // --- üst şerit ---------------------------------------------------------
 
 describe("üst şerit", () => {
-  // aramaKutusu, şeridin ortasındaki arama girdisi. Ona bakmak şeridin
+  // searchBox, şeridin ortasındaki arama girdisi. Ona bakmak şeridin
   // açık olup olmadığını söylüyor: kapalıyken bileşen hiç çizilmiyor.
   const searchBox = () => screen.queryByRole("button", { name: "Ara" });
 
@@ -179,7 +179,7 @@ describe("üst şerit", () => {
 
     await user.click(await screen.findByLabelText("Arama şeridini kapat"));
 
-    expect(window.localStorage.getItem(SERIT.collapseKey)).toBe("1");
+    expect(window.localStorage.getItem(BAND.collapseKey)).toBe("1");
     expect(window.localStorage.getItem(TREE.collapseKey)).toBeNull();
   });
 

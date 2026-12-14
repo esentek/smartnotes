@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { tags as tagsApi } from "../api/tags.js";
 import { MAX_TAG } from "./limits.js";
 
-// ONERI_SINIRI, aynı anda gösterilen öneri sayısı.
-const ONERI_SINIRI = 8;
+// SUGGESTION_LIMIT, aynı anda gösterilen öneri sayısı.
+const SUGGESTION_LIMIT = 8;
 
 // TagBox, etiket adını alan kutu.
 //
@@ -23,20 +23,20 @@ const ONERI_SINIRI = 8;
 //
 // `#` KULLANICIDAN İSTENMİYOR, çizimde ekleniyor: saklanan ada girseydi
 // aynı etiket `#ddd` ve `ddd` diye iki kere doğabilirdi.
-export function TagBox({ current, onEkle, onClose }) {
-  const [value, setDeger] = useState("");
-  const [hepsi, setHepsi] = useState([]);
+export function TagBox({ current, onAdd, onClose }) {
+  const [value, setValue] = useState("");
+  const [all, setAll] = useState([]);
   const box = useRef(null);
 
   // Var olan etiketler BİR KERE çekiliyor, her tuşta değil: liste
   // kullanıcının kendi defterinden geliyor ve kutu açıkken değişmiyor.
   useEffect(() => {
-    let iptal = false;
+    let cancel = false;
 
     tagsApi
       .list()
       .then((r) => {
-        if (!iptal) setHepsi(r?.tags || []);
+        if (!cancel) setAll(r?.tags || []);
       })
       .catch(() => {
         // Öneri gelmemesi yazmayı ENGELLEMİYOR: kutu çalışmaya devam
@@ -44,7 +44,7 @@ export function TagBox({ current, onEkle, onClose }) {
       });
 
     return () => {
-      iptal = true;
+      cancel = true;
     };
   }, []);
 
@@ -56,18 +56,18 @@ export function TagBox({ current, onEkle, onClose }) {
 
   // Zaten takılı olanlar listede YOK: tıklandığında hiçbir şey
   // olmayacak bir öneri göstermek, kullanıcıyı boş yere uğraştırır.
-  const takili = new Set(current || []);
-  const oneriler = hepsi
-    .filter((t) => !takili.has(t.tag))
+  const attached = new Set(current || []);
+  const suggestions = all
+    .filter((t) => !attached.has(t.tag))
     .filter((t) => !written || t.tag.includes(written))
-    .slice(0, ONERI_SINIRI);
+    .slice(0, SUGGESTION_LIMIT);
 
-  function gonder(name) {
-    const temiz = (name ?? written).trim();
-    if (!temiz) return;
+  function send(name) {
+    const clean = (name ?? written).trim();
+    if (!clean) return;
 
-    onEkle(temiz);
-    setDeger("");
+    onAdd(clean);
+    setValue("");
   }
 
   return (
@@ -75,7 +75,7 @@ export function TagBox({ current, onEkle, onClose }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          gonder();
+          send();
         }}
         className="flex items-center gap-1"
       >
@@ -85,7 +85,7 @@ export function TagBox({ current, onEkle, onClose }) {
         <input
           ref={box}
           value={value}
-          onChange={(e) => setDeger(e.target.value)}
+          onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Escape") onClose();
           }}
@@ -111,13 +111,13 @@ export function TagBox({ current, onEkle, onClose }) {
         </button>
       </form>
 
-      {oneriler.length > 0 && (
+      {suggestions.length > 0 && (
         <ul className="mt-1.5 max-h-40 overflow-y-auto border-t border-line/60 pt-1.5">
-          {oneriler.map((t) => (
+          {suggestions.map((t) => (
             <li key={t.tag}>
               <button
                 type="button"
-                onClick={() => gonder(t.tag)}
+                onClick={() => send(t.tag)}
                 className="flex w-full items-baseline gap-2 rounded-lg px-1.5 py-1 text-left text-sm hover:bg-card"
               >
                 <span className="min-w-0 flex-1 truncate text-mark">

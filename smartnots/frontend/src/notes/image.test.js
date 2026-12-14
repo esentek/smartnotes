@@ -14,8 +14,8 @@ import {
   IMAGE_MAX,
   IMAGE_MIN,
   IMAGE_PREFIX,
-  eklentiler,
-  kendiResmimizMi,
+  extensions,
+  isOwnImage,
 } from "./editorSchema.js";
 import { inlineImages } from "./document.js";
 import { imageFiles, uploadImages } from "./uploadImage.js";
@@ -30,34 +30,34 @@ afterEach(() => {
   box = null;
 });
 
-function kur(content) {
+function setup(content) {
   box = document.createElement("div");
-  editor = new Editor({ element: box, extensions: eklentiler(), content });
+  editor = new Editor({ element: box, extensions: extensions(), content });
   return editor;
 }
 
-const BIZIM = IMAGE_PREFIX + "6512a1b2c3d4e5f6a7b8c9d0";
+const OURS = IMAGE_PREFIX + "6512a1b2c3d4e5f6a7b8c9d0";
 
-// resimDugumu, belgedeki ilk resmi bulur.
+// imageNode, belgedeki ilk resmi bulur.
 //
 // Resim SATIR İÇİ: belgenin doğrudan çocuğu değil, bir paragrafın
 // içinde duruyor. Doğrudan `content[0]` okumak, resmin nerede
 // durduğuna dair bir varsayım olurdu.
 function imageNode(e) {
-  let bulunan = null;
+  let found = null;
   e.state.doc.descendants((n) => {
-    if (!bulunan && n.type.name === "image") bulunan = n;
+    if (!found && n.type.name === "image") found = n;
   });
-  return bulunan;
+  return found;
 }
 
 describe("adres denetimi", () => {
   it("kendi adresimizi tanıyor", () => {
-    expect(kendiResmimizMi(BIZIM)).toBe(true);
+    expect(isOwnImage(OURS)).toBe(true);
   });
 
   it("dış adresi REDDEDİYOR", () => {
-    const kotu = [
+    const bad = [
       "https://baskasite.com/takip.gif",
       "//baskasite.com/x.png",
       "data:image/png;base64,AAAA",
@@ -70,8 +70,8 @@ describe("adres denetimi", () => {
       undefined,
     ];
 
-    for (const k of kotu) {
-      expect(kendiResmimizMi(k)).toBe(false);
+    for (const k of bad) {
+      expect(isOwnImage(k)).toBe(false);
     }
   });
 
@@ -86,7 +86,7 @@ describe("adres denetimi", () => {
       "utf8",
     );
 
-    const m = /fileSrcOneki = "([^"]+)"/.exec(go);
+    const m = /fileSrcPrefix = "([^"]+)"/.exec(go);
     expect(m).not.toBeNull();
     expect(IMAGE_PREFIX).toBe(m[1]);
   });
@@ -96,7 +96,7 @@ describe("yapıştırılan HTML", () => {
   it("DIŞ adresli resim gövdeye GİRMİYOR", () => {
     // Sayfa kopyasındaki `<img>`'ler tam burada ölüyor
     // (07 design → karar 14).
-    const e = kur(
+    const e = setup(
       '<p>metin</p><img src="https://baskasite.com/takip.gif" alt="x">',
     );
 
@@ -108,11 +108,11 @@ describe("yapıştırılan HTML", () => {
   });
 
   it("KENDİ adresimizdeki resim giriyor", () => {
-    const e = kur('<p>metin</p><img src="' + BIZIM + '" alt="şema">');
+    const e = setup('<p>metin</p><img src="' + OURS + '" alt="şema">');
 
     const json = JSON.stringify(e.getJSON());
     expect(json).toContain('"image"');
-    expect(json).toContain(BIZIM);
+    expect(json).toContain(OURS);
     expect(json).toContain("şema");
   });
 
@@ -122,8 +122,8 @@ describe("yapıştırılan HTML", () => {
     //
     // Yapıştırılan sayfanın `width`/`height`/`style` nitelikleri
     // piksel ve serbest CSS taşıyor; ikisi de beyaz listede yok.
-    const e = kur(
-      '<img src="' + BIZIM + '" width="800" height="600" style="border:1px">',
+    const e = setup(
+      '<img src="' + OURS + '" width="800" height="600" style="border:1px">',
     );
 
     const json = JSON.stringify(e.getJSON());
@@ -141,13 +141,13 @@ describe("yapıştırılan HTML", () => {
     // Aradaki fark ÖLÇÜ BİRİMİ: `width="50"` sayfadan gelen 50
     // PİKSEL demek, bizim `data-width="50"` ise %50. Karıştırılırsa
     // yapıştırılan küçük bir ikon sayfanın yarısını kaplar.
-    const e = kur('<img src="' + BIZIM + '" width="50" height="50">');
+    const e = setup('<img src="' + OURS + '" width="50" height="50">');
 
     expect(imageNode(e).attrs.width).toBeNull();
   });
 
   it("KENDİ genişliğimiz okunuyor ve çiziliyor", () => {
-    const e = kur('<img src="' + BIZIM + '" data-width="50">');
+    const e = setup('<img src="' + OURS + '" data-width="50">');
 
     expect(imageNode(e).attrs.width).toBe(50);
     // Tarayıcı satır içi stili normalleştiriyor ("width: 50%;"), o
@@ -161,8 +161,8 @@ describe("yapıştırılan HTML", () => {
     // istemci zaten bozuk, sayısını "düzeltmek" uydurma bir boyut
     // üretmek olurdu. Nitelik düşünce resim varsayılan boyutta
     // çiziliyor.
-    for (const kotu of ["0", "5", "101", "99999", "abc", "-50"]) {
-      const e = kur('<img src="' + BIZIM + '" data-width="' + kotu + '">');
+    for (const bad of ["0", "5", "101", "99999", "abc", "-50"]) {
+      const e = setup('<img src="' + OURS + '" data-width="' + bad + '">');
       expect(imageNode(e).attrs.width).toBeNull();
       e.destroy();
     }
@@ -173,7 +173,7 @@ describe("yapıştırılan HTML", () => {
     // Blok olduğunda kendi satırını kaplıyordu: yanına boşluk
     // konamıyor, imleçle itilemiyor, önündeki harf silinemiyordu.
     // Satır içi olunca bir KARAKTER gibi davranıyor.
-    const e = kur('<img src="' + BIZIM + '">');
+    const e = setup('<img src="' + OURS + '">');
 
     const json = e.getJSON();
     expect(json.content[0].type).toBe("paragraph");
@@ -183,7 +183,7 @@ describe("yapıştırılan HTML", () => {
   it("resmin YANINA metin yazılabiliyor", () => {
     // Kullanıcının istediği şey tam olarak buydu: boşlukla sağa it,
     // sil tuşuyla geri çek.
-    const e = kur('<p>once <img src="' + BIZIM + '"> sonra</p>');
+    const e = setup('<p>once <img src="' + OURS + '"> sonra</p>');
 
     const p = e.getJSON().content[0];
     expect(p.type).toBe("paragraph");
@@ -203,36 +203,36 @@ describe("yapıştırılan HTML", () => {
     );
 
     const alt = Number(/MinImageWidth = (\d+)/.exec(go)[1]);
-    const ust = Number(/MaxImageWidth = (\d+)/.exec(go)[1]);
+    const top = Number(/MaxImageWidth = (\d+)/.exec(go)[1]);
 
     expect(IMAGE_MIN).toBe(alt);
-    expect(IMAGE_MAX).toBe(ust);
+    expect(IMAGE_MAX).toBe(top);
   });
 });
 
 describe("yükleme", () => {
-  // sahteGorunum, ProseMirror görünümünün sınanan kadarı: şema ve
+  // fakeView, ProseMirror görünümünün sınanan kadarı: şema ve
   // işlem gönderme.
   function fakeView(e) {
-    const gonderilen = [];
+    const sent = [];
     return {
       state: e.state,
       dispatch(tr) {
-        gonderilen.push(tr);
+        sent.push(tr);
         e.view.dispatch(tr);
         this.state = e.state;
       },
-      gonderilen,
+      sent,
     };
   }
 
   it("başarılı yükleme gövdeye ADRESİ koyuyor", async () => {
-    const e = kur("<p>metin</p>");
+    const e = setup("<p>metin</p>");
     const g = fakeView(e);
 
     installFetch((path) => {
       if (path.endsWith("/images")) {
-        return ok({ id: "6512a1b2c3d4e5f6a7b8c9d0", src: BIZIM });
+        return ok({ id: "6512a1b2c3d4e5f6a7b8c9d0", src: OURS });
       }
       return ok({});
     });
@@ -240,7 +240,7 @@ describe("yükleme", () => {
     const notices = [];
     await uploadImages(g, "n1", [file("a.png")], (d) => notices.push(d));
 
-    expect(e.getHTML()).toContain(BIZIM);
+    expect(e.getHTML()).toContain(OURS);
     expect(notices.at(-1)).toBeNull();
   });
 
@@ -248,7 +248,7 @@ describe("yükleme", () => {
     // Tersi sıra — önce yer tutucu, sonra yükleme — başarısızlıkta
     // gövdede kırık bir resim bırakırdı ve o gövde oto-kayıtla
     // sunucuya giderdi (07 design → karar 15).
-    const e = kur("<p>metin</p>");
+    const e = setup("<p>metin</p>");
     const once = e.getHTML();
     const g = fakeView(e);
 
@@ -268,12 +268,12 @@ describe("yükleme", () => {
 
     // Sebep kullanıcıya SÖYLENİYOR.
     const last = notices.at(-1);
-    expect(last.tur).toBe("hata");
-    expect(last.mesaj).toContain("10 MB");
+    expect(last.kind).toBe("hata");
+    expect(last.message).toContain("10 MB");
   });
 
   it("panodaki resim dosyaları ayıklanıyor", () => {
-    const pano = {
+    const clipboard = {
       files: [
         file("a.png"),
         file("b.txt", "text/plain"),
@@ -281,17 +281,17 @@ describe("yükleme", () => {
       ],
     };
 
-    const cikan = imageFiles(pano);
-    expect(cikan.length).toBe(2);
-    expect(cikan[0].name).toBe("a.png");
-    expect(cikan[1].name).toBe("c.jpg");
+    const outgoing = imageFiles(clipboard);
+    expect(outgoing.length).toBe(2);
+    expect(outgoing[0].name).toBe("a.png");
+    expect(outgoing[1].name).toBe("c.jpg");
   });
 });
 
-// dosya, panodan gelmiş gibi duran bir dosya üretir.
-function file(name, tip = "image/png") {
+// file, panodan gelmiş gibi duran bir dosya üretir.
+function file(name, kind = "image/png") {
   return new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], name, {
-    type: tip,
+    type: kind,
   });
 }
 
@@ -305,7 +305,7 @@ describe("eski blok resimlerin göçü", () => {
     type: "doc",
     content: [
       { type: "paragraph", content: [{ type: "text", text: "text" }] },
-      { type: "image", attrs: { src: BIZIM, alt: "sema" } },
+      { type: "image", attrs: { src: OURS, alt: "sema" } },
     ],
   };
 
@@ -314,7 +314,7 @@ describe("eski blok resimlerin göçü", () => {
 
     expect(next.content[1].type).toBe("paragraph");
     expect(next.content[1].content[0].type).toBe("image");
-    expect(next.content[1].content[0].attrs.src).toBe(BIZIM);
+    expect(next.content[1].content[0].attrs.src).toBe(OURS);
     expect(next.content[1].content[0].attrs.alt).toBe("sema");
 
     // Metin paragrafına DOKUNULMUYOR.
@@ -324,17 +324,17 @@ describe("eski blok resimlerin göçü", () => {
   it("göçen resim editöre YÜKLENEBİLİYOR", () => {
     // Asıl sınanan bu: dönüşümden geçmeyen belge yüklenince resim
     // kayboluyor.
-    const e = kur(inlineImages(OLD));
+    const e = setup(inlineImages(OLD));
 
     expect(imageNode(e)).not.toBeNull();
-    expect(e.getHTML()).toContain(BIZIM);
+    expect(e.getHTML()).toContain(OURS);
   });
 
   it("eski resmin HİZASI paragrafa taşınıyor", () => {
     // Ortalanmış bir resim ortalanmış kalıyor.
     const next = inlineImages({
       type: "doc",
-      content: [{ type: "image", attrs: { src: BIZIM, textAlign: "center" } }],
+      content: [{ type: "image", attrs: { src: OURS, textAlign: "center" } }],
     });
 
     expect(next.content[0].attrs.textAlign).toBe("center");
@@ -342,7 +342,7 @@ describe("eski blok resimlerin göçü", () => {
   });
 
   it("resmi olmayan belgeye DOKUNMUYOR", () => {
-    const duz = { type: "doc", content: [{ type: "paragraph" }] };
-    expect(inlineImages(duz)).toBe(duz);
+    const plain = { type: "doc", content: [{ type: "paragraph" }] };
+    expect(inlineImages(plain)).toBe(plain);
   });
 });

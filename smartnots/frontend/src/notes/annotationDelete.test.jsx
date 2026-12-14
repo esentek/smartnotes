@@ -20,7 +20,7 @@ import { ANNOTATION_MARK } from "./editorSchema.js";
 const A1 = "6512a1b2c3d4e5f6a7b8c9d0";
 const A2 = "6512a1b2c3d4e5f6a7b8c9d1";
 
-// isaretliBelge, verilen parçaları tek paragrafta birleştirir.
+// markedDoc, verilen parçaları tek paragrafta birleştirir.
 // Her parça ya düz metin ya da [metin, kimlik].
 function markedDoc(...parts) {
   return {
@@ -42,13 +42,13 @@ function markedDoc(...parts) {
   };
 }
 
-// ciz, BodyEditor'ı çizer ve editör örneğini verir.
-async function renderAt(belge, entries) {
+// renderAt, BodyEditor'ı çizer ve editör örneğini verir.
+async function renderAt(doc, entries) {
   let editor = null;
 
   render(
     <BodyEditor
-      belge={belge}
+      doc={doc}
       onChanged={() => {}}
       onEditor={(e) => {
         editor = e;
@@ -143,8 +143,8 @@ describe("açıklama silme onayı", () => {
     const last = e.state.doc.content.size;
     act(() => e.view.dispatch(e.state.tr.delete(1, last - 1)));
 
-    const pencereler = await screen.findAllByText("Açıklama Silinecek");
-    expect(pencereler.length).toBe(1);
+    const windows = await screen.findAllByText("Açıklama Silinecek");
+    expect(windows.length).toBe(1);
     expect(screen.getByText("2 açıklama")).toBeTruthy();
   });
 
@@ -164,8 +164,8 @@ describe("açıklamayı kaldırma", () => {
   // düşürüyor. Burada sınanan şey o ilk adım: işaret gerçekten
   // sökülüyor mu, metin yerinde kalıyor mu.
 
-  // ac, işarete tıklayıp ipliği açar.
-  async function ac(user, e) {
+  // open, işarete tıklayıp ipliği açar.
+  async function open(user, e) {
     const mark = e.view.dom.querySelector("[data-annotation-id]");
     expect(mark).toBeTruthy();
     await user.click(mark);
@@ -177,7 +177,7 @@ describe("açıklamayı kaldırma", () => {
       { id: A1, selectedText: "isaretli", turns: [{ id: "t1", seq: 1 }] },
     ]);
 
-    await ac(user, e);
+    await open(user, e);
     await user.click(await screen.findByText("Kaldır"));
 
     expect(await screen.findByText("Evet, kaldır")).toBeTruthy();
@@ -192,7 +192,7 @@ describe("açıklamayı kaldırma", () => {
       { id: A1, selectedText: "isaretli", turns: [] },
     ]);
 
-    await ac(user, e);
+    await open(user, e);
     await user.click(await screen.findByText("Kaldır"));
     await user.click(await screen.findByText("Hayır"));
 
@@ -206,7 +206,7 @@ describe("açıklamayı kaldırma", () => {
       { id: A1, selectedText: "isaretli", turns: [] },
     ]);
 
-    await ac(user, e);
+    await open(user, e);
     await user.click(await screen.findByText("Kaldır"));
     await user.click(await screen.findByText("Evet, kaldır"));
 

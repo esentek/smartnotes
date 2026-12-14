@@ -8,14 +8,14 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { TEMALAR, applyTheme, temaKaydet, temaOku } from "./theme.js";
+import { THEMES, applyTheme, saveTheme, readTheme } from "./theme.js";
 
-// basHarfler, profil dairesinde görünen harfler.
+// initials, profil dairesinde görünen harfler.
 //
 // Gerçek bir profil resmi YOK: yükleme uçları yok ve bir avatar için
 // resim deposu açmak bu işin on katı. Ad yoksa e-postanın ilk harfi
 // kullanılıyor — daire hiçbir zaman boş kalmıyor.
-export function initials(name, eposta) {
+export function initials(name, email) {
   const source = (name || "").trim();
 
   if (source) {
@@ -25,7 +25,7 @@ export function initials(name, eposta) {
     return (first + last).toLocaleUpperCase("tr");
   }
 
-  return ((eposta || "?")[0] || "?").toLocaleUpperCase("tr");
+  return ((email || "?")[0] || "?").toLocaleUpperCase("tr");
 }
 
 // `kompakt`, şerit kapalıyken geçerli: ad gizleniyor ve daire ile
@@ -37,13 +37,13 @@ export function initials(name, eposta) {
 // yönlendirmeyi bilmiyor. Link konsaydı bileşen bir Router'ın İÇİNDE
 // olmak zorunda kalırdı ve tek başına çizilen testleri kırılırdı.
 // Nereye gidileceğini çağıran taraf (Desk) biliyor.
-export function AccountMenu({ user, onLogout, onHesapAyarlari, kompakt }) {
-  const [open, setAcik] = useState(false);
+export function AccountMenu({ user, onLogout, onAccountSettings, compact }) {
+  const [open, setOpen] = useState(false);
 
   // temaAcik, tema listesinin açık olup olmadığı. Menü açılınca HER
   // ZAMAN kapalı başlıyor: menünün ilk hâli üç satır, tema isteyen
   // onu açıyor.
-  const [temaAcik, setTemaAcik] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
 
   // İKİ AYRI TEMA DURUMU.
   //
@@ -52,55 +52,55 @@ export function AccountMenu({ user, onLogout, onHesapAyarlari, kompakt }) {
   //
   // Tek durum olsaydı "denemek" ile "seçmek" aynı şey olurdu:
   // kullanıcı üçünü gezip vazgeçtiğinde en son tıkladığıyla kalırdı.
-  const [kayitli, setKayitli] = useState(() => temaOku());
-  const [onizleme, setOnizleme] = useState(() => temaOku());
+  const [saved, setSaved] = useState(() => readTheme());
+  const [preview, setPreview] = useState(() => readTheme());
 
   const box = useRef(null);
 
   useEffect(() => {
     if (!open) return;
 
-    function disariTikla(e) {
+    function clickOutside(e) {
       if (box.current && !box.current.contains(e.target)) close();
     }
     function pressKey(e) {
       if (e.key === "Escape") close();
     }
 
-    document.addEventListener("mousedown", disariTikla);
+    document.addEventListener("mousedown", clickOutside);
     document.addEventListener("keydown", pressKey);
     return () => {
-      document.removeEventListener("mousedown", disariTikla);
+      document.removeEventListener("mousedown", clickOutside);
       document.removeEventListener("keydown", pressKey);
     };
   }, [open]);
 
-  // kapat, menüyü kapatır ve DENENEN TEMAYI GERİ ALIR.
+  // close, menüyü kapatır ve DENENEN TEMAYI GERİ ALIR.
   //
   // Uygulanmamış bir deneme ekranda kalsaydı kullanıcı sayfayı
   // yenileyene kadar seçmediği bir temaya bakardı.
   function close() {
-    applyTheme(kayitli);
-    setOnizleme(kayitli);
-    setAcik(false);
-    setTemaAcik(false);
+    applyTheme(saved);
+    setPreview(saved);
+    setOpen(false);
+    setThemeOpen(false);
   }
 
-  // temaDene, temayı yalnız ekrana uygular. Saklamıyor: menü açık
+  // tryTheme, temayı yalnız ekrana uygular. Saklamıyor: menü açık
   // kalıyor ve kullanıcı üçünü arka arkaya görebiliyor.
   function tryTheme(value) {
-    setOnizleme(applyTheme(value));
+    setPreview(applyTheme(value));
   }
 
-  // temaOnayla, denenen temayı kalıcı yapar ve menüyü kapatır.
-  function temaOnayla() {
-    setKayitli(temaKaydet(onizleme));
-    setAcik(false);
-    setTemaAcik(false);
+  // confirmTheme, denenen temayı kalıcı yapar ve menüyü kapatır.
+  function confirmTheme() {
+    setSaved(saveTheme(preview));
+    setOpen(false);
+    setThemeOpen(false);
   }
 
   const name = (user?.displayName || "").trim();
-  const eposta = user?.email || "";
+  const email = user?.email || "";
 
   return (
     <div className="relative shrink-0" ref={box}>
@@ -114,18 +114,18 @@ export function AccountMenu({ user, onLogout, onHesapAyarlari, kompakt }) {
           className={
             "flex shrink-0 items-center justify-center rounded-full " +
             "bg-accentSoft font-label font-bold tracking-[0.02em] text-accent " +
-            (kompakt ? "h-6 w-6 text-[0.625rem]" : "h-8 w-8 text-[0.6875rem]")
+            (compact ? "h-6 w-6 text-[0.625rem]" : "h-8 w-8 text-[0.6875rem]")
           }
         >
-          {initials(name, eposta)}
+          {initials(name, email)}
         </span>
 
         {/* Ad DAR EKRANDA ve ŞERİT KAPALIYKEN GİZLİ: ortadaki arama
             kutusu daralmasın, kapalı şerit de şişmesin. Kim olduğu
             daireden ve menüden okunuyor. */}
-        {!kompakt && (
+        {!compact && (
           <span className="hidden max-w-[10rem] truncate text-sm text-ink sm:inline">
-            {name || eposta}
+            {name || email}
           </span>
         )}
 
@@ -134,11 +134,11 @@ export function AccountMenu({ user, onLogout, onHesapAyarlari, kompakt }) {
           aria-label="Ayarlar"
           aria-expanded={open}
           aria-haspopup="menu"
-          onClick={() => (open ? close() : setAcik(true))}
+          onClick={() => (open ? close() : setOpen(true))}
           className={
             "flex shrink-0 items-center justify-center rounded-xl " +
             "border border-line text-muted " +
-            (kompakt ? "h-6 w-6" : "h-8 w-8") +
+            (compact ? "h-6 w-6" : "h-8 w-8") +
             " " +
             (open ? "bg-card" : "bg-white hover:bg-card")
           }
@@ -152,8 +152,8 @@ export function AccountMenu({ user, onLogout, onHesapAyarlari, kompakt }) {
               bir ikon. Dişlinin okunması için dışının düz değil loblu
               olması gerekiyor. */}
           <svg
-            width={kompakt ? 13 : 16}
-            height={kompakt ? 13 : 16}
+            width={compact ? 13 : 16}
+            height={compact ? 13 : 16}
             viewBox="0 0 24 24"
             aria-hidden="true"
             fill="none"
@@ -180,7 +180,7 @@ export function AccountMenu({ user, onLogout, onHesapAyarlari, kompakt }) {
               tıklanınca bir şey olmasını beklerdi. */}
           <div className="px-3 pb-2">
             {name && <p className="truncate text-sm text-ink">{name}</p>}
-            <p className="truncate text-xs text-muted">{eposta}</p>
+            <p className="truncate text-xs text-muted">{email}</p>
           </div>
 
           <div className="my-1 h-px bg-line" />
@@ -193,7 +193,7 @@ export function AccountMenu({ user, onLogout, onHesapAyarlari, kompakt }) {
             role="menuitem"
             onClick={() => {
               close();
-              onHesapAyarlari?.();
+              onAccountSettings?.();
             }}
             className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-card"
           >
@@ -203,39 +203,39 @@ export function AccountMenu({ user, onLogout, onHesapAyarlari, kompakt }) {
           <button
             type="button"
             role="menuitem"
-            aria-expanded={temaAcik}
-            onClick={() => setTemaAcik((v) => !v)}
+            aria-expanded={themeOpen}
+            onClick={() => setThemeOpen((v) => !v)}
             className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-card"
           >
             <span className="flex-1">Tema ayarları</span>
             <span aria-hidden="true" className="text-xs text-muted">
-              {temaAcik ? "▾" : "▸"}
+              {themeOpen ? "▾" : "▸"}
             </span>
           </button>
 
-          {temaAcik && (
+          {themeOpen && (
             <div role="group" aria-label="Tema">
-              {TEMALAR.map((t) => {
-                const bakilan = t.value === onizleme;
+              {THEMES.map((t) => {
+                const viewed = t.value === preview;
                 return (
                   <button
                     key={t.value}
                     type="button"
                     role="menuitemradio"
-                    aria-checked={bakilan}
+                    aria-checked={viewed}
                     onClick={() => tryTheme(t.value)}
                     className={
                       "flex w-full items-start gap-2 py-1.5 pl-3 pr-3 text-left hover:bg-card " +
-                      (bakilan ? "text-accent" : "")
+                      (viewed ? "text-accent" : "")
                     }
                   >
                     <span aria-hidden="true" className="w-4 shrink-0 text-sm">
-                      {bakilan ? "✓" : ""}
+                      {viewed ? "✓" : ""}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm">
                         {t.name}
-                        {t.value === kayitli && (
+                        {t.value === saved && (
                           <span className="ml-1.5 text-xs text-muted">
                             (şu anki)
                           </span>
@@ -243,9 +243,7 @@ export function AccountMenu({ user, onLogout, onHesapAyarlari, kompakt }) {
                       </span>
                       {/* İpucu: ad tek başına hangi palet olduğunu
                           söylemiyor. */}
-                      <span className="block text-xs text-muted">
-                        {t.ipucu}
-                      </span>
+                      <span className="block text-xs text-muted">{t.hint}</span>
                     </span>
                   </button>
                 );
@@ -262,8 +260,8 @@ export function AccountMenu({ user, onLogout, onHesapAyarlari, kompakt }) {
               <div className="px-3 pb-1 pt-2">
                 <button
                   type="button"
-                  onClick={temaOnayla}
-                  disabled={onizleme === kayitli}
+                  onClick={confirmTheme}
+                  disabled={preview === saved}
                   className={
                     "w-full rounded-xl bg-accent px-3 py-2 text-sm text-white " +
                     "hover:opacity-90 disabled:opacity-40"

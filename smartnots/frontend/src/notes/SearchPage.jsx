@@ -7,7 +7,7 @@ import { tags as tagsApi } from "../api/tags.js";
 import { TAG_MODE, findMode } from "./searchModes.js";
 import { SearchResultRow } from "./SearchResultRow.jsx";
 
-// TAM_SAYFA_SINIRI, tam sayfa görünümün istediği satır sayısı.
+// FULL_PAGE_LIMIT, tam sayfa görünümün istediği satır sayısı.
 //
 // Sunucunun üst sınırıyla aynı: kullanıcı "tümünü gör" dediğinde
 // gerçekten tümünü görmeli. Bu sayıdan fazla eşleşme varsa başlıkta
@@ -20,26 +20,26 @@ const FULL_PAGE_LIMIT = 500;
 // geliyor ve geri düğmesi kullanıcıyı geldiği yere döndürüyor
 // (09 design → karar 10). Etiket sonucu da aynı kalıpta çalışıyor
 // (08 design → karar 8) — ikisi aynı dili konuşuyor.
-export function SearchPage({ mode, query, onClose, onNotaGit, onEtikete }) {
-  const [sonuc, setSonuc] = useState(null);
-  const [err, setHata] = useState("");
+export function SearchPage({ mode, query, onClose, onGoToNote, onTagPick }) {
+  const [result, setResult] = useState(null);
+  const [err, setError] = useState("");
 
   const selected = findMode(mode);
   const tagMode = selected.value === TAG_MODE;
 
   useEffect(() => {
-    let iptal = false;
+    let cancel = false;
 
-    setSonuc(null);
-    setHata("");
+    setResult(null);
+    setError("");
 
     const req = tagMode
       ? tagsApi.list().then((r) => {
           const k = query.toLocaleLowerCase("tr");
-          const eslesen = (r.tags || []).filter((t) =>
+          const matching = (r.tags || []).filter((t) =>
             t.tag.toLocaleLowerCase("tr").includes(k),
           );
-          return { tags: eslesen, total: eslesen.length };
+          return { tags: matching, total: matching.length };
         })
       : searchApi
           .notes(query, selected.value, FULL_PAGE_LIMIT)
@@ -47,31 +47,31 @@ export function SearchPage({ mode, query, onClose, onNotaGit, onEtikete }) {
 
     req
       .then((r) => {
-        if (!iptal) setSonuc(r);
+        if (!cancel) setResult(r);
       })
       .catch((ex) => {
-        if (!iptal) setHata(ex.message);
+        if (!cancel) setError(ex.message);
       });
 
     return () => {
-      iptal = true;
+      cancel = true;
     };
   }, [selected.value, query, tagMode]);
 
   // ESC KAPATIYOR. Katman sayfanın tamamını örtüyor ve kapatma
   // düğmesini aramak zorunda kalmak en sık yapılacak işi yavaşlatırdı.
   useEffect(() => {
-    function tus(e) {
+    function handleKey(e) {
       if (e.key === "Escape") onClose();
     }
-    window.addEventListener("keydown", tus);
-    return () => window.removeEventListener("keydown", tus);
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
   }, [onClose]);
 
-  const rows = sonuc?.hits || [];
-  const tags = sonuc?.tags || [];
-  const total = sonuc?.total || 0;
-  const gosterilen = tagMode ? tags.length : rows.length;
+  const rows = result?.hits || [];
+  const tags = result?.tags || [];
+  const total = result?.total || 0;
+  const shown = tagMode ? tags.length : rows.length;
 
   return (
     <div
@@ -92,13 +92,11 @@ export function SearchPage({ mode, query, onClose, onNotaGit, onEtikete }) {
             </p>
             <p className="mt-0.5 font-label text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">
               {selected.label}
-              {sonuc && " · " + total + " sonuç"}
+              {result && " · " + total + " sonuç"}
               {/* Sınırı aşan eşleşme varsa kullanıcıya SÖYLENİYOR:
                   "tümünü gör" deyip bir kısmını görmek sessiz bir
                   yalan olurdu. */}
-              {sonuc &&
-                total > gosterilen &&
-                " · ilk " + gosterilen + " gösteriliyor"}
+              {result && total > shown && " · ilk " + shown + " gösteriliyor"}
             </p>
           </div>
 
@@ -114,21 +112,21 @@ export function SearchPage({ mode, query, onClose, onNotaGit, onEtikete }) {
 
         {err && <p className="px-5 py-4 text-sm text-red-700">{err}</p>}
 
-        {!err && !sonuc && (
+        {!err && !result && (
           <p className="px-5 py-4 text-sm text-muted">Aranıyor…</p>
         )}
 
-        {!err && sonuc && gosterilen === 0 && (
+        {!err && result && shown === 0 && (
           <p className="px-5 py-4 text-sm text-muted">Bu kapsamda sonuç yok.</p>
         )}
 
-        {!err && sonuc && gosterilen > 0 && tagMode && (
+        {!err && result && shown > 0 && tagMode && (
           <ul>
             {tags.map((t) => (
               <li key={t.tag}>
                 <button
                   type="button"
-                  onClick={() => onEtikete(t.tag)}
+                  onClick={() => onTagPick(t.tag)}
                   className="flex w-full items-baseline gap-2 border-b border-threadLine px-5 py-3 text-left last:border-b-0 hover:bg-card/60"
                 >
                   <span className="min-w-0 flex-1 truncate text-sm text-mark">
@@ -143,14 +141,14 @@ export function SearchPage({ mode, query, onClose, onNotaGit, onEtikete }) {
           </ul>
         )}
 
-        {!err && sonuc && gosterilen > 0 && !tagMode && (
+        {!err && result && shown > 0 && !tagMode && (
           <div>
             {rows.map((h, i) => (
               <SearchResultRow
                 key={h.noteId + (h.annotationId || "") + i}
                 hit={h}
                 query={query}
-                onAc={onNotaGit}
+                onOpen={onGoToNote}
               />
             ))}
           </div>

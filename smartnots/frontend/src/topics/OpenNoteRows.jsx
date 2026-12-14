@@ -4,7 +4,7 @@ import { headingNumber } from "../notes/subheadings.js";
 // GIRINTI ağacın kendi ölçüsünden geliyor, burada
 // tekrarlanmıyor: ayrı düşerse bölüm satırları konu başlığı
 // satırlarıyla hizalanmaz.
-import { GIRINTI } from "./TopicTree.jsx";
+import { INDENT } from "./TopicTree.jsx";
 
 // OpenNoteRows, açık olan notun adını, bölümlerini ve açık sayfanın ara
 // başlıklarını çizer.
@@ -27,7 +27,7 @@ export function OpenNoteRows({
   sections,
   openSectionId,
   subheadings,
-  onNot,
+  onNote,
   onSection,
   onSubheading,
 }) {
@@ -37,17 +37,17 @@ export function OpenNoteRows({
 
   // Birinci sayfanın numarası 1; bölümler ondan sonra başlıyor
   // (ADR-0036 madde 2: notun kendisi birinci sayfa).
-  const birinciSayfadayiz = !openSectionId;
+  const onFirstPage = !openSectionId;
 
   return (
-    <ul style={{ paddingLeft: depth * GIRINTI + 28 + "px" }}>
+    <ul style={{ paddingLeft: depth * INDENT + 28 + "px" }}>
       {/* NOTUN ADI = BİRİNCİ SAYFANIN ADI (ADR-0036 madde 2). Ayrı bir
           "birinci sayfa" satırı çizilmiyor; notun kendisi o sayfa. */}
       <li>
         <RowButton
-          selected={birinciSayfadayiz}
-          vurgulu
-          onClick={() => onNot(openNote.id)}
+          selected={onFirstPage}
+          highlighted
+          onClick={() => onNote(openNote.id)}
         >
           <span aria-hidden="true" className="mr-1 text-muted">
             1.
@@ -56,7 +56,7 @@ export function OpenNoteRows({
         </RowButton>
 
         {/* Birinci sayfadaysak ara başlıklar NOTUN altında. */}
-        {birinciSayfadayiz && (
+        {onFirstPage && (
           <SubheadingRows
             depth={depth + 1}
             pageNumber={1}
@@ -71,14 +71,14 @@ export function OpenNoteRows({
         // `api/sections.js` → `numarala` onu veriyor. Burada ayrıca
         // hesaplansaydı iki yer aynı sayıyı iki ayrı yoldan üretirdi
         // — düzeltilen hata tam olarak buydu.
-        const numara = s.numara;
+        const number = s.number;
         const isOpen = s.id === openSectionId;
 
         return (
           <li key={s.id}>
             <RowButton selected={isOpen} onClick={() => onSection(s.id)}>
               <span aria-hidden="true" className="mr-1 text-muted">
-                {numara}.
+                {number}.
               </span>
               {s.title}
             </RowButton>
@@ -90,7 +90,7 @@ export function OpenNoteRows({
             {isOpen && (
               <SubheadingRows
                 depth={depth + 1}
-                pageNumber={numara}
+                pageNumber={number}
                 topics={subheadings}
                 onSubheading={onSubheading}
               />
@@ -102,7 +102,7 @@ export function OpenNoteRows({
   );
 }
 
-// AraBaslikSatirlari, bir sayfanın ara başlıkları.
+// SubheadingRows, bir sayfanın ara başlıkları.
 function SubheadingRows({ depth, pageNumber, topics, onSubheading }) {
   const list = topics || [];
 
@@ -113,7 +113,7 @@ function SubheadingRows({ depth, pageNumber, topics, onSubheading }) {
   if (list.length === 0) return null;
 
   return (
-    <ul style={{ paddingLeft: depth * GIRINTI + "px" }}>
+    <ul style={{ paddingLeft: depth * INDENT + "px" }}>
       {list.map((h) => (
         <li key={h.order}>
           <button
@@ -137,14 +137,14 @@ function SubheadingRows({ depth, pageNumber, topics, onSubheading }) {
   );
 }
 
-// SatirDugmesi, bölüm ve not satırlarının ortak düğmesi.
+// RowButton, bölüm ve not satırlarının ortak düğmesi.
 //
 // KONU BAŞLIĞI SATIRINDAN AYIRT EDİLİYOR (`section-navigation`
 // spec'i): konu başlığı satırları `stone-700`, bu satırlar `ink` ve
 // açık olan `accent`. Ayrıca bu satırlarda konu başlığı işlem
 // düğmeleri (taşıma, alt başlık ekleme, silme) HİÇ YOK — onlar konu
 // başlığına ait.
-function RowButton({ selected, vurgulu, onClick, children }) {
+function RowButton({ selected, highlighted, onClick, children }) {
   return (
     <button
       type="button"
@@ -153,7 +153,7 @@ function RowButton({ selected, vurgulu, onClick, children }) {
       className={
         "flex w-full items-center gap-2 rounded-xl px-2 py-1 text-left text-sm " +
         (selected ? "bg-mist font-medium text-accent " : "hover:bg-mist ") +
-        (vurgulu ? "font-content " : "")
+        (highlighted ? "font-content " : "")
       }
     >
       <span className="min-w-0 flex-1 truncate">{children}</span>

@@ -39,7 +39,7 @@ export function AuthProvider({ children }) {
   // İstek sessizce düşmemeli (spec → "Yenileme de başarısız").
   const [expired, setExpired] = useState(false);
 
-  // acilisTamam, ilk /me sorgusunun bitip bitmediğini tutar.
+  // bootDone, ilk /me sorgusunun bitip bitmediğini tutar.
   //
   // Neden bir ref: açılış sorgusu da 401 alınca client.js yenileme deniyor
   // ve o da düşünce oturum kaybı bildiriyor. Ama hiç girmemiş bir
@@ -67,17 +67,17 @@ export function AuthProvider({ children }) {
   // erişim çerezi sönmüş olsa bile client.js bir kez yenileme deniyor ve
   // başarılı olursa kullanıcı giriş ekranını hiç görmüyor.
   useEffect(() => {
-    let iptal = false;
+    let cancel = false;
 
     auth
       .me()
       .then((u) => {
-        if (iptal) return;
+        if (cancel) return;
         setUser(u);
         setStatus(AUTH_AUTHENTICATED);
       })
       .catch(() => {
-        if (iptal) return;
+        if (cancel) return;
         // Açılışta oturum yoksa bu bir "sönme" değil; uyarı gösterilmiyor.
         becomeAnonymous(false);
       })
@@ -86,7 +86,7 @@ export function AuthProvider({ children }) {
       });
 
     return () => {
-      iptal = true;
+      cancel = true;
     };
   }, [becomeAnonymous]);
 

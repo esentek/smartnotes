@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { column, measure } from "../ui.js";
-import { TREE as AGAC_AYAR, TAG, writeWidth } from "../ui/sidebarWidth.js";
+import { TREE as TREE_SETTINGS, TAG, writeWidth } from "../ui/sidebarWidth.js";
 import { plainText } from "./document.js";
 import { MAX_BODY } from "./limits.js";
 import { installFetch, ok } from "../test/fetchMock.js";
@@ -22,16 +22,16 @@ const TREE = [
   { id: "d", parentId: "", name: "Spor" },
 ];
 
-const STATULER = [
+const STATUSES = [
   { value: "to-reread", label: "Tekrar Okunacaklar" },
   { value: "to-read", label: "Okunacaklar" },
   { value: "read", label: "Okunanlar" },
   { value: "wont-read", label: "Okunmayacaklar" },
 ];
 
-// BELGE, tek paragraflı bir gövde belgesi. Gövde 06-zengin-metin ile
+// DOCUMENT, tek paragraflı bir gövde belgesi. Gövde 06-zengin-metin ile
 // dize olmaktan çıkıp belgeye döndü.
-function BELGE(s) {
+function DOCUMENT(s) {
   return {
     type: "doc",
     content: [
@@ -43,12 +43,12 @@ function BELGE(s) {
   };
 }
 
-const NOT = {
+const NOTE = {
   id: "n1",
   topicId: "b",
   title: "Aggregate nedir",
   sources: [{ id: "s1", url: "https://example.com/a" }],
-  body: BELGE("ilk gövde"),
+  body: DOCUMENT("ilk gövde"),
   status: "to-read",
 };
 
@@ -139,7 +139,7 @@ describe("Not Ekle penceresi", () => {
     render(
       <AddNoteDialog
         flat={TREE}
-        statuses={STATULER}
+        statuses={STATUSES}
         fixedTopicId="b"
         onClose={vi.fn()}
         onDone={onDone}
@@ -177,24 +177,24 @@ describe("Not Ekle penceresi", () => {
     render(
       <AddNoteDialog
         flat={TREE}
-        statuses={STATULER}
+        statuses={STATUSES}
         fixedTopicId="b"
         onClose={vi.fn()}
         onDone={vi.fn()}
       />,
     );
 
-    const secici = screen.getByLabelText("Okuma statüsü");
+    const selector = screen.getByLabelText("Okuma statüsü");
 
     // Adlar SUNUCUDAN geliyor, istemcide sabit yazılmıyor.
-    for (const s of STATULER) {
-      expect(secici.textContent).toContain(s.label);
+    for (const s of STATUSES) {
+      expect(selector.textContent).toContain(s.label);
     }
 
     // VARSAYILAN AÇIKÇA SEÇİLİ: boş dize bırakılsaydı tarayıcı ilk
     // seçeneği ("Tekrar Okunacaklar") gösterir, gönderilen ise
     // Okunacaklar olurdu.
-    expect(secici.value).toBe("to-read");
+    expect(selector.value).toBe("to-read");
   });
 
   it("seçilen statü sunucuya GİDİYOR", async () => {
@@ -206,7 +206,7 @@ describe("Not Ekle penceresi", () => {
     render(
       <AddNoteDialog
         flat={TREE}
-        statuses={STATULER}
+        statuses={STATUSES}
         fixedTopicId="b"
         onClose={vi.fn()}
         onDone={vi.fn()}
@@ -258,7 +258,7 @@ describe("Not Ekle penceresi", () => {
     render(
       <AddNoteDialog
         flat={TREE}
-        statuses={STATULER}
+        statuses={STATUSES}
         fixedTopicId="b"
         onClose={vi.fn()}
         onDone={onDone}
@@ -358,26 +358,26 @@ describe("Not listesi", () => {
 });
 
 describe("Not sayfası", () => {
-  function renderAt(not = NOT, onChanged = vi.fn()) {
+  function renderAt(note = NOTE, onChanged = vi.fn()) {
     render(
       <NotePage
-        noteId={not.id}
+        noteId={note.id}
         flat={TREE}
-        statuses={STATULER}
+        statuses={STATUSES}
         onChanged={onChanged}
       />,
     );
     return onChanged;
   }
 
-  // menuyuAc, işlemler menüsünü açar. Beş işlem artık künyede yan yana
+  // openNoteMenu, işlemler menüsünü açar. Beş işlem artık künyede yan yana
   // durmuyor; hepsi üç noktanın altında.
-  async function menuyuAc(user) {
+  async function openNoteMenu(user) {
     await user.click(await screen.findByLabelText("İşlemler"));
   }
 
   it("adı, linki ve gövdeyi gösterir", async () => {
-    installFetch(() => ok(NOT));
+    installFetch(() => ok(NOTE));
     renderAt();
 
     expect(await screen.findByText("Aggregate nedir")).toBeTruthy();
@@ -390,7 +390,7 @@ describe("Not sayfası", () => {
     //
     // Bağlantı artık KÜNYEDE DEĞİL, gövdenin altındaki kaynaklar
     // bölümünde (07 design → karar 19).
-    installFetch(() => ok(NOT));
+    installFetch(() => ok(NOTE));
     renderAt();
 
     const link = await screen.findByText("https://example.com/a");
@@ -402,7 +402,7 @@ describe("Not sayfası", () => {
   it("GÖVDE DOĞRUDAN YAZILABİLİR, düzenleme düğmesi yok", async () => {
     // Sayfanın kendisi yazı yüzeyi. "Metni düzenle" adımı kalktı:
     // kullanıcı tıklayıp yazıyor, Word'de olduğu gibi.
-    installFetch(() => ok(NOT));
+    installFetch(() => ok(NOTE));
     renderAt();
 
     expect(await screen.findByLabelText("Gövde")).toBeTruthy();
@@ -414,7 +414,7 @@ describe("Not sayfası", () => {
   it("boş gövdede yapıştırmaya çağıran bir yer tutucu var", async () => {
     // Eskiden kesikli çerçeveli bir kutu ve "Gövde henüz boş" yazısı
     // vardı; boş gövde bir hata değil, akışın normal adımı.
-    installFetch(() => ok({ ...NOT, body: BELGE("") }));
+    installFetch(() => ok({ ...NOTE, body: DOCUMENT("") }));
     renderAt();
 
     const field = await screen.findByLabelText("Gövde");
@@ -427,7 +427,7 @@ describe("Not sayfası", () => {
   it("yazmak HEMEN istek göndermiyor", async () => {
     // Her tuşta kaydetmek yüz istek/dakika demek olurdu.
     const user = userEvent.setup();
-    const { calls } = installFetch(() => ok(NOT));
+    const { calls } = installFetch(() => ok(NOTE));
     renderAt();
 
     const field = await screen.findByLabelText("Gövde");
@@ -446,7 +446,7 @@ describe("Not sayfası", () => {
     // yazdığı metin mevcut gövdeyle aynı olurdu ve kayıt haklı olarak
     // atlanırdı — test de olmayan bir yolu sınamış olurdu.
     const { calls } = installFetch((path, init) =>
-      init?.method === "PATCH" ? ok({ ...NOT, body: BELGE("") }) : ok(NOT),
+      init?.method === "PATCH" ? ok({ ...NOTE, body: DOCUMENT("") }) : ok(NOTE),
     );
     const onChanged = renderAt();
 
@@ -472,16 +472,16 @@ describe("Not sayfası", () => {
     expect(req.path).toContain("/notes/n1/body");
     // Gönderilen şey BELGE, dize değil: gövde 06-zengin-metin ile
     // biçim taşıyor ve biçim yapının içinde duruyor.
-    const gonderilen = JSON.parse(req.init.body).body;
-    expect(gonderilen.type).toBe("doc");
-    expect(plainText(gonderilen).trim()).toBe("");
+    const sent = JSON.parse(req.init.body).body;
+    expect(sent.type).toBe("doc");
+    expect(plainText(sent).trim()).toBe("");
     expect(onChanged).toHaveBeenCalled();
   });
 
   it("aynı gövde iki kere gönderilmiyor", async () => {
     // Odak girip çıkınca metin değişmemişse istek atmanın anlamı yok.
     const user = userEvent.setup();
-    const { calls } = installFetch(() => ok(NOT));
+    const { calls } = installFetch(() => ok(NOTE));
     renderAt();
 
     const field = await screen.findByLabelText("Gövde");
@@ -499,7 +499,7 @@ describe("Not sayfası", () => {
     // tanımlanacak; şimdiki sayıyı göstermek yanıltıcı olurdu.
     //
     // Aşım uyarısı kalıyor: sessizce kaydedilmeyen yazı en kötüsü.
-    installFetch(() => ok(NOT));
+    installFetch(() => ok(NOTE));
     renderAt();
 
     await screen.findByLabelText("Gövde");
@@ -507,7 +507,9 @@ describe("Not sayfası", () => {
   });
 
   it("sınır aşılınca kaydedilmediği yazılı", async () => {
-    installFetch(() => ok({ ...NOT, body: BELGE("a".repeat(MAX_BODY + 1)) }));
+    installFetch(() =>
+      ok({ ...NOTE, body: DOCUMENT("a".repeat(MAX_BODY + 1)) }),
+    );
     renderAt();
 
     await screen.findByLabelText("Gövde");
@@ -516,10 +518,10 @@ describe("Not sayfası", () => {
 
   it("statü işlemler menüsünden değişir", async () => {
     const user = userEvent.setup();
-    const { calls } = installFetch(() => ok({ ...NOT, status: "read" }));
+    const { calls } = installFetch(() => ok({ ...NOTE, status: "read" }));
     const onChanged = renderAt();
 
-    await menuyuAc(user);
+    await openNoteMenu(user);
     await user.click(screen.getByText("Okunanlar"));
 
     const req = calls.find((c) => c.init?.method === "PATCH");
@@ -530,21 +532,21 @@ describe("Not sayfası", () => {
 
   it("menüde içinde bulunulan statü işaretli", async () => {
     const user = userEvent.setup();
-    installFetch(() => ok(NOT));
+    installFetch(() => ok(NOTE));
     renderAt();
 
-    await menuyuAc(user);
+    await openNoteMenu(user);
 
-    const simdiki = screen.getByRole("menuitemradio", { checked: true });
-    expect(simdiki.textContent).toContain("Okunacaklar");
+    const current = screen.getByRole("menuitemradio", { checked: true });
+    expect(current.textContent).toContain("Okunacaklar");
   });
 
   it("menü Escape ile kapanır", async () => {
     const user = userEvent.setup();
-    installFetch(() => ok(NOT));
+    installFetch(() => ok(NOTE));
     renderAt();
 
-    await menuyuAc(user);
+    await openNoteMenu(user);
     expect(screen.getByRole("menu")).toBeTruthy();
 
     await user.keyboard("{Escape}");
@@ -555,7 +557,7 @@ describe("Not sayfası", () => {
     // Künyedeki tek satırlık kaynak kalktı: bir not birden çok
     // kaynaktan besleniyor (07 design → karar 18).
     const user = userEvent.setup();
-    const { calls } = installFetch(() => ok(NOT));
+    const { calls } = installFetch(() => ok(NOTE));
     renderAt();
 
     await user.click(await screen.findByText("+ Kaynak ekle"));
@@ -576,7 +578,7 @@ describe("Not sayfası", () => {
 
   it("kaynak silinir", async () => {
     const user = userEvent.setup();
-    const { calls } = installFetch(() => ok(NOT));
+    const { calls } = installFetch(() => ok(NOTE));
     renderAt();
 
     await user.click(await screen.findByText("Kaldır"));
@@ -595,7 +597,7 @@ describe("Not sayfası", () => {
             "note.source_url_invalid",
             "Kaynak linki http:// ya da https:// ile başlamalı.",
           )
-        : ok(NOT),
+        : ok(NOTE),
     );
     renderAt();
 
@@ -610,10 +612,10 @@ describe("Not sayfası", () => {
 
   it("yeniden adlandırma menüden açılır", async () => {
     const user = userEvent.setup();
-    const { calls } = installFetch(() => ok({ ...NOT, title: "Yeni ad" }));
+    const { calls } = installFetch(() => ok({ ...NOTE, title: "Yeni ad" }));
     renderAt();
 
-    await menuyuAc(user);
+    await openNoteMenu(user);
     await user.click(screen.getByText("Yeniden Adlandır"));
 
     const field = screen.getByLabelText("Not adı");
@@ -627,10 +629,10 @@ describe("Not sayfası", () => {
 
   it("taşıma hedefi AĞAÇTAN seçtirir ve kök sunmaz", async () => {
     const user = userEvent.setup();
-    installFetch(() => ok(NOT));
+    installFetch(() => ok(NOTE));
     renderAt();
 
-    await menuyuAc(user);
+    await openNoteMenu(user);
     await user.click(screen.getByText("Taşı"));
 
     expect(screen.getByText(/statüsü değişmez/)).toBeTruthy();
@@ -640,10 +642,10 @@ describe("Not sayfası", () => {
 
   it("silme ONAY ister ve vazgeçilince istek gitmez", async () => {
     const user = userEvent.setup();
-    const { calls } = installFetch(() => ok(NOT));
+    const { calls } = installFetch(() => ok(NOTE));
     renderAt();
 
-    await menuyuAc(user);
+    await openNoteMenu(user);
     await user.click(screen.getByText("Sil"));
     expect(screen.getByText(/geri alınamaz/)).toBeTruthy();
 
@@ -655,16 +657,16 @@ describe("Not sayfası", () => {
   it("onaylanınca silme isteği gider", async () => {
     const user = userEvent.setup();
     const { calls } = installFetch((path, init) =>
-      init?.method === "DELETE" ? { status: 204, body: null } : ok(NOT),
+      init?.method === "DELETE" ? { status: 204, body: null } : ok(NOTE),
     );
     const onChanged = renderAt();
 
-    await menuyuAc(user);
+    await openNoteMenu(user);
     await user.click(screen.getByText("Sil"));
 
     // Menü seçimle kapanıyor, yani kalan "Sil" pencerenin düğmesi.
-    const silmeler = screen.getAllByText("Sil");
-    await user.click(silmeler[silmeler.length - 1]);
+    const deletions = screen.getAllByText("Sil");
+    await user.click(deletions[deletions.length - 1]);
 
     const req = calls.find((c) => c.init?.method === "DELETE");
     expect(req.path).toContain("/notes/n1");
@@ -709,7 +711,7 @@ describe("Hiza", () => {
   // jsdom yerleşim hesaplamıyor, piksel ölçmenin anlamı yok. Sınanan şey
   // sabitlerin aynılığı.
   function align(container) {
-    const bant = container.querySelector('[class*="lg:px-"]');
+    const band = container.querySelector('[class*="lg:px-"]');
 
     // Araç çubuğu dışarıda bırakılıyor: seçicileri de `max-w-` taşıyor
     // ve ilk eşleşen o oluyordu. Aranan şey İÇERİĞİN okuma ölçüsü.
@@ -717,9 +719,9 @@ describe("Hiza", () => {
       (el) => !el.closest('[data-field="arac-cubugu"]'),
     );
     return {
-      bosluk:
-        bant &&
-        bant.className
+      gap:
+        band &&
+        band.className
           .split(" ")
           .filter((c) => c.startsWith("px-") || c.startsWith("lg:px-"))
           .join(" "),
@@ -735,7 +737,7 @@ describe("Hiza", () => {
         flat={TREE}
         topicId="b"
         statusLabel="Okunacaklar"
-        notes={[NOT]}
+        notes={[NOTE]}
         onOpen={vi.fn()}
         onAdd={vi.fn()}
       />,
@@ -747,7 +749,7 @@ describe("Hiza", () => {
       <NotePage
         noteId="n1"
         flat={TREE}
-        statuses={STATULER}
+        statuses={STATUSES}
         onChanged={vi.fn()}
       />,
     );
@@ -757,38 +759,38 @@ describe("Hiza", () => {
     const { container } = renderList();
     const h = align(container);
 
-    expect(h.bosluk).toBe(column);
+    expect(h.gap).toBe(column);
     expect(h.measure).toBe(measure);
   });
 
   it("not sayfası aynı boşluk sabitini kullanıyor", async () => {
-    installFetch(() => ok(NOT));
+    installFetch(() => ok(NOTE));
     const { container } = renderPage();
 
     await screen.findByText("Aggregate nedir");
     const h = align(container);
 
-    expect(h.bosluk).toBe(column);
+    expect(h.gap).toBe(column);
   });
 
   it("iki sayfanın yatay BOŞLUĞU birbirinin aynısı", async () => {
     // Kaymayı engelleyen şey bu: ikisi de aynı yerden başlıyor.
     // Okuma ölçüsü artık paylaşılmıyor — aşağıdaki test onu sınıyor.
-    installFetch(() => ok(NOT));
+    installFetch(() => ok(NOTE));
 
     const list = align(renderList().container);
     const { container } = renderPage();
     await screen.findByText("Aggregate nedir");
     const page = align(container);
 
-    expect(page.bosluk).toBe(list.bosluk);
+    expect(page.gap).toBe(list.gap);
   });
 
   it("okuma ölçüsü LİSTEDE kalıyor, not sayfasında kalkıyor", async () => {
     // Gövde iki rayın arasındaki alanın tamamını kaplıyor. Liste ise
     // kısa satırlardan oluşuyor; tam genişlikte germek onları okunmaz
     // yapardı.
-    installFetch(() => ok(NOT));
+    installFetch(() => ok(NOTE));
 
     expect(align(renderList().container).measure).toBe(measure);
 
@@ -800,14 +802,14 @@ describe("Hiza", () => {
   it("künye çizgisi yatay boşluğun DIŞINDA", async () => {
     // Çizgi raylın kenarından sayfanın sonuna kadar uzuyor: makalenin
     // header'ı o. Boşluğun içinde olsaydı iki yandan kırpılırdı.
-    installFetch(() => ok(NOT));
+    installFetch(() => ok(NOTE));
     const { container } = renderPage();
 
     await screen.findByText("Aggregate nedir");
 
-    const cizgi = container.querySelector(".border-t");
-    expect(cizgi).toBeTruthy();
-    expect(cizgi.className).not.toMatch(/px-|lg:px-|max-w-/);
+    const line = container.querySelector(".border-t");
+    expect(line).toBeTruthy();
+    expect(line.className).not.toMatch(/px-|lg:px-|max-w-/);
   });
 
   it("gövde alanı kendi içinde kaymıyor", async () => {
@@ -817,7 +819,7 @@ describe("Hiza", () => {
     //
     // Sınanan şey yükseklik değil (jsdom yerleşim hesaplamıyor), kutuyu
     // kaydırabilecek sınıfların YOKLUĞU ve alt sınırın varlığı.
-    installFetch(() => ok(NOT));
+    installFetch(() => ok(NOTE));
     renderPage();
 
     const field = await screen.findByLabelText("Gövde");
@@ -830,7 +832,7 @@ describe("Hiza", () => {
 });
 
 describe("Liste sayfasının düzeni", () => {
-  const NOT2 = {
+  const NOTE2 = {
     id: "n2",
     topicId: "b",
     title: "CQRS ne değildir",
@@ -856,7 +858,7 @@ describe("Liste sayfasının düzeni", () => {
   it("dolu listede Notlar başlığı ve not ekleme bağlantısı bulunur", () => {
     // Not ekleme ÖNCEDEN yalnız liste boşken vardı; dolu listeye not
     // eklemek için başlıktaki düğmeye gitmek gerekiyordu.
-    renderAt([NOT, NOT2]);
+    renderAt([NOTE, NOTE2]);
 
     expect(screen.getByText("Notlar")).toBeTruthy();
     expect(screen.getByText("Bu Başlığa Not Ekle")).toBeTruthy();
@@ -870,7 +872,7 @@ describe("Liste sayfasının düzeni", () => {
   });
 
   it("satırlar numarasız işaretlenir", () => {
-    renderAt([NOT, NOT2]);
+    renderAt([NOTE, NOTE2]);
 
     const rows = screen.getAllByRole("listitem");
     expect(rows).toHaveLength(2);
@@ -882,7 +884,7 @@ describe("Liste sayfasının düzeni", () => {
   });
 
   it("satırda yalnız alan adı yazar, tam adres yazmaz", () => {
-    renderAt([NOT]);
+    renderAt([NOTE]);
 
     expect(screen.getByText("example.com")).toBeTruthy();
     expect(screen.queryByText("https://example.com/a")).toBeNull();
@@ -890,19 +892,19 @@ describe("Liste sayfasının düzeni", () => {
 
   it("kaynağı olmayan notta kaynak satırı hiç çizilmez", () => {
     // Boş bir satır bırakmak satırları farklı yükseklikte gösterirdi.
-    renderAt([NOT2]);
+    renderAt([NOTE2]);
 
     // ÖLÇÜM `listitem`'IN TAMAMI DEĞİL, NOT KARTI. Satır artık iki kutu
     // taşıyor: not kartı ve bölüm kutusu (ADR-0036). `listitem`'ın
     // metnini saymak bölüm kutusunun yazısını da sayardı ve bu testin
     // sorduğu şey o değil — sorduğu şey KAYNAK satırının çizilmediği.
-    const kart = screen.getByRole("button", { name: /CQRS ne değildir/ });
-    const text2 = kart.textContent.replace(/\s/g, "");
+    const card = screen.getByRole("button", { name: /CQRS ne değildir/ });
+    const text2 = card.textContent.replace(/\s/g, "");
     expect(text2).toBe("•CQRSnedeğildir");
   });
 
   it("açık olan notun satırı diğerlerinden ayırt edilir", () => {
-    renderAt([NOT, NOT2], "n2");
+    renderAt([NOTE, NOTE2], "n2");
 
     // KART ADIYLA SEÇİLİYOR, satırın ilk düğmesiyle değil.
     //
@@ -923,7 +925,7 @@ describe("Künye düzeni", () => {
       <NotePage
         noteId="n1"
         flat={TREE}
-        statuses={STATULER}
+        statuses={STATUSES}
         onChanged={vi.fn()}
       />,
     );
@@ -933,7 +935,7 @@ describe("Künye düzeni", () => {
     // Altında dururken künyeye üçüncü bir satır yüksekliği ekliyordu.
     // "Solunda" DOM sırasıyla sınanıyor: satır bir flex satırı, yani
     // sıra soldan sağa.
-    installFetch(() => ok(NOT));
+    installFetch(() => ok(NOTE));
     renderAt();
 
     const title = await screen.findByText("Aggregate nedir");
@@ -956,31 +958,31 @@ describe("Künye düzeni", () => {
   it("künye iki bölmeli: solda künye, sağda biçim araçları", async () => {
     // Araçlar grup 7'de geliyor; bölme şimdilik boş. Sahte bir "yakında"
     // yazısı yazılmıyor.
-    installFetch(() => ok(NOT));
+    installFetch(() => ok(NOTE));
     const { container } = renderAt();
 
     await screen.findByText("Aggregate nedir");
 
-    const bolme = container.querySelector('[data-field="bicim-araclari"]');
-    expect(bolme).toBeTruthy();
+    const split = container.querySelector('[data-field="bicim-araclari"]');
+    expect(split).toBeTruthy();
 
     // Bölmenin içinde ARAÇ ÇUBUĞU duruyor. 06'nın başında boştu;
     // editör gelince orayı doldurdu.
-    expect(bolme.querySelector('[data-field="arac-cubugu"]')).toBeTruthy();
+    expect(split.querySelector('[data-field="arac-cubugu"]')).toBeTruthy();
 
     // ÇİZGİ ORTADA: iki bölme de `flex-1`, aralarındaki ayırıcı kendi
     // elemanı. Ayırıcı araç bölmesinin kenarlığı olsaydı yeri bölmenin
     // genişliğine bağlı kalırdı.
-    const row = bolme.parentElement;
-    const [sol, ayirici, sag] = row.children;
+    const row = split.parentElement;
+    const [left, divider, right] = row.children;
 
-    expect(sol.className).toContain("flex-1");
-    expect(sag).toBe(bolme);
-    expect(sag.className).toContain("flex-1");
-    expect(ayirici.className).toContain("w-px");
+    expect(left.className).toContain("flex-1");
+    expect(right).toBe(split);
+    expect(right.className).toContain("flex-1");
+    expect(divider.className).toContain("w-px");
 
     // BOYDAN uzuyor: sabit yüksekliği yok ve satır `items-stretch`.
-    expect(ayirici.className).not.toMatch(/min-h-|h-\[/);
+    expect(divider.className).not.toMatch(/min-h-|h-\[/);
     expect(row.className).toContain("items-stretch");
   });
 
@@ -989,17 +991,17 @@ describe("Künye düzeni", () => {
     // bölme `flex-1` ile yarıda sınırlı olduğu için başlık çizgiyi
     // geçemiyor; `truncate` ile kesilmiyor, alta sarıyor.
     installFetch(() =>
-      ok({ ...NOT, title: "Çok uzun bir not başlığı ".repeat(6) }),
+      ok({ ...NOTE, title: "Çok uzun bir not başlığı ".repeat(6) }),
     );
     const { container } = renderAt();
 
     return screen.findByText(/Çok uzun bir not başlığı/).then((title) => {
       expect(title.className).not.toContain("truncate");
 
-      const bolme = container.querySelector('[data-field="bicim-araclari"]');
-      const sol = bolme.parentElement.children[0];
-      expect(sol.contains(title)).toBe(true);
-      expect(sol.className).toContain("min-w-0");
+      const split = container.querySelector('[data-field="bicim-araclari"]');
+      const left = split.parentElement.children[0];
+      expect(left.contains(title)).toBe(true);
+      expect(left.className).toContain("min-w-0");
     });
   });
 
@@ -1007,7 +1009,7 @@ describe("Künye düzeni", () => {
     // Kaynaklar gövdenin altına taşındı. İki ayrı yerde kaynak
     // göstermek, kullanıcının hangisine bakacağını bilememesi
     // demekti (07 design → karar 19).
-    installFetch(() => ok(NOT));
+    installFetch(() => ok(NOTE));
     renderAt();
 
     expect(
@@ -1112,47 +1114,47 @@ describe("Etiket rayı", () => {
     // değiştirirdi.
     render(<TagRail annotations={[]} onTag={vi.fn()} />);
 
-    const tutamak = screen.getByLabelText("Etiket rayı genişliği");
-    fireEvent.mouseDown(tutamak, { clientX: 500 });
+    const handle = screen.getByLabelText("Etiket rayı genişliği");
+    fireEvent.mouseDown(handle, { clientX: 500 });
     fireEvent.mouseMove(window, { clientX: 480 });
     fireEvent.mouseUp(window);
 
     expect(window.localStorage.getItem(TAG.key)).toBe("240");
-    expect(window.localStorage.getItem(AGAC_AYAR.key)).toBeNull();
+    expect(window.localStorage.getItem(TREE_SETTINGS.key)).toBeNull();
   });
 
   it("saklanan genişlikle açılıyor", () => {
     writeWidth(TAG, 300);
     const { container } = render(<TagRail annotations={[]} onTag={vi.fn()} />);
 
-    const ray = container.querySelector("aside");
-    expect(ray.style.width).toBe("300px");
+    const rail = container.querySelector("aside");
+    expect(rail.style.width).toBe("300px");
   });
 
   it("not sayfasının GÖVDE bandında, künyede değil", () => {
     // Künyenin sağı biçim araçlarına ayrıldı; ray oradan geçseydi ikisi
     // üst üste binerdi.
-    installFetch(() => ok(NOT));
+    installFetch(() => ok(NOTE));
     const { container } = render(
       <NotePage
         noteId="n1"
         flat={TREE}
-        statuses={STATULER}
+        statuses={STATUSES}
         onChanged={vi.fn()}
       />,
     );
 
     return screen.findByText("Aggregate nedir").then(() => {
       const meta = container.querySelector('[data-field="bicim-araclari"]');
-      const ray = container.querySelector("aside");
+      const rail = container.querySelector("aside");
 
-      expect(ray).toBeTruthy();
-      expect(meta.contains(ray)).toBe(false);
+      expect(rail).toBeTruthy();
+      expect(meta.contains(rail)).toBe(false);
 
       // Çizgi künyeyle gövde bandının arasında; ray çizgiden SONRA
       // geliyor.
-      const cizgi = container.querySelector(".border-t");
-      expect(cizgi.compareDocumentPosition(ray)).toBe(
+      const line = container.querySelector(".border-t");
+      expect(line.compareDocumentPosition(rail)).toBe(
         Node.DOCUMENT_POSITION_FOLLOWING,
       );
     });
@@ -1220,9 +1222,9 @@ describe("Etiket rayı katlanması", () => {
     // ayıran şey zemin değil sol kenarındaki çizgi.
     const { container } = render(<TagRail annotations={[]} onTag={vi.fn()} />);
 
-    const ray = container.querySelector("aside");
-    expect(ray.className).not.toMatch(/bg-rail|bg-card|bg-mist/);
-    expect(ray.className).toContain("border-l");
+    const rail = container.querySelector("aside");
+    expect(rail.className).not.toMatch(/bg-rail|bg-card|bg-mist/);
+    expect(rail.className).toContain("border-l");
   });
 });
 
@@ -1231,22 +1233,22 @@ describe("Etiket rayı katlanması", () => {
 // Çöp kutusu yok (ADR-0010): kullanıcı neyi kaybettiğini ancak
 // sildikten sonra öğrenirse öğrenmenin ikinci bir şansı yok.
 describe("not silme onayı", () => {
-  const DOLU = {
-    ...NOT,
+  const FULL = {
+    ...NOTE,
     annotations: [
       { id: "a1", selectedText: "bir", turns: [{ id: "t1" }], tags: ["ddd"] },
       { id: "a2", selectedText: "iki", turns: [], tags: ["aggregate", "ddd"] },
     ],
   };
 
-  async function onayiAc(not) {
+  async function openConfirm(note) {
     const user = userEvent.setup();
-    installFetch(() => ok(not));
+    installFetch(() => ok(note));
     render(
       <NotePage
-        noteId={not.id}
+        noteId={note.id}
         flat={TREE}
-        statuses={STATULER}
+        statuses={STATUSES}
         onChanged={vi.fn()}
       />,
     );
@@ -1257,7 +1259,7 @@ describe("not silme onayı", () => {
   }
 
   it("açıklamayı, yazıyı ve kaynağı SAYIYOR", async () => {
-    await onayiAc(DOLU);
+    await openConfirm(FULL);
 
     expect(screen.getByText("Bu notta ne var")).toBeTruthy();
     expect(screen.getByText("2 açıklama")).toBeTruthy();
@@ -1268,7 +1270,7 @@ describe("not silme onayı", () => {
   it("etiketleri ADLARIYLA yazıyor", async () => {
     // "2 etiket" bir şey anlatmıyor; `#aggregate` görünce kullanıcı
     // o notun defterdeki yerini hatırlıyor.
-    await onayiAc(DOLU);
+    await openConfirm(FULL);
 
     expect(screen.getByText("#aggregate")).toBeTruthy();
     expect(screen.getByText("#ddd")).toBeTruthy();
@@ -1278,7 +1280,7 @@ describe("not silme onayı", () => {
   });
 
   it("etiketlerin BAŞKA NOTLARDA kalacağını söylüyor", async () => {
-    await onayiAc(DOLU);
+    await openConfirm(FULL);
 
     expect(screen.getByText(/başka notlardaki/)).toBeTruthy();
   });
@@ -1287,7 +1289,7 @@ describe("not silme onayı", () => {
     // Her silmede aynı kutuyu gören kullanıcı okumayı bırakıyor;
     // kaybedilecek şey yokken uyarı, gerçek uyarıyı da
     // değersizleştirir.
-    await onayiAc({ ...NOT, sources: [], annotations: [] });
+    await openConfirm({ ...NOTE, sources: [], annotations: [] });
 
     expect(screen.queryByText("Bu notta ne var")).toBeNull();
     expect(screen.getByText(/geri alınamaz/)).toBeTruthy();

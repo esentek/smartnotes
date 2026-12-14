@@ -18,7 +18,7 @@ const FIELD_NAMES = {
   combined: "Birleşince",
 };
 
-// DilNotuDuzeni, kutu sırasını ve grupları düzenler.
+// LanguageNoteLayout, kutu sırasını ve grupları düzenler.
 //
 // İKİSİ TEK YERDE ve TEK İSTEKTE yazılıyor: sunucuda da tek uç var
 // ("formun düzeni"). Ayrı ayrı yazılsaydı birini kaydeden istek
@@ -28,66 +28,66 @@ const FIELD_NAMES = {
 // sırayla birikiyor, akışı okumak gerekiyor. Kayıtları tek tek dizmek
 // o akışı bozardı; gruplama karışıklığı başlıklarla topluyor, sıra grup
 // içinde korunuyor (11 design → karar 11).
-export function LanguageNoteLayout({ form, onKaydet, onClose }) {
-  const [name, setAd] = useState(form.label || "");
-  const [order, setSira] = useState(form.fieldOrder || []);
-  const [gruplar, setGruplar] = useState(() =>
+export function LanguageNoteLayout({ form, onSave, onClose }) {
+  const [name, setName] = useState(form.label || "");
+  const [order, setOrder] = useState(form.fieldOrder || []);
+  const [groups, setGroups] = useState(() =>
     (form.groups || []).map((g) => ({
       title: g.title,
       questions: [...(g.questions || [])],
     })),
   );
-  const [yeniGrup, setYeniGrup] = useState("");
-  const [err, setHata] = useState("");
-  const [calisiyor, setCalisiyor] = useState(false);
+  const [newGroup, setNewGroup] = useState("");
+  const [err, setError] = useState("");
+  const [running, setRunning] = useState(false);
 
   const entries = form.entries || [];
 
-  // grubuBul, bir kaydın hangi grupta olduğunu döner; yoksa -1.
+  // findGroup, bir kaydın hangi grupta olduğunu döner; yoksa -1.
   function findGroup(question) {
-    return gruplar.findIndex((g) => g.questions.includes(question));
+    return groups.findIndex((g) => g.questions.includes(question));
   }
 
-  // kaydiTasi, kaydı bir gruba alır ya da gruptan çıkarır.
+  // moveEntry, kaydı bir gruba alır ya da gruptan çıkarır.
   //
   // BİR KAYIT EN FAZLA BİR GRUPTA: önce bütün gruplardan çıkarılıyor,
   // sonra hedefe ekleniyor. Sunucu da aynı kuralı uyguluyor.
-  function moveEntry(question, hedef) {
-    setGruplar((previous) => {
-      const temiz = previous.map((g) => ({
+  function moveEntry(question, target) {
+    setGroups((previous) => {
+      const clean = previous.map((g) => ({
         ...g,
         questions: g.questions.filter((s) => s !== question),
       }));
-      if (hedef >= 0 && hedef < temiz.length) {
-        temiz[hedef] = {
-          ...temiz[hedef],
-          questions: [...temiz[hedef].questions, question],
+      if (target >= 0 && target < clean.length) {
+        clean[target] = {
+          ...clean[target],
+          questions: [...clean[target].questions, question],
         };
       }
-      return temiz;
+      return clean;
     });
   }
 
-  function grupEkle() {
-    const name = yeniGrup.trim();
+  function addGroup() {
+    const name = newGroup.trim();
     if (!name) return;
-    setGruplar((previous) => [...previous, { title: name, questions: [] }]);
-    setYeniGrup("");
+    setGroups((previous) => [...previous, { title: name, questions: [] }]);
+    setNewGroup("");
   }
 
-  async function kaydet() {
-    setHata("");
-    setCalisiyor(true);
+  async function save() {
+    setError("");
+    setRunning(true);
     try {
       // BOŞ GRUP GÖNDERİLMİYOR: sunucu zaten atıyor ama burada da
       // ayıklamak, kullanıcının gözünde kaybolan bir grup bırakmıyor.
-      const dolu = gruplar.filter((g) => g.questions.length > 0);
-      await onKaydet(name, order, dolu);
+      const full = groups.filter((g) => g.questions.length > 0);
+      await onSave(name, order, full);
       onClose();
     } catch (ex) {
-      setHata(ex.message);
+      setError(ex.message);
     } finally {
-      setCalisiyor(false);
+      setRunning(false);
     }
   }
 
@@ -123,7 +123,7 @@ export function LanguageNoteLayout({ form, onKaydet, onClose }) {
           placeholder='örnek: "cluster of" kalıbı'
           maxLength={80}
           aria-label="Dil notunun adı"
-          onChange={(e) => setAd(e.target.value)}
+          onChange={(e) => setName(e.target.value)}
         />
       </div>
 
@@ -143,7 +143,7 @@ export function LanguageNoteLayout({ form, onKaydet, onClose }) {
               </span>
               <button
                 type="button"
-                onClick={() => setSira(move(order, i, -1))}
+                onClick={() => setOrder(move(order, i, -1))}
                 disabled={i === 0}
                 aria-label={
                   (FIELD_NAMES[field] || field) + " kutusunu yukarı taşı"
@@ -154,7 +154,7 @@ export function LanguageNoteLayout({ form, onKaydet, onClose }) {
               </button>
               <button
                 type="button"
-                onClick={() => setSira(move(order, i, 1))}
+                onClick={() => setOrder(move(order, i, 1))}
                 disabled={i === order.length - 1}
                 aria-label={
                   (FIELD_NAMES[field] || field) + " kutusunu aşağı taşı"
@@ -182,9 +182,9 @@ export function LanguageNoteLayout({ form, onKaydet, onClose }) {
             birikiyor.
           </p>
 
-          {gruplar.length > 0 && (
+          {groups.length > 0 && (
             <ul className="mb-2 space-y-1">
-              {gruplar.map((g, i) => (
+              {groups.map((g, i) => (
                 <li key={i} className="flex items-center gap-1.5">
                   <span className="flex-1 text-sm font-medium text-mark">
                     {g.title}
@@ -195,7 +195,7 @@ export function LanguageNoteLayout({ form, onKaydet, onClose }) {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setGruplar(move(gruplar, i, -1))}
+                    onClick={() => setGroups(move(groups, i, -1))}
                     disabled={i === 0}
                     aria-label={g.title + " grubunu yukarı taşı"}
                     className="rounded-lg px-1.5 py-0.5 text-xs text-muted hover:bg-mist hover:text-mark disabled:cursor-not-allowed disabled:opacity-30"
@@ -204,8 +204,8 @@ export function LanguageNoteLayout({ form, onKaydet, onClose }) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setGruplar(move(gruplar, i, 1))}
-                    disabled={i === gruplar.length - 1}
+                    onClick={() => setGroups(move(groups, i, 1))}
+                    disabled={i === groups.length - 1}
                     aria-label={g.title + " grubunu aşağı taşı"}
                     className="rounded-lg px-1.5 py-0.5 text-xs text-muted hover:bg-mist hover:text-mark disabled:cursor-not-allowed disabled:opacity-30"
                   >
@@ -215,9 +215,7 @@ export function LanguageNoteLayout({ form, onKaydet, onClose }) {
                       gruplanmamış listeye dönüyor. */}
                   <button
                     type="button"
-                    onClick={() =>
-                      setGruplar(gruplar.filter((_, j) => j !== i))
-                    }
+                    onClick={() => setGroups(groups.filter((_, j) => j !== i))}
                     aria-label={g.title + " grubunu kaldır"}
                     title="Grubu kaldır — kayıtlar silinmez"
                     className="rounded-lg px-1.5 py-0.5 text-xs text-muted hover:bg-red-50 hover:text-red-700"
@@ -232,17 +230,17 @@ export function LanguageNoteLayout({ form, onKaydet, onClose }) {
           <div className="mb-2.5 flex items-center gap-1.5">
             <input
               className={field + " flex-1"}
-              value={yeniGrup}
+              value={newGroup}
               placeholder="Yeni grup başlığı — örnek: Gramer"
-              onChange={(e) => setYeniGrup(e.target.value)}
+              onChange={(e) => setNewGroup(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
-                  grupEkle();
+                  addGroup();
                 }
               }}
             />
-            <button type="button" className={btnSoft} onClick={grupEkle}>
+            <button type="button" className={btnSoft} onClick={addGroup}>
               Grup aç
             </button>
           </div>
@@ -265,7 +263,7 @@ export function LanguageNoteLayout({ form, onKaydet, onClose }) {
                   }
                 >
                   <option value={-1}>Gruplanmamış</option>
-                  {gruplar.map((g, j) => (
+                  {groups.map((g, j) => (
                     <option key={j} value={j}>
                       {g.title}
                     </option>
@@ -283,10 +281,10 @@ export function LanguageNoteLayout({ form, onKaydet, onClose }) {
         <button
           type="button"
           className={btnSoft}
-          onClick={kaydet}
-          disabled={calisiyor}
+          onClick={save}
+          disabled={running}
         >
-          {calisiyor ? "Kaydediliyor…" : "Kaydet"}
+          {running ? "Kaydediliyor…" : "Kaydet"}
         </button>
         <button type="button" className={ghost} onClick={onClose}>
           Vazgeç

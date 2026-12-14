@@ -19,7 +19,7 @@ import { LanguageNoteView } from "./notes/LanguageNoteView.jsx";
 
 const SOURCE = path.join(process.cwd(), "src");
 
-// IZINLI_DEPO, tarayıcı deposuna yazmasına izin verilen dosyalar ve her
+// ALLOWED_STORE, tarayıcı deposuna yazmasına izin verilen dosyalar ve her
 // birinin kullanabileceği anahtarlar.
 //
 // ADR-0027 kural 30 JETONU yasaklıyor, deponun kendisini değil. Liste
@@ -37,26 +37,26 @@ const ALLOWED_STORE = {
   ],
 };
 
-// kaynakDosyalari, src/ altındaki üretim dosyalarını döner.
+// sourceFiles, src/ altındaki üretim dosyalarını döner.
 // Test dosyaları HARİÇ: onlar yasaklı deseni anlatmak için yazıyor.
 function sourceFiles(dir = SOURCE, out = []) {
-  for (const giris of fs.readdirSync(dir, { withFileTypes: true })) {
-    const tam = path.join(dir, giris.name);
-    if (giris.isDirectory()) {
-      if (giris.name === "test") continue;
-      sourceFiles(tam, out);
+  for (const signIn of fs.readdirSync(dir, { withFileTypes: true })) {
+    const exact = path.join(dir, signIn.name);
+    if (signIn.isDirectory()) {
+      if (signIn.name === "test") continue;
+      sourceFiles(exact, out);
       continue;
     }
-    if (!/\.(js|jsx)$/.test(giris.name)) continue;
-    if (/\.test\.(js|jsx)$/.test(giris.name)) continue;
-    out.push(tam);
+    if (!/\.(js|jsx)$/.test(signIn.name)) continue;
+    if (/\.test\.(js|jsx)$/.test(signIn.name)) continue;
+    out.push(exact);
   }
   return out;
 }
 
 const files = sourceFiles();
 
-function oku(file) {
+function read(file) {
   return fs.readFileSync(file, "utf8");
 }
 
@@ -74,12 +74,12 @@ describe("kaynak ağacı taraması", () => {
     // İSTİSNASI YOK (ADR-0027 kural 16). İlk sürümde bu yüzden depolanmış
     // bir XSS açığı vardı: kullanıcı metni HTML olarak çiziliyordu ve
     // paylaşım yoluyla başka hesapların tarayıcısında çalışıyordu.
-    const ihlaller = files.filter((d) => {
-      const k = oku(d);
+    const violations = files.filter((d) => {
+      const k = read(d);
       return k.includes("dangerouslySetInnerHTML") || k.includes("innerHTML");
     });
 
-    expect(ihlaller.map(shortcut)).toEqual([]);
+    expect(violations.map(shortcut)).toEqual([]);
   });
 
   it("jeton tarayıcı deposuna yazılmaz", () => {
@@ -100,23 +100,23 @@ describe("kaynak ağacı taraması", () => {
     // İkincisi 09'dan sonra girdi: seçilen tema (`src/ui/tema.js`).
     const allowed = new Set(Object.keys(ALLOWED_STORE));
 
-    const yasak = /localStorage|sessionStorage|document\.cookie/;
-    const ihlaller = files.filter(
-      (d) => !allowed.has(shortcut(d)) && yasak.test(oku(d)),
+    const forbidden = /localStorage|sessionStorage|document\.cookie/;
+    const violations = files.filter(
+      (d) => !allowed.has(shortcut(d)) && forbidden.test(read(d)),
     );
 
-    expect(ihlaller.map(shortcut)).toEqual([]);
+    expect(violations.map(shortcut)).toEqual([]);
   });
 
   it("depoya izinli dosyalar jetonla ilgili hiçbir şey tutmaz", () => {
     // İzin dar: bu dosyalar bir sayı ve bir tema adı saklıyor. Jeton,
     // oturum ya da kullanıcı kimliğine dair bir kelime geçerse izin
     // geçersiz.
-    for (const [path, beklenen] of Object.entries(ALLOWED_STORE)) {
+    for (const [path, expected] of Object.entries(ALLOWED_STORE)) {
       const file = files.find((d) => shortcut(d) === path);
       expect(file, path + " bulunamadı").toBeTruthy();
 
-      const text = oku(file);
+      const text = read(file);
 
       expect(
         /token|jeton|session|oturum|password|şifre|email|auth/i.test(text),
@@ -131,24 +131,26 @@ describe("kaynak ağacı taraması", () => {
       // reddedildi: o zaman "smartnots." ile başlayan her şey sessizce
       // geçerdi ve bu testin tek işi tam olarak sessiz geçişi engellemek.
       const keys = text.match(/"smartnots\.[a-zA-Z.]+"/g) || [];
-      expect([...new Set(keys)].sort(), path).toEqual(beklenen);
+      expect([...new Set(keys)].sort(), path).toEqual(expected);
     }
   });
 
   it("eski getToken / setToken fonksiyonları kaldırılmıştır", () => {
     // İlk sürüm jetonu localStorage'da tutuyordu ve aynı sürümdeki HTML
     // enjeksiyonu açığı onu okuyabiliyordu (ADR-0029).
-    const ihlaller = files.filter((d) => /getToken|setToken/.test(oku(d)));
+    const violations = files.filter((d) => /getToken|setToken/.test(read(d)));
 
-    expect(ihlaller.map(shortcut)).toEqual([]);
+    expect(violations.map(shortcut)).toEqual([]);
   });
 
   it("Authorization başlığı istemciden elle eklenmez", () => {
     // Tarayıcı çerezi kendisi ekliyor. Başlık yolu tarayıcı DIŞI
     // istemciler için duruyor; web istemcisi onu kullanmıyor.
-    const ihlaller = files.filter((d) => /Authorization|Bearer /.test(oku(d)));
+    const violations = files.filter((d) =>
+      /Authorization|Bearer /.test(read(d)),
+    );
 
-    expect(ihlaller.map(shortcut)).toEqual([]);
+    expect(violations.map(shortcut)).toEqual([]);
   });
 
   it("fetch yalnız api/client.js içinde çağrılır", () => {
@@ -157,17 +159,17 @@ describe("kaynak ağacı taraması", () => {
     // yazdığı sessizce kaybolurdu (spec → "İstemci oturum sönmesini tek
     // yerde karşılar").
     const allowed = "src/api/client.js";
-    const ihlaller = files.filter(
-      (d) => oku(d).includes("fetch(") && !shortcut(d).endsWith(allowed),
+    const violations = files.filter(
+      (d) => read(d).includes("fetch(") && !shortcut(d).endsWith(allowed),
     );
 
-    expect(ihlaller.map(shortcut)).toEqual([]);
+    expect(violations.map(shortcut)).toEqual([]);
   });
 
   it("her istek credentials: include taşır", () => {
     // Bu satır olmazsa tarayıcı oturum çerezini göndermez ve her istek
     // 401 alır.
-    const client = oku(path.join(SOURCE, "api", "client.js"));
+    const client = read(path.join(SOURCE, "api", "client.js"));
     expect(client).toContain('credentials: "include"');
   });
 
@@ -175,7 +177,7 @@ describe("kaynak ağacı taraması", () => {
     // target="_blank" kullanan her yerde rel="noopener noreferrer"
     // olmalı (ADR-0027 kural 19).
     for (const d of files) {
-      const k = oku(d);
+      const k = read(d);
       if (!k.includes('target="_blank"')) continue;
       expect(k, shortcut(d)).toContain('rel="noopener noreferrer"');
     }
@@ -194,15 +196,15 @@ describe("dil notu güvenilmeyen içerik taşıyor", () => {
   ];
 
   it("işaretleme görünümlü içerik DÜZ YAZI olarak kalıyor", () => {
-    for (const kotu of badTexts) {
+    for (const bad of badTexts) {
       const { container, unmount } = render(
         <LanguageNoteView
           form={{
             schemaId: "sentence",
-            text: kotu,
-            meaning: kotu,
+            text: bad,
+            meaning: bad,
             fieldOrder: ["text", "meaning"],
-            entries: [{ title: kotu, question: kotu, answer: kotu }],
+            entries: [{ title: bad, question: bad, answer: bad }],
           }}
         />,
       );
@@ -212,14 +214,14 @@ describe("dil notu güvenilmeyen içerik taşıyor", () => {
       expect(container.querySelector("script")).toBeNull();
       expect(container.querySelector("svg")).toBeNull();
       expect(container.querySelector("a")).toBeNull();
-      expect(container.textContent).toContain(kotu);
+      expect(container.textContent).toContain(bad);
 
       unmount();
     }
   });
 
   it("grup başlığı da düz yazı olarak kalıyor", () => {
-    const kotu = "<img src=x onerror=alert(1)>";
+    const bad = "<img src=x onerror=alert(1)>";
     const { container } = render(
       <LanguageNoteView
         form={{
@@ -227,12 +229,12 @@ describe("dil notu güvenilmeyen içerik taşıyor", () => {
           text: "a",
           fieldOrder: ["text"],
           entries: [{ question: "s", answer: "c" }],
-          groups: [{ title: kotu, questions: ["s"] }],
+          groups: [{ title: bad, questions: ["s"] }],
         }}
       />,
     );
 
     expect(container.querySelector("img")).toBeNull();
-    expect(container.textContent).toContain(kotu);
+    expect(container.textContent).toContain(bad);
   });
 });

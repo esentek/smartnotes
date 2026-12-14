@@ -16,29 +16,29 @@ import { btn, field, ghost } from "../ui.js";
 // iki ayrı yerde kaynak göstermek, kullanıcının hangisine bakacağını
 // bilememesi demekti.
 export function SourcesSection({ noteId, sources, onChanged }) {
-  const [open, setAcik] = useState(false);
+  const [open, setOpen] = useState(false);
   const [url, setUrl] = useState("");
   const [label, setLabel] = useState("");
-  const [err, setHata] = useState("");
-  const [calisiyor, setCalisiyor] = useState(false);
+  const [err, setError] = useState("");
+  const [running, setRunning] = useState(false);
 
   const list = sources || [];
 
   async function call(is) {
-    setHata("");
-    setCalisiyor(true);
+    setError("");
+    setRunning(true);
     try {
       onChanged(await is());
       return true;
     } catch (ex) {
-      setHata(ex.message);
+      setError(ex.message);
       return false;
     } finally {
-      setCalisiyor(false);
+      setRunning(false);
     }
   }
 
-  async function ekle(e) {
+  async function add(e) {
     e.preventDefault();
 
     const ok = await call(() =>
@@ -48,7 +48,7 @@ export function SourcesSection({ noteId, sources, onChanged }) {
 
     setUrl("");
     setLabel("");
-    setAcik(false);
+    setOpen(false);
   }
 
   return (
@@ -90,7 +90,7 @@ export function SourcesSection({ noteId, sources, onChanged }) {
               <button
                 type="button"
                 onClick={() => call(() => notesApi.removeSource(noteId, s.id))}
-                disabled={calisiyor}
+                disabled={running}
                 title="Kaynağı kaldır"
                 className="shrink-0 rounded-lg px-2 py-0.5 text-xs font-medium text-muted hover:bg-red-50 hover:text-red-700"
               >
@@ -107,7 +107,7 @@ export function SourcesSection({ noteId, sources, onChanged }) {
       {err && <p className="mb-2 text-sm leading-6 text-red-700">{err}</p>}
 
       {open ? (
-        <form onSubmit={ekle} className="max-w-xl space-y-2">
+        <form onSubmit={add} className="max-w-xl space-y-2">
           <input
             className={field}
             value={url}
@@ -134,15 +134,15 @@ export function SourcesSection({ noteId, sources, onChanged }) {
           </p>
 
           <div className="flex gap-2 pt-1">
-            <button className={btn} disabled={calisiyor}>
+            <button className={btn} disabled={running}>
               Ekle
             </button>
             <button
               type="button"
               className={ghost}
               onClick={() => {
-                setAcik(false);
-                setHata("");
+                setOpen(false);
+                setError("");
               }}
             >
               Vazgeç
@@ -152,7 +152,7 @@ export function SourcesSection({ noteId, sources, onChanged }) {
       ) : (
         <button
           type="button"
-          onClick={() => setAcik(true)}
+          onClick={() => setOpen(true)}
           className="rounded-lg border border-line bg-white px-3 py-1 text-xs font-medium text-accent shadow-sm hover:border-accent"
         >
           + Kaynak ekle

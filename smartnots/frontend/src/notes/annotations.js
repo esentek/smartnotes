@@ -7,13 +7,13 @@
 
 import { ANNOTATION_MARK } from "./editorSchema.js";
 
-// aciklamaIsareti, metin düğümünün taşıdığı açıklama işaretini verir.
+// annotationMark, metin düğümünün taşıdığı açıklama işaretini verir.
 function annotationMark(node) {
   if (!node.isText) return null;
   return node.marks.find((m) => m.type.name === ANNOTATION_MARK) || null;
 }
 
-// kesisiyorMu, seçilen aralıkta açıklamalı metin olup olmadığını söyler.
+// doesOverlap, seçilen aralıkta açıklamalı metin olup olmadığını söyler.
 //
 // NİÇİN GEREKİYOR: aynı metin iki açıklamaya ait olamıyor (şema
 // seviyesinde). Var olanın üstüne yeni açıklama konulursa ProseMirror
@@ -31,22 +31,22 @@ function annotationMark(node) {
 // `nodesBetween`'in sınır davranışına bağımlı olmaktan çıkarıyor.
 // Yorum da olduğu gibi yazılıyor — "bu kontrol şu hatayı önlüyor"
 // demek, deneyle doğrulanmamış bir iddia olurdu.
-export function kesisiyorMu(doc, from, to) {
-  let kesisti = false;
+export function doesOverlap(doc, from, to) {
+  let overlapped = false;
 
   doc.nodesBetween(from, to, (node, pos) => {
-    if (kesisti) return false;
+    if (overlapped) return false;
     if (!annotationMark(node)) return;
 
     const head = Math.max(pos, from);
     const last = Math.min(pos + node.nodeSize, to);
-    if (last > head) kesisti = true;
+    if (last > head) overlapped = true;
   });
 
-  return kesisti;
+  return overlapped;
 }
 
-// seciliMetin, seçilen aralığın düz metnini verir.
+// selectedText2, seçilen aralığın düz metnini verir.
 //
 // Blok sınırları SATIR SONU oluyor: iki paragrafı birden seçen
 // kullanıcının metni tek satıra yapışmasın. Sunucu bu metni yalnız
@@ -56,14 +56,14 @@ export function selectedText2(doc, from, to) {
   return doc.textBetween(from, to, "\n", " ");
 }
 
-// aciklamaAraliklari, belgedeki her açıklamanın kapladığı aralığı verir.
+// annotationRanges, belgedeki her açıklamanın kapladığı aralığı verir.
 //
 // Bir açıklama birden çok metin düğümüne yayılabiliyor: işaretli
 // cümlenin ortasındaki kalın kelime ayrı bir düğüm oluyor, iki paragrafa
 // yayılan açıklamanın her paragrafı ayrı. O yüzden aralık en küçük
 // başlangıç ve en büyük bitiş olarak toplanıyor.
 export function annotationRanges(doc) {
-  const harita = new Map();
+  const map = new Map();
 
   doc.descendants((node, pos) => {
     const m = annotationMark(node);
@@ -71,25 +71,25 @@ export function annotationRanges(doc) {
 
     const head = pos;
     const last = pos + node.nodeSize;
-    const v = harita.get(m.attrs.id);
+    const v = map.get(m.attrs.id);
 
-    if (!v) harita.set(m.attrs.id, { head, last });
+    if (!v) map.set(m.attrs.id, { head, last });
     else
-      harita.set(m.attrs.id, {
+      map.set(m.attrs.id, {
         head: Math.min(v.head, head),
         last: Math.max(v.last, last),
       });
   });
 
-  return harita;
+  return map;
 }
 
-// aciklamaKimlikleri, belgedeki açıklama kimlikleri.
+// annotationIDs, belgedeki açıklama kimlikleri.
 export function annotationIDs(doc) {
   return [...annotationRanges(doc).keys()];
 }
 
-// gidenAciklamalar, bir işlem uygulandığında gövdeden TAMAMEN kalkacak
+// removedAnnotations, bir işlem uygulandığında gövdeden TAMAMEN kalkacak
 // açıklamaların kimlikleri.
 //
 // ÖNCE/SONRA KARŞILAŞTIRMASI yapılıyor, silinen aralık hesaplanmıyor.
@@ -102,11 +102,11 @@ export function annotationIDs(doc) {
 // silindiğinde kimlik gövdede duruyor, yani onay istenmiyor
 // (07 design → karar 8).
 export function removedAnnotations(prevDoc, nextDoc) {
-  const sonra = new Set(annotationIDs(nextDoc));
-  return annotationIDs(prevDoc).filter((id) => !sonra.has(id));
+  const after = new Set(annotationIDs(nextDoc));
+  return annotationIDs(prevDoc).filter((id) => !after.has(id));
 }
 
-// isaretTuru, bir açıklamanın gövdedeki işaretinin ne göstereceğini
+// markType, bir açıklamanın gövdedeki işaretinin ne göstereceğini
 // söyler (08 design → karar 2).
 //
 // ```

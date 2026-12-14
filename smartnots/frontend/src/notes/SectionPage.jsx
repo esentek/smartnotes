@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { notes as notesApi } from "../api/notes.js";
 import {
-  numarala,
+  withNumbers,
   pageCount,
   sections as sectionsApi,
 } from "../api/sections.js";
@@ -17,7 +17,7 @@ import { AddHeadingDialog } from "./AddHeadingDialog.jsx";
 import { AddSectionDialog } from "./AddSectionDialog.jsx";
 import { sectionGate } from "./annotationGate.js";
 import { BodyEditor } from "./BodyEditor.jsx";
-import { ayniMi, EMPTY_DOC, plainText, inlineImages } from "./document.js";
+import { isSame, EMPTY_DOC, plainText, inlineImages } from "./document.js";
 import { EditorToolbar } from "./EditorToolbar.jsx";
 import { MAX_BODY } from "./limits.js";
 import { TagRail } from "./TagRail.jsx";
@@ -49,10 +49,10 @@ export function SectionPage({
   onTag,
   onPage,
   onSelectSection,
-  onSilindi,
+  onDeleted,
 }) {
-  const [section, setBolum] = useState(null);
-  const [list, setListe] = useState([]);
+  const [section, setSection] = useState(null);
+  const [list, setList] = useState([]);
 
   // not, bölümün bağlı olduğu notun künyesi.
   //
@@ -62,36 +62,36 @@ export function SectionPage({
   //
   // Bölümün kaydında bu bilgiler YOK ve olması da istenmedi: notun
   // konu başlığı bölüme kopyalanmıyor (10 design → karar 11).
-  const [not, setNot] = useState(null);
+  const [note, setNote] = useState(null);
   const [err, setErr] = useState("");
 
   // yok, adresteki kimlik bu kullanıcıda karşılık bulmadı. `err`'den
   // AYRI: err ekrana yazılıyor, bu yazılmıyor — "yok" ile "senin
   // değil" ayrımı ekrana taşınmıyor (ADR-0012).
-  const [yok, setYok] = useState(false);
+  const [missing, setMissing] = useState(false);
   const [draft, setDraft] = useState(EMPTY_DOC);
   const [editor, setEditor] = useState(null);
-  const [entry, setKayit] = useState("");
+  const [entry, setEntry] = useState("");
   const [dialog, setDialog] = useState(null);
 
-  const zamanlayici = useRef(null);
+  const timer = useRef(null);
   const lastWritten = useRef(EMPTY_DOC);
-  const canli = useRef(true);
+  const live = useRef(true);
 
   useEffect(() => {
-    canli.current = true;
+    live.current = true;
     return () => {
-      canli.current = false;
+      live.current = false;
     };
   }, []);
 
   useEffect(() => {
-    let iptal = false;
+    let cancel = false;
 
-    setBolum(null);
+    setSection(null);
     setErr("");
-    setYok(false);
-    setKayit("");
+    setMissing(false);
+    setEntry("");
 
     // ÜÇ İSTEK: bu sayfanın gövdesi, notun bölüm listesi ve notun
     // künyesi.
@@ -111,10 +111,10 @@ export function SectionPage({
       notesApi.get(noteId),
     ])
       .then(([s, l, n]) => {
-        if (iptal) return;
-        setBolum(s);
-        setListe(numarala(l?.sections));
-        setNot(n);
+        if (cancel) return;
+        setSection(s);
+        setList(withNumbers(l?.sections));
+        setNote(n);
 
         // Eski kayıtlardaki blok resimler paragrafa alınıyor — not
         // sayfasıyla aynı sebep: editör onları şemaya uymadığı için
@@ -124,14 +124,14 @@ export function SectionPage({
         lastWritten.current = body;
       })
       .catch((ex) => {
-        if (iptal) return;
-        if (ex?.status === 404) setYok(true);
+        if (cancel) return;
+        if (ex?.status === 404) setMissing(true);
         else setErr(ex.message);
       });
 
     return () => {
-      iptal = true;
-      if (zamanlayici.current) clearTimeout(zamanlayici.current);
+      cancel = true;
+      if (timer.current) clearTimeout(timer.current);
     };
   }, [noteId, sectionId]);
 
@@ -140,19 +140,19 @@ export function SectionPage({
   // Ara başlıklar `draft`'tan türüyor: kullanıcı başlık yazdığı anda
   // ağaçta görmeli, oto-kaydı beklememeli.
   useEffect(() => {
-    if (!onPage || !not) return;
+    if (!onPage || !note) return;
 
     onPage({
       id: noteId,
-      title: not.title,
-      topicId: not.topicId,
-      status: not.status,
+      title: note.title,
+      topicId: note.topicId,
+      status: note.status,
       sectionId,
       sections: list,
       subheadings: subheadings(draft),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [noteId, sectionId, not, list, draft]);
+  }, [noteId, sectionId, note, list, draft]);
 
   // bolumVarMi ve onBolumReferansi — not sayfasıyla aynı kalıp ve
   // aynı gerekçe (`useCallback` olmadan effect her çizimde koşardı).
@@ -170,51 +170,51 @@ export function SectionPage({
     [onSelectSection],
   );
 
-  // govdeKaydet, gövdeyi sunucuya yazar.
+  // saveBody, gövdeyi sunucuya yazar.
   //
   // Kimlikler PARAMETRE olarak geliyor, kapanıştan okunmuyor: bekleyen
   // bir kayıt varken kullanıcı başka sayfaya geçerse metin doğru
   // bölüme gitmeli.
   async function saveBody(nId, sId, text, refreshList) {
-    if (ayniMi(text, lastWritten.current)) return;
+    if (isSame(text, lastWritten.current)) return;
 
-    setKayit("kaydediliyor");
+    setEntry("kaydediliyor");
     try {
       const s = await sectionsApi.updateBody(nId, sId, text);
       lastWritten.current = text;
-      if (!canli.current) return;
-      setKayit("kaydedildi");
-      if (nId === noteId && sId === sectionId) setBolum(s);
+      if (!live.current) return;
+      setEntry("kaydedildi");
+      if (nId === noteId && sId === sectionId) setSection(s);
 
       // Ağaç ve sayılar YALNIZ odak gidince tazeleniyor — not
       // sayfasıyla aynı gerekçe: her oto-kayıtta tazelenseydi
       // kullanıcı yazarken ağaç saniyede bir yeniden çekilirdi.
       if (refreshList) await onChanged();
     } catch (ex) {
-      if (canli.current) {
+      if (live.current) {
         setErr(ex.message);
-        setKayit("");
+        setEntry("");
       }
     }
   }
 
   function bodyChanged(text) {
     setDraft(text);
-    setKayit("");
+    setEntry("");
     setErr("");
 
-    if (zamanlayici.current) clearTimeout(zamanlayici.current);
+    if (timer.current) clearTimeout(timer.current);
     if (plainText(text).length > MAX_BODY) return;
 
     const nId = noteId;
     const sId = sectionId;
-    zamanlayici.current = setTimeout(() => {
+    timer.current = setTimeout(() => {
       saveBody(nId, sId, text, false);
     }, AUTOSAVE_MS);
   }
 
   function bodyBlurred() {
-    if (zamanlayici.current) clearTimeout(zamanlayici.current);
+    if (timer.current) clearTimeout(timer.current);
     if (plainText(draft).length > MAX_BODY) return;
     saveBody(noteId, sectionId, draft, true);
   }
@@ -222,7 +222,7 @@ export function SectionPage({
   // Seçim yapılmamış ekranın AYNISI (not sayfasıyla aynı karar):
   // uydurma bir kimlikle gelen kullanıcı "bu adres bir şeye denk geldi
   // mi" sorusunun cevabını alamıyor.
-  if (yok) return <EmptyScreen />;
+  if (missing) return <EmptyScreen />;
 
   if (err && !section) {
     return (
@@ -236,9 +236,9 @@ export function SectionPage({
   }
 
   const bodyText = plainText(draft);
-  const asim = bodyText.length > MAX_BODY;
+  const overflow = bodyText.length > MAX_BODY;
 
-  // sira, bu bölümün listedeki yeri. Numara SIRADAN hesaplanıyor
+  // id, bu bölümün listedeki yeri. Numara SIRADAN hesaplanıyor
   // (ADR-0036 madde 6); sunucudan gelmiyor.
   // NUMARA LİSTEDEN GELİYOR, burada hesaplanmıyor.
   //
@@ -246,9 +246,9 @@ export function SectionPage({
   // sayılıyordu ve sol ray onları 2'den sayıyordu. Aynı sayfanın iki
   // numarası vardı. Tek kural `api/sections.js` → `numarala`'da.
   const id = list.find((s) => s.id === sectionId);
-  const numara = id ? id.numara : null;
+  const number = id ? id.number : null;
 
-  // digerSayfalarinEtiketleri, BU sayfa dışındaki bölümlerin etiket
+  // otherPagesTags, BU sayfa dışındaki bölümlerin etiket
   // adları.
   //
   // Bu sayfanınkiler dışarıda bırakılıyor çünkü onlar `annotations`
@@ -278,9 +278,9 @@ export function SectionPage({
               {/* NUMARA BAŞLIĞIN İÇİNDE, ayrı bir satırda değil:
                   kullanıcı "kaçıncı sayfadayım" sorusunu başlığa
                   bakarken cevaplıyor. */}
-              {numara && (
+              {number && (
                 <span aria-hidden="true" className="mr-2 text-muted">
-                  {numara}.
+                  {number}.
                 </span>
               )}
               {section.title}
@@ -293,16 +293,16 @@ export function SectionPage({
           <p className="mt-1 text-xs text-muted">
             {/* HANGİ NOTUN İÇİNDEYİZ: bölüm sayfası tek başına
                 okunduğunda bağlamı kaybetmemeli. */}
-            {not && <span>{not.title}</span>}
+            {note && <span>{note.title}</span>}
 
             {/* SAYFA SAYISI, bölüm sayısı değil: not birinci sayfa
                 (ADR-0036 madde 2), yani toplam bölüm sayısının bir
                 fazlası. "1 / 4 bölüm" yazmak dördüncü bölümün var
                 olduğunu söylerdi ve numara ona uymazdı. */}
-            {numara && (
+            {number && (
               <span>
-                {not ? " · " : ""}
-                {numara}. page / {pageCount(list)}
+                {note ? " · " : ""}
+                {number}. page / {pageCount(list)}
               </span>
             )}
           </p>
@@ -332,14 +332,14 @@ export function SectionPage({
                 Bileşen hangi hedefe yazdığını bilmiyor; kapıyı
                 çağırıyor. */}
             <BodyEditor
-              belge={draft}
+              doc={draft}
               onChanged={bodyChanged}
               onEditor={setEditor}
-              yerTutucu="Bu bölümün metnini buraya yaz…"
+              placeholder="Bu bölümün metnini buraya yaz…"
               noteId={noteId}
-              kapi={sectionGate(noteId, sectionId)}
+              gate={sectionGate(noteId, sectionId)}
               annotations={section.annotations}
-              onAnnotationChange={setBolum}
+              onAnnotationChange={setSection}
               onSectionRef={onSectionRef}
               hasSection={hasSection}
             />
@@ -348,7 +348,7 @@ export function SectionPage({
           <p className="mt-3 text-xs text-muted">
             {entry === "kaydediliyor" && "Kaydediliyor…"}
             {entry === "kaydedildi" && "Kaydedildi"}
-            {asim && (
+            {overflow && (
               <span className="text-red-700">
                 Gövde en fazla {MAX_BODY.toLocaleString("tr")} karakter olabilir
                 — şu an {bodyText.length.toLocaleString("tr")}. Kaydedilmiyor.
@@ -374,7 +374,7 @@ export function SectionPage({
           onClose={() => setDialog(null)}
           onDone={async () => {
             setDialog(null);
-            setListe(numarala((await sectionsApi.list(noteId))?.sections));
+            setList(withNumbers((await sectionsApi.list(noteId))?.sections));
             await onChanged();
           }}
         />
@@ -390,8 +390,8 @@ export function SectionPage({
           section={section}
           onClose={() => setDialog(null)}
           onDone={async (s) => {
-            setBolum(s);
-            setListe(numarala((await sectionsApi.list(noteId))?.sections));
+            setSection(s);
+            setList(withNumbers((await sectionsApi.list(noteId))?.sections));
             setDialog(null);
             await onChanged();
           }}
@@ -405,7 +405,7 @@ export function SectionPage({
           list={list}
           onClose={() => setDialog(null)}
           onDone={async (newList) => {
-            setListe(numarala(newList));
+            setList(withNumbers(newList));
             setDialog(null);
             await onChanged();
           }}
@@ -430,7 +430,7 @@ export function SectionPage({
             // bulunamadı döndürüyor. Notun birinci sayfasına
             // dönülüyor — kullanıcının geldiği yer orası.
             setDialog(null);
-            if (onSilindi) onSilindi();
+            if (onDeleted) onDeleted();
             await onChanged();
           }}
         />
@@ -451,7 +451,7 @@ function SectionActions({
   onAddSection,
   onAddSubheading,
 }) {
-  const [open, setAcik] = useState(false);
+  const [open, setOpen] = useState(false);
 
   return (
     <div className="relative shrink-0">
@@ -461,7 +461,7 @@ function SectionActions({
           (NoteActions), bölüm sayfası onu izlemiyordu. */}
       <button
         type="button"
-        onClick={() => setAcik(!open)}
+        onClick={() => setOpen(!open)}
         aria-label="Bölüm işlemleri"
         aria-expanded={open}
         aria-haspopup="menu"
@@ -487,7 +487,7 @@ function SectionActions({
               kutudan yapılabiliyordu. */}
           <MenuRow
             onClick={() => {
-              setAcik(false);
+              setOpen(false);
               onAddSection();
             }}
           >
@@ -495,7 +495,7 @@ function SectionActions({
           </MenuRow>
           <MenuRow
             onClick={() => {
-              setAcik(false);
+              setOpen(false);
               onAddSubheading();
             }}
           >
@@ -506,7 +506,7 @@ function SectionActions({
 
           <MenuRow
             onClick={() => {
-              setAcik(false);
+              setOpen(false);
               onRename();
             }}
           >
@@ -514,7 +514,7 @@ function SectionActions({
           </MenuRow>
           <MenuRow
             onClick={() => {
-              setAcik(false);
+              setOpen(false);
               onReorder();
             }}
           >
@@ -525,9 +525,9 @@ function SectionActions({
               Not sayfasında aynı karar verilmişti; bölüm sayfası onu
               izlemiyordu ve silme öbür satırlarla aynı görünüyordu. */}
           <MenuRow
-            tehlike
+            danger
             onClick={() => {
-              setAcik(false);
+              setOpen(false);
               onDelete();
             }}
           >
@@ -539,7 +539,7 @@ function SectionActions({
   );
 }
 
-function MenuRow({ onClick, tehlike, children }) {
+function MenuRow({ onClick, danger, children }) {
   return (
     <button
       type="button"
@@ -547,7 +547,7 @@ function MenuRow({ onClick, tehlike, children }) {
       onClick={onClick}
       className={
         "block w-full px-3 py-1.5 text-left text-sm " +
-        (tehlike ? "text-red-700 hover:bg-red-50" : "hover:bg-card")
+        (danger ? "text-red-700 hover:bg-red-50" : "hover:bg-card")
       }
     >
       {children}
@@ -613,7 +613,7 @@ function RenameSectionDialog({ noteId, section, onClose, onDone }) {
 // değil.
 function ReorderSectionDialog({ noteId, sectionId, list, onClose, onDone }) {
   const current = list.findIndex((s) => s.id === sectionId);
-  const [hedef, setHedef] = useState(current >= 0 ? current : 0);
+  const [target, setTarget] = useState(current >= 0 ? current : 0);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -622,7 +622,7 @@ function ReorderSectionDialog({ noteId, sectionId, list, onClose, onDone }) {
     setErr("");
     setBusy(true);
     try {
-      const resp = await sectionsApi.reorder(noteId, sectionId, hedef);
+      const resp = await sectionsApi.reorder(noteId, sectionId, target);
       await onDone(resp?.sections);
     } catch (ex) {
       setErr(ex.message);
@@ -648,13 +648,13 @@ function ReorderSectionDialog({ noteId, sectionId, list, onClose, onDone }) {
             hedef hangisinin mevcut olduğunu söylemiyordu. */}
         <select
           className={field}
-          value={hedef}
-          onChange={(e) => setHedef(Number(e.target.value))}
+          value={target}
+          onChange={(e) => setTarget(Number(e.target.value))}
           aria-label="Yeni sıra"
         >
           {list.map((s, i) => (
             <option key={s.id} value={i}>
-              {s.numara}. page
+              {s.number}. page
               {s.id === sectionId ? " — şu an burada" : ` — şu an: ${s.title}`}
             </option>
           ))}
@@ -696,25 +696,25 @@ function DeleteSectionDialog({ noteId, section, onClose, onDone }) {
   // altı çizili bir metin kalıyor ve tıklayınca hiçbir şey olmuyordu.
   //
   // `null` = henüz okunmadı, `[]` = bağ yok.
-  const [baglayanlar, setBaglayanlar] = useState(null);
+  const [referrers, setReferrers] = useState(null);
 
   useEffect(() => {
-    let iptal = false;
+    let cancel = false;
 
     sectionsApi
       .referrers(noteId, section.id)
       .then((y) => {
-        if (!iptal) setBaglayanlar(y?.referrers || []);
+        if (!cancel) setReferrers(y?.referrers || []);
       })
       .catch(() => {
         // HATA YUTULUYOR ve liste BOŞ sayılıyor: bağ listesi
         // okunamazsa silme yine yapılabilmeli. Onayın asıl işi "geri
         // alınamaz" demek; bağ listesi onun üstüne eklenen bilgi.
-        if (!iptal) setBaglayanlar([]);
+        if (!cancel) setReferrers([]);
       });
 
     return () => {
-      iptal = true;
+      cancel = true;
     };
   }, [noteId, section.id]);
 
@@ -727,7 +727,7 @@ function DeleteSectionDialog({ noteId, section, onClose, onDone }) {
   const annotation = (section.annotations || []).length;
   const isEmpty = ch === 0 && annotation === 0;
 
-  async function sil() {
+  async function remove() {
     setErr("");
     setBusy(true);
     try {
@@ -783,7 +783,7 @@ function DeleteSectionDialog({ noteId, section, onClose, onDone }) {
             bölümün İÇİNDEKİLER, bu ise BAŞKA sayfalarda değişecek
             olan. İkisi aynı kutuda dururken hangisinin nerede olduğu
             okunmuyordu. */}
-        {baglayanlar && baglayanlar.length > 0 && (
+        {referrers && referrers.length > 0 && (
           <div className="space-y-2 rounded-2xl border border-line bg-mist/60 p-4">
             <p className="font-label text-[0.75rem] font-semibold uppercase tracking-[0.11em] text-muted">
               Bu bölüme bağlanan yerler
@@ -795,7 +795,7 @@ function DeleteSectionDialog({ noteId, section, onClose, onDone }) {
               yalnız tıklanabilirlikleri gidecek.
             </p>
             <ul className="space-y-1 text-sm leading-6">
-              {baglayanlar.map((b) => (
+              {referrers.map((b) => (
                 <li key={b.sectionId || "birinci"}>
                   <span className="font-medium">{b.title}</span>
                   {!b.sectionId && " (notun ilk sayfası)"}
@@ -815,7 +815,7 @@ function DeleteSectionDialog({ noteId, section, onClose, onDone }) {
           <button
             type="button"
             className="rounded-2xl bg-red-700 px-4 py-2.5 text-sm text-white hover:opacity-90 disabled:opacity-40"
-            onClick={sil}
+            onClick={remove}
             disabled={busy}
           >
             Sil

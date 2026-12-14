@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { noteContents } from "./noteContents.js";
 
-// GOVDE, iki resimli bir belge. Resimler PARAGRAF İÇİNDE: 07
+// BODY, iki resimli bir belge. Resimler PARAGRAF İÇİNDE: 07
 // düzeltmesinden beri satır içi duruyorlar.
 const BODY = {
   type: "doc",
@@ -23,7 +23,7 @@ const BODY = {
   ],
 };
 
-const NOT = {
+const NOTE = {
   annotations: [
     { id: "a1", turns: [{ id: "t1" }, { id: "t2" }], tags: ["ddd"] },
     { id: "a2", turns: [], tags: ["aggregate", "ddd"] },
@@ -33,7 +33,7 @@ const NOT = {
 
 describe("not dökümü", () => {
   it("açıklamayı, yazıyı, resmi ve kaynağı sayıyor", () => {
-    const d = noteContents(NOT, BODY);
+    const d = noteContents(NOTE, BODY);
 
     expect(d.annotations).toBe(2);
     expect(d.turns).toBe(2);
@@ -47,14 +47,14 @@ describe("not dökümü", () => {
   it("aynı etiketi İKİ KERE saymıyor", () => {
     // `ddd` iki açıklamada birden takılı. "3 etiket" demek, gözüyle
     // iki ad gören kullanıcıyı yanıltırdı.
-    expect(noteContents(NOT, BODY).tags).toEqual(["aggregate", "ddd"]);
+    expect(noteContents(NOTE, BODY).tags).toEqual(["aggregate", "ddd"]);
   });
 
   it("gövde PARAMETREDEN okunuyor, kayıttan değil", () => {
     // Kullanıcı az önce resim yapıştırmış ve oto-kayıt henüz
     // gitmemiş olabilir; onay ekranda GÖRDÜĞÜ şeyi saymalı.
-    const kayitli = { ...NOT, body: BODY };
-    const ekrandaki = {
+    const saved = { ...NOTE, body: BODY };
+    const onScreen = {
       type: "doc",
       content: [
         {
@@ -64,7 +64,7 @@ describe("not dökümü", () => {
       ],
     };
 
-    expect(noteContents(kayitli, ekrandaki).images).toBe(1);
+    expect(noteContents(saved, onScreen).images).toBe(1);
   });
 
   it("boş not BOŞ işaretleniyor", () => {

@@ -24,7 +24,7 @@ import "@fontsource-variable/inter";
 import "@fontsource-variable/manrope";
 
 import { App } from "./routes.jsx";
-import { applyTheme, temaOku } from "./ui/theme.js";
+import { applyTheme, readTheme } from "./ui/theme.js";
 import "./index.css";
 
 // TEMA ÇİZİMDEN ÖNCE UYGULANIYOR.
@@ -35,7 +35,7 @@ import "./index.css";
 //
 // `temaCiz`, `temaKaydet` değil: burada saklanacak yeni bir karar yok,
 // saklanmış olan okunuyor.
-applyTheme(temaOku());
+applyTheme(readTheme());
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>

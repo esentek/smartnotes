@@ -5,19 +5,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { search as searchApi } from "../api/search.js";
 import { tags as tagsApi } from "../api/tags.js";
-import { TAG_MODE, MODLAR, findMode, DEFAULT_MODE } from "./searchModes.js";
+import { TAG_MODE, MODES, findMode, DEFAULT_MODE } from "./searchModes.js";
 import { SearchResultRow } from "./SearchResultRow.jsx";
 
-// ACILIR_SINIR, açılır listede en çok kaç satır görünüyor.
+// DROPDOWN_LIMIT, açılır listede en çok kaç satır görünüyor.
 //
 // Sekiz: daha fazlası listeyi kaydırma kutusuna çeviriyor ve açılır
 // liste kaydırılacak bir yer değil — tam sayfa sonuç o iş için var.
-export const ACILIR_SINIR = 8;
+export const DROPDOWN_LIMIT = 8;
 
-// ETIKET_SINIRI, etiket modunda gösterilen en çok satır.
+// TAG_LIMIT, etiket modunda gösterilen en çok satır.
 const TAG_LIMIT = 12;
 
-// katla, dile duyarlı küçültme.
+// fold, dile duyarlı küçültme.
 //
 // `toLowerCase()` DEĞİL: Türkçe'yi bilmiyor (ADR-0034).
 // `toLocaleLowerCase("tr")` dile duyarlı ve `localeCompare(a,b,"tr")`
@@ -25,7 +25,7 @@ const TAG_LIMIT = 12;
 // "agg" yazdığında "Aggregate" de görünmeli. Etiketin KİMLİĞİ
 // etkilenmiyor — `Aggregate` ile `aggregate` hâlâ iki ayrı etiket,
 // ikisi de sonuçta görünüyor (ADR-0035).
-const katla = (s) => String(s || "").toLocaleLowerCase("tr");
+const fold = (s) => String(s || "").toLocaleLowerCase("tr");
 
 // SearchBox, arama kapsülü.
 //
@@ -39,64 +39,64 @@ const katla = (s) => String(s || "").toLocaleLowerCase("tr");
 // aşağıdaki Ctrl+K dinleyicisi de yok. Kapalı şeritte Ctrl+K'ya basmak
 // şeridi AÇIYOR (Desk.jsx) ve kutu yeni çizildiği için odak buradan
 // veriliyor. Olmasaydı kısayol şeridi açar, imleç boşta kalırdı.
-export function SearchBox({ onNotaGit, onEtikete, onTumunuGor, otomatikOdak }) {
-  const [mod, setMod] = useState(DEFAULT_MODE);
-  const [written, setYazilan] = useState("");
+export function SearchBox({ onGoToNote, onTagPick, onSeeAll, autoFocus }) {
+  const [mode, setMode] = useState(DEFAULT_MODE);
+  const [written, setTyped] = useState("");
 
   // arananSoz, SON ARANAN söz. `yazilan`'dan ayrı: kullanıcı yazmaya
   // devam ederken sonuçlar hâlâ eski sorguya ait ve vurgulama onun
   // üzerinden yapılmalı.
-  const [arananSoz, setArananSoz] = useState("");
-  const [arananMod, setArananMod] = useState(DEFAULT_MODE);
+  const [searchedPhrase, setSearchedPhrase] = useState("");
+  const [searchedMode, setSearchedMode] = useState(DEFAULT_MODE);
 
-  const [sonuc, setSonuc] = useState(null);
-  const [yukleniyor, setYukleniyor] = useState(false);
-  const [err, setHata] = useState("");
-  const [open, setAcik] = useState(false);
-  const [imlec, setImlec] = useState(-1);
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [err, setError] = useState("");
+  const [open, setOpen] = useState(false);
+  const [cursor, setCursor] = useState(-1);
 
-  const kapsulRef = useRef(null);
-  const girdiRef = useRef(null);
+  const shellRef = useRef(null);
+  const inputRef = useRef(null);
 
-  const selected = findMode(mod);
+  const selected = findMode(mode);
 
-  // ara, aramayı çalıştırır.
+  // search, aramayı çalıştırır.
   //
   // AÇIK BİR HAREKETLE çağrılıyor: Enter, ara düğmesi ya da çip
   // değişikliği. Yazarken çağrılmıyor — her tuşta veritabanına gitmek
   // ve yarım yazılmış kelimenin sonucunu göstermek yanıltıcı olurdu
   // (09 design → karar 9).
-  const ara = useCallback(async (query, hangiMod) => {
-    const temiz = String(query || "").trim();
-    if (!temiz) return;
+  const search = useCallback(async (query, searchMode) => {
+    const clean = String(query || "").trim();
+    if (!clean) return;
 
-    setArananSoz(temiz);
-    setArananMod(hangiMod);
-    setImlec(-1);
-    setHata("");
-    setYukleniyor(true);
-    setAcik(true);
+    setSearchedPhrase(clean);
+    setSearchedMode(searchMode);
+    setCursor(-1);
+    setError("");
+    setLoading(true);
+    setOpen(true);
 
     try {
-      if (hangiMod === TAG_MODE) {
+      if (searchMode === TAG_MODE) {
         // ETİKET MODU var olan ucu okuyor: bütün etiketler
         // sayılarıyla tek istekte geliyor ve adlar burada süzülüyor.
         const r = await tagsApi.list();
-        const k = katla(temiz);
-        const eslesen = (r.tags || []).filter((t) => katla(t.tag).includes(k));
-        setSonuc({
-          tags: eslesen.slice(0, TAG_LIMIT),
-          total: eslesen.length,
+        const k = fold(clean);
+        const matching = (r.tags || []).filter((t) => fold(t.tag).includes(k));
+        setResult({
+          tags: matching.slice(0, TAG_LIMIT),
+          total: matching.length,
         });
       } else {
-        const r = await searchApi.notes(temiz, hangiMod, ACILIR_SINIR);
-        setSonuc({ hits: r.hits || [], total: r.total || 0 });
+        const r = await searchApi.notes(clean, searchMode, DROPDOWN_LIMIT);
+        setResult({ hits: r.hits || [], total: r.total || 0 });
       }
     } catch (ex) {
-      setSonuc(null);
-      setHata(ex.message);
+      setResult(null);
+      setError(ex.message);
     } finally {
-      setYukleniyor(false);
+      setLoading(false);
     }
   }, []);
 
@@ -105,11 +105,11 @@ export function SearchBox({ onNotaGit, onEtikete, onTumunuGor, otomatikOdak }) {
   // Kullanıcıdan Enter'a ikinci kez basması istenmiyor: kutuda yazı
   // varken çip değiştirmek açık bir niyet (spec → "Kapsam değişikliği
   // aramayı yeniler").
-  function modSec(next) {
-    setMod(next);
-    girdiRef.current?.focus();
+  function pickMode(next) {
+    setMode(next);
+    inputRef.current?.focus();
 
-    if (written.trim()) ara(written, next);
+    if (written.trim()) search(written, next);
   }
 
   // Esc kapatıyor ve KUTUDAKİ YAZI KALIYOR: kullanıcı aramayı
@@ -118,22 +118,22 @@ export function SearchBox({ onNotaGit, onEtikete, onTumunuGor, otomatikOdak }) {
   // Ctrl+K kutuya odaklanıyor — nerede olursa olsun. Açılır liste
   // kapalıyken de çalışıyor, çünkü işi aramayı başlatmak.
   useEffect(() => {
-    function tus(e) {
+    function handleKey(e) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        girdiRef.current?.focus();
-        girdiRef.current?.select();
+        inputRef.current?.focus();
+        inputRef.current?.select();
       }
     }
-    window.addEventListener("keydown", tus);
-    return () => window.removeEventListener("keydown", tus);
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
   }, []);
 
   // Açılışta odak YALNIZ istenirse. Bağımlılık listesi boş: kutu her
   // çizildiğinde değil, ilk çizildiğinde bakılıyor — şerit Ctrl+K ile
   // açıldıysa bu bileşen zaten yeni doğmuş oluyor.
   useEffect(() => {
-    if (otomatikOdak) girdiRef.current?.focus();
+    if (autoFocus) inputRef.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -142,49 +142,49 @@ export function SearchBox({ onNotaGit, onEtikete, onTumunuGor, otomatikOdak }) {
   useEffect(() => {
     if (!open) return;
 
-    function tikla(e) {
-      if (!kapsulRef.current?.contains(e.target)) setAcik(false);
+    function click(e) {
+      if (!shellRef.current?.contains(e.target)) setOpen(false);
     }
-    document.addEventListener("mousedown", tikla);
-    return () => document.removeEventListener("mousedown", tikla);
+    document.addEventListener("mousedown", click);
+    return () => document.removeEventListener("mousedown", click);
   }, [open]);
 
-  const rows = sonuc?.hits || [];
-  const tags = sonuc?.tags || [];
-  const total = sonuc?.total || 0;
-  const tagMode = arananMod === TAG_MODE;
+  const rows = result?.hits || [];
+  const tags = result?.tags || [];
+  const total = result?.total || 0;
+  const tagMode = searchedMode === TAG_MODE;
   const count = tagMode ? tags.length : rows.length;
 
-  function ac(i) {
+  function openResult(i) {
     if (tagMode) {
       const t = tags[i];
       if (t) {
-        setAcik(false);
-        onEtikete(t.tag);
+        setOpen(false);
+        onTagPick(t.tag);
       }
       return;
     }
     const h = rows[i];
     if (h) {
-      setAcik(false);
-      onNotaGit(h.noteId);
+      setOpen(false);
+      onGoToNote(h.noteId);
     }
   }
 
-  function girdiTus(e) {
+  function inputKey(e) {
     if (e.key === "Escape") {
       e.preventDefault();
-      setAcik(false);
+      setOpen(false);
       return;
     }
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      if (count > 0) setImlec((i) => (i + 1) % count);
+      if (count > 0) setCursor((i) => (i + 1) % count);
       return;
     }
     if (e.key === "ArrowUp") {
       e.preventDefault();
-      if (count > 0) setImlec((i) => (i <= 0 ? count - 1 : i - 1));
+      if (count > 0) setCursor((i) => (i <= 0 ? count - 1 : i - 1));
       return;
     }
     if (e.key === "Enter") {
@@ -192,13 +192,13 @@ export function SearchBox({ onNotaGit, onEtikete, onTumunuGor, otomatikOdak }) {
       // İmleç bir satırdaysa Enter o satırı AÇIYOR, yeniden
       // aramıyor: klavyeyle gezinen kullanıcı seçtiği sonuca
       // gitmek istiyor.
-      if (open && imlec >= 0) ac(imlec);
-      else ara(written, mod);
+      if (open && cursor >= 0) openResult(cursor);
+      else search(written, mode);
     }
   }
 
   return (
-    <div ref={kapsulRef} className="relative min-w-0 flex-1 max-w-xl">
+    <div ref={shellRef} className="relative min-w-0 flex-1 max-w-xl">
       {/* KAPSÜL. Odaklanınca accent halkası ve yumuşak gölge: aramanın
           açık olduğu, kutuya bakmadan da belli oluyor. */}
       <div
@@ -211,19 +211,19 @@ export function SearchBox({ onNotaGit, onEtikete, onTumunuGor, otomatikOdak }) {
         }
       >
         <input
-          ref={girdiRef}
+          ref={inputRef}
           value={written}
-          onChange={(e) => setYazilan(e.target.value)}
-          onFocus={() => setAcik(true)}
-          onKeyDown={girdiTus}
-          placeholder={selected.ipucu}
-          aria-label={selected.ipucu}
+          onChange={(e) => setTyped(e.target.value)}
+          onFocus={() => setOpen(true)}
+          onKeyDown={inputKey}
+          placeholder={selected.hint}
+          aria-label={selected.hint}
           className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none placeholder:text-muted/80"
         />
 
         <button
           type="button"
-          onClick={() => ara(written, mod)}
+          onClick={() => search(written, mode)}
           disabled={!written.trim()}
           aria-label="Ara"
           title="Ara  (Enter)"
@@ -234,7 +234,7 @@ export function SearchBox({ onNotaGit, onEtikete, onTumunuGor, otomatikOdak }) {
               : "text-muted/60")
           }
         >
-          {yukleniyor ? "…" : "Ara"}
+          {loading ? "…" : "Ara"}
         </button>
       </div>
 
@@ -249,16 +249,16 @@ export function SearchBox({ onNotaGit, onEtikete, onTumunuGor, otomatikOdak }) {
         aria-label="Nerede aranacak"
         className="mt-1.5 flex items-center justify-center gap-1"
       >
-        {MODLAR.map((m) => (
+        {MODES.map((m) => (
           <button
             key={m.value}
             type="button"
-            onClick={() => modSec(m.value)}
-            aria-pressed={m.value === mod}
+            onClick={() => pickMode(m.value)}
+            aria-pressed={m.value === mode}
             className={
               "rounded-full px-2.5 py-0.5 font-label text-[0.6875rem] " +
               "font-semibold uppercase tracking-[0.08em] transition-colors " +
-              (m.value === mod
+              (m.value === mode
                 ? "bg-accentSoft text-accent"
                 : "text-muted hover:bg-mist")
             }
@@ -268,34 +268,38 @@ export function SearchBox({ onNotaGit, onEtikete, onTumunuGor, otomatikOdak }) {
         ))}
       </div>
 
-      {open && (arananSoz || err) && (
+      {open && (searchedPhrase || err) && (
         <div
           role="listbox"
-          aria-label={'"' + arananSoz + '" için sonuçlar'}
+          aria-label={'"' + searchedPhrase + '" için sonuçlar'}
           className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-line bg-white shadow-xl"
         >
           {err && <p className="px-4 py-3 text-sm text-red-700">{err}</p>}
 
-          {!err && yukleniyor && (
+          {!err && loading && (
             <p className="px-4 py-3 text-sm text-muted">Aranıyor…</p>
           )}
 
-          {!err && !yukleniyor && count === 0 && (
-            <EmptyResult soz={arananSoz} mod={arananMod} onModSec={modSec} />
+          {!err && !loading && count === 0 && (
+            <EmptyResult
+              phrase={searchedPhrase}
+              mode={searchedMode}
+              onPickMode={pickMode}
+            />
           )}
 
-          {!err && !yukleniyor && count > 0 && tagMode && (
+          {!err && !loading && count > 0 && tagMode && (
             <ul>
               {tags.map((t, i) => (
                 <li key={t.tag}>
                   <button
                     type="button"
-                    onClick={() => ac(i)}
-                    aria-current={i === imlec ? "true" : undefined}
+                    onClick={() => openResult(i)}
+                    aria-current={i === cursor ? "true" : undefined}
                     className={
                       "flex w-full items-baseline gap-2 border-b border-threadLine " +
                       "px-4 py-2.5 text-left last:border-b-0 hover:bg-card/60 " +
-                      (i === imlec ? "bg-card/80" : "")
+                      (i === cursor ? "bg-card/80" : "")
                     }
                   >
                     <span className="min-w-0 flex-1 truncate text-sm text-mark">
@@ -310,17 +314,17 @@ export function SearchBox({ onNotaGit, onEtikete, onTumunuGor, otomatikOdak }) {
             </ul>
           )}
 
-          {!err && !yukleniyor && count > 0 && !tagMode && (
+          {!err && !loading && count > 0 && !tagMode && (
             <>
               {rows.map((h, i) => (
                 <SearchResultRow
                   key={h.noteId + (h.annotationId || "") + i}
                   hit={h}
-                  query={arananSoz}
-                  selected={i === imlec}
-                  onAc={(id) => {
-                    setAcik(false);
-                    onNotaGit(id);
+                  query={searchedPhrase}
+                  selected={i === cursor}
+                  onOpen={(id) => {
+                    setOpen(false);
+                    onGoToNote(id);
                   }}
                 />
               ))}
@@ -332,8 +336,8 @@ export function SearchBox({ onNotaGit, onEtikete, onTumunuGor, otomatikOdak }) {
                 <button
                   type="button"
                   onClick={() => {
-                    setAcik(false);
-                    onTumunuGor(arananMod, arananSoz);
+                    setOpen(false);
+                    onSeeAll(searchedMode, searchedPhrase);
                   }}
                   className="flex w-full items-center justify-between gap-2 bg-card/40 px-4 py-2.5 text-left text-sm text-accent hover:bg-card"
                 >
@@ -349,29 +353,29 @@ export function SearchBox({ onNotaGit, onEtikete, onTumunuGor, otomatikOdak }) {
   );
 }
 
-// BosSonuc, sonuç çıkmadığında görünen ileti.
+// EmptyResult, sonuç çıkmadığında görünen ileti.
 //
 // ÇİPLER KENDİSİ ÖNERİ OLUYOR: yeni bir ekran yok, var olan seçenekler
 // öne çıkıyor. Kullanıcı sorguyu yeniden yazmak zorunda kalmıyor
 // (spec → "Sonuç yoksa başka kapsam önerilir").
-function EmptyResult({ soz, mod, onModSec }) {
-  const digerleri = MODLAR.filter((m) => m.value !== mod);
+function EmptyResult({ phrase, mode, onPickMode }) {
+  const others = MODES.filter((m) => m.value !== mode);
 
   return (
     <div className="px-4 py-3">
       <p className="text-sm text-ink">
-        <span className="font-medium">{"“" + soz + "”"}</span>{" "}
-        {findMode(mod).label.toLocaleLowerCase("tr")} kapsamında bulunamadı.
+        <span className="font-medium">{"“" + phrase + "”"}</span>{" "}
+        {findMode(mode).label.toLocaleLowerCase("tr")} kapsamında bulunamadı.
       </p>
 
       <p className="mt-2 text-xs text-muted">Başka bir yerde dene:</p>
 
       <div className="mt-1.5 flex flex-wrap gap-1">
-        {digerleri.map((m) => (
+        {others.map((m) => (
           <button
             key={m.value}
             type="button"
-            onClick={() => onModSec(m.value)}
+            onClick={() => onPickMode(m.value)}
             className="rounded-full border border-line px-2.5 py-1 font-label text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted hover:bg-mist"
           >
             {m.label}

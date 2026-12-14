@@ -31,10 +31,10 @@ export const btnSoft =
 // sarmalayıcı o çizgiyi kenarlardan kırpardı. Tek kaynak artık
 // sarmalayıcı değil, bu iki sabit.
 
-// kolon, yatay boşluk. Yazı kenardan değil içeriden başlıyor.
+// column, yatay boşluk. Yazı kenardan değil içeriden başlıyor.
 export const column = "px-5 lg:px-12";
 
-// olcu, okuma genişliği: satırda 70-80 karakter. Daha genişi uzun
+// measure, okuma genişliği: satırda 70-80 karakter. Daha genişi uzun
 // makalede gözü satır başına döndürürken yorduruyor.
 export const measure = "max-w-[42rem]";
 
@@ -54,7 +54,7 @@ export const threadButton =
   "disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-threadLine " +
   "disabled:hover:text-ink";
 
-// iplikDugmeTehlike, GERİ ALINAMAZ işler: kaldır, sil.
+// threadButtonDanger, GERİ ALINAMAZ işler: kaldır, sil.
 //
 // Kırmızı zemin, hover'da değil BAŞTAN. Önce yalnız üstüne gelince
 // kırmızılaşıyordu; o hâlde "Kaldır" ile "Etiket ekle" aynı düğme gibi

@@ -6,7 +6,7 @@ import {
   SIZES,
   ALIGNS,
   COLORS,
-  VURGULAR,
+  HIGHLIGHTS,
   FONT_FAMILIES,
 } from "./editorSchema.js";
 
@@ -24,14 +24,14 @@ import {
 export function EditorToolbar({ editor }) {
   if (!editor) return null;
 
-  function komut(fn) {
+  function command(fn) {
     return (e) => {
       e.preventDefault();
       fn(editor.chain().focus()).run();
     };
   }
 
-  const stil = editor.getAttributes("textStyle");
+  const style = editor.getAttributes("textStyle");
 
   return (
     <div
@@ -40,40 +40,40 @@ export function EditorToolbar({ editor }) {
     >
       <Button
         tag="Kalın"
-        aktif={editor.isActive("bold")}
-        onPress={komut((c) => c.toggleBold())}
+        active={editor.isActive("bold")}
+        onPress={command((c) => c.toggleBold())}
       >
         <span className="font-bold">B</span>
       </Button>
       <Button
         tag="İtalik"
-        aktif={editor.isActive("italic")}
-        onPress={komut((c) => c.toggleItalic())}
+        active={editor.isActive("italic")}
+        onPress={command((c) => c.toggleItalic())}
       >
         <span className="font-serif italic">I</span>
       </Button>
       <Button
         tag="Altı çizili"
-        aktif={editor.isActive("underline")}
-        onPress={komut((c) => c.toggleUnderline())}
+        active={editor.isActive("underline")}
+        onPress={command((c) => c.toggleUnderline())}
       >
         <span className="underline">U</span>
       </Button>
       <Button
         tag="Üstü çizili"
-        aktif={editor.isActive("strike")}
-        onPress={komut((c) => c.toggleStrike())}
+        active={editor.isActive("strike")}
+        onPress={command((c) => c.toggleStrike())}
       >
         <span className="line-through">S</span>
       </Button>
 
-      <Ayirici />
+      <Divider />
 
       <ColorPicker
         tag="Yazı rengi"
         colors={COLORS}
-        value={stil.color || null}
-        onSec={(v) =>
+        value={style.color || null}
+        onPick={(v) =>
           v
             ? editor.chain().focus().setColor(v).run()
             : editor.chain().focus().unsetColor().run()
@@ -84,9 +84,9 @@ export function EditorToolbar({ editor }) {
 
       <ColorPicker
         tag="Vurgu rengi"
-        colors={VURGULAR}
+        colors={HIGHLIGHTS}
         value={editor.getAttributes("highlight").color || null}
-        onSec={(v) =>
+        onPick={(v) =>
           v
             ? editor.chain().focus().setHighlight({ color: v }).run()
             : editor.chain().focus().unsetHighlight().run()
@@ -95,7 +95,7 @@ export function EditorToolbar({ editor }) {
         <span className="leading-none">▨</span>
       </ColorPicker>
 
-      <Ayirici />
+      <Divider />
 
       {/* Yazı tipleri GRUPLU: on beş ad düz bir liste hâlinde okunmuyor.
           Her seçenek kendi yazı tipiyle çiziliyor, yani seçmeden önce
@@ -103,7 +103,7 @@ export function EditorToolbar({ editor }) {
       <select
         aria-label="Yazı tipi"
         title="Yazı tipi"
-        value={stil.fontFamily || ""}
+        value={style.fontFamily || ""}
         onChange={(e) =>
           e.target.value
             ? editor.chain().focus().setFontFamily(e.target.value).run()
@@ -112,9 +112,9 @@ export function EditorToolbar({ editor }) {
         className={BOX + " w-[6.5rem]"}
       >
         <option value="">Yazı tipi</option>
-        {[...new Set(FONT_FAMILIES.map((y) => y.grup))].map((grup) => (
-          <optgroup key={grup} label={grup}>
-            {FONT_FAMILIES.filter((y) => y.grup === grup).map((y) => (
+        {[...new Set(FONT_FAMILIES.map((y) => y.group))].map((group) => (
+          <optgroup key={group} label={group}>
+            {FONT_FAMILIES.filter((y) => y.group === group).map((y) => (
               <option
                 key={y.value}
                 value={y.value}
@@ -130,7 +130,7 @@ export function EditorToolbar({ editor }) {
       <select
         aria-label="Yazı boyutu"
         title="Yazı boyutu"
-        value={stil.fontSize || ""}
+        value={style.fontSize || ""}
         onChange={(e) =>
           e.target.value
             ? editor.chain().focus().setFontSize(e.target.value).run()
@@ -146,7 +146,7 @@ export function EditorToolbar({ editor }) {
         ))}
       </select>
 
-      <Ayirici />
+      <Divider />
 
       {/* BAŞLIK SEVİYESİ. Yapıştırılan makalenin başlıkları artık
           korunuyor; önce düz paragrafa düşüyorlardı. */}
@@ -181,56 +181,56 @@ export function EditorToolbar({ editor }) {
         ))}
       </select>
 
-      <Ayirici />
+      <Divider />
 
       <Button
         tag="Noktalı liste"
-        aktif={editor.isActive("bulletList")}
-        onPress={komut((c) => c.toggleBulletList())}
+        active={editor.isActive("bulletList")}
+        onPress={command((c) => c.toggleBulletList())}
       >
         ≔
       </Button>
       <Button
         tag="Numaralı liste"
-        aktif={editor.isActive("orderedList")}
-        onPress={komut((c) => c.toggleOrderedList())}
+        active={editor.isActive("orderedList")}
+        onPress={command((c) => c.toggleOrderedList())}
       >
         1.
       </Button>
 
       <Button
         tag="Yapılacaklar listesi"
-        aktif={editor.isActive("taskList")}
-        onPress={komut((c) => c.toggleTaskList())}
+        active={editor.isActive("taskList")}
+        onPress={command((c) => c.toggleTaskList())}
       >
         ☑
       </Button>
 
-      <Ayirici />
+      <Divider />
 
       <Button
         tag="Alıntı"
-        aktif={editor.isActive("blockquote")}
-        onPress={komut((c) => c.toggleBlockquote())}
+        active={editor.isActive("blockquote")}
+        onPress={command((c) => c.toggleBlockquote())}
       >
         ❝
       </Button>
       <Button
         tag="Satır içi kod"
-        aktif={editor.isActive("code")}
-        onPress={komut((c) => c.toggleCode())}
+        active={editor.isActive("code")}
+        onPress={command((c) => c.toggleCode())}
       >
         <span className="font-mono">{"<>"}</span>
       </Button>
       <Button
         tag="Kod bloğu"
-        aktif={editor.isActive("codeBlock")}
-        onPress={komut((c) => c.toggleCodeBlock())}
+        active={editor.isActive("codeBlock")}
+        onPress={command((c) => c.toggleCodeBlock())}
       >
         <span className="font-mono">{"{}"}</span>
       </Button>
 
-      <Ayirici />
+      <Divider />
 
       {/* BAĞLANTI. Spec'te yazılıydı ama düğmesi yoktu: yapıştırılan
           linkler çalışıyor, elle link eklenemiyordu.
@@ -240,7 +240,7 @@ export function EditorToolbar({ editor }) {
           olarak bir pencere açmak, kazancından çok yer kaplıyor. */}
       <Button
         tag="Bağlantı"
-        aktif={editor.isActive("link")}
+        active={editor.isActive("link")}
         onPress={(e) => {
           e.preventDefault();
 
@@ -249,10 +249,10 @@ export function EditorToolbar({ editor }) {
             return;
           }
 
-          const simdiki = editor.getAttributes("link").href || "";
+          const current = editor.getAttributes("link").href || "";
           const address = window.prompt(
             "Bağlantı adresi (http:// ya da https://)",
-            simdiki,
+            current,
           );
           if (address === null) return;
 
@@ -291,22 +291,22 @@ export function EditorToolbar({ editor }) {
         ))}
       </select>
 
-      <Ayirici />
+      <Divider />
 
-      <Button tag="Biçimi temizle" onPress={komut((c) => c.unsetAllMarks())}>
+      <Button tag="Biçimi temizle" onPress={command((c) => c.unsetAllMarks())}>
         ⌫
       </Button>
       <Button
         tag="Geri al"
-        onPress={komut((c) => c.undo())}
-        pasif={!editor.can().undo()}
+        onPress={command((c) => c.undo())}
+        inactive={!editor.can().undo()}
       >
         ↶
       </Button>
       <Button
         tag="Yinele"
-        onPress={komut((c) => c.redo())}
-        pasif={!editor.can().redo()}
+        onPress={command((c) => c.redo())}
+        inactive={!editor.can().redo()}
       >
         ↷
       </Button>
@@ -317,25 +317,25 @@ export function EditorToolbar({ editor }) {
 const BOX =
   "h-7 rounded-lg border border-line bg-white px-1 text-xs text-muted";
 
-function Ayirici() {
+function Divider() {
   return <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-line" />;
 }
 
-function Button({ tag, aktif, pasif, onPress, children }) {
+function Button({ tag, active, inactive, onPress, children }) {
   return (
     <button
       type="button"
       aria-label={tag}
-      aria-pressed={aktif === undefined ? undefined : aktif}
+      aria-pressed={active === undefined ? undefined : active}
       title={tag}
-      disabled={pasif}
+      disabled={inactive}
       // onMouseDown, onClick DEĞİL: tıklama odağı editörden alırsa seçim
       // kaybolur ve araç uygulanacak bir şey bulamaz.
       onMouseDown={onPress}
       className={
         "h-7 min-w-[1.75rem] rounded-lg px-1.5 text-xs transition-colors " +
         "disabled:opacity-35 " +
-        (aktif ? "bg-accentSoft text-accent" : "text-muted hover:bg-card")
+        (active ? "bg-accentSoft text-accent" : "text-muted hover:bg-card")
       }
     >
       {children}
