@@ -1,12 +1,12 @@
-# SmartNots surekli entegrasyon hatti.
+# SmartNots sürekli entegrasyon hattı.
 #
-# README'de "testler geciyor" yaziyor; bu dosya o iddianin KANITI.
-# Kanitlanmayan bir iddia, depoya bakan birinin dogrulamak icin her seyi
-# kendi makinesine kurmasini gerektirir.
+# README'de "testler geçiyor" yazıyor; bu dosya o iddianın KANITI.
+# Kanıtlanmayan bir iddia, depoya bakan birinin doğrulamak için her şeyi
+# kendi makinesine kurmasını gerektirir.
 #
-# UC IS AYRI: biri kirmizi olunca hangisinin kirildigi tek bakista
-# gorunsun. Tek isde toplansaydi "CI kirmizi" demek "bir yer kirildi"
-# demekten oteye gecmezdi.
+# ÜÇ İŞ AYRI: biri kırmızı olunca hangisinin kırıldığı tek bakışta
+# görünsün. Tek işte toplansaydı "CI kırmızı" demek "bir yer kırıldı"
+# demekten öteye geçmezdi.
 
 name: CI
 
@@ -16,8 +16,8 @@ on:
   pull_request:
     branches: [main]
 
-# Ayni dal icin ust uste kosu baslarsa eskisi IPTAL ediliyor: ard arda
-# itilen commit'ler sirada beklemesin.
+# Aynı dal için üst üste koşu başlarsa eskisi İPTAL ediliyor: ard arda
+# itilen commit'ler sırada beklemesin.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -34,12 +34,12 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          # Surum go.mod'dan okunuyor: iki yerde yazilsaydi biri unutulurdu.
+          # Sürüm go.mod'dan okunuyor: iki yerde yazılsaydı biri unutulurdu.
           go-version-file: smartnots/backend/go.mod
           cache-dependency-path: smartnots/backend/go.sum
 
-      # gofmt AYRI ADIM ve ilk: bicimlendirme kirikligi derlemeden once
-      # gorunsun, testlerin arkasinda kaybolmasin.
+      # gofmt AYRI ADIM ve ilk: biçimlendirme kırıklığı derlemeden önce
+      # görünsün, testlerin arkasında kaybolmasın.
       - name: gofmt
         working-directory: smartnots/backend
         run: |
@@ -54,11 +54,11 @@ jobs:
         working-directory: smartnots/backend
         run: go vet ./...
 
-      # Depo testleri testcontainers ile GERCEK MongoDB kaldiriyor.
-      # ubuntu-latest kosucusunda Docker hazir geliyor, ek kurulum yok.
+      # Depo testleri testcontainers ile GERÇEK MongoDB kaldırıyor.
+      # ubuntu-latest koşucusunda Docker hazır geliyor, ek kurulum yok.
       #
-      # -timeout 40m SART: varsayilan 10 dakika ve notes depo paketi
-      # konteyner soguk baslarken onu asiyor.
+      # -timeout 40m ŞART: varsayılan 10 dakika ve notes depo paketi
+      # konteyner soğuk başlarken onu aşıyor.
       - name: go test
         working-directory: smartnots/backend
         run: go test ./... -timeout 40m
@@ -75,9 +75,9 @@ jobs:
           cache: npm
           cache-dependency-path: smartnots/frontend/package-lock.json
 
-      # npm ci, npm install DEGIL: kilit dosyasina birebir uyuyor.
-      # install surumleri yeniden cozerdi ve CI yerelden farkli bir agacla
-      # kosardi.
+      # npm ci, npm install DEĞİL: kilit dosyasına birebir uyuyor.
+      # install sürümleri yeniden çözerdi ve CI yerelden farklı bir ağaçla
+      # koşardı.
       - name: npm ci
         working-directory: smartnots/frontend
         run: npm ci
@@ -105,9 +105,9 @@ jobs:
           go-version-file: smartnots/backend/go.mod
           cache-dependency-path: smartnots/backend/go.sum
 
-      # govulncheck Go ekibinin kendi araci: kodun GERCEKTEN cagirdigi
-      # yollardaki acikları soyluyor, yalnizca "bu surumde acik var"
-      # demiyor. Yanlis alarm orani bu yuzden dusuk.
+      # govulncheck Go ekibinin kendi aracı: kodun GERÇEKTEN çağırdığı
+      # yollardaki açıkları söylüyor, yalnızca "bu sürümde açık var"
+      # demiyor. Yanlış alarm oranı bu yüzden düşük.
       - name: govulncheck
         working-directory: smartnots/backend
         run: |
@@ -120,9 +120,9 @@ jobs:
           cache: npm
           cache-dependency-path: smartnots/frontend/package-lock.json
 
-      # Uretim bagimliliklari KIRMIZI yapar; gelistirme bagimliliklarindaki
-      # acik uyari olarak gecilir (`|| true`). Ikisi ayri cunku gelistirme
-      # paketleri kullanicinin tarayicisina hic inmiyor.
+      # Üretim bağımlılıkları KIRMIZI yapar; geliştirme bağımlılıklarındaki
+      # açık uyarı olarak geçilir (`|| true`). İkisi ayrı çünkü geliştirme
+      # paketleri kullanıcının tarayıcısına hiç inmiyor.
       - name: npm audit (üretim)
         working-directory: smartnots/frontend
         run: npm audit --omit=dev
