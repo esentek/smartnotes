@@ -62,9 +62,19 @@ type Config struct {
     Server   Server   `mapstructure:"server"`
     Database Database `mapstructure:"database"`
     Log      Log      `mapstructure:"log"`
+    Auth     Auth     `mapstructure:"auth"`     // sonradan eklendi
+    Files    Files    `mapstructure:"files"`    // sonradan eklendi
     Secrets  Secrets  `mapstructure:"-"`
 }
 ```
+
+ADR dört davranış bölümü öngörmüştü; **altı oldu**. `Auth` oturum ve posta
+ayarlarını topluyor ([ADR-0029](0029-oturum-jwt-ve-doner-yenileme.md),
+[ADR-0030](0030-acik-kayit-ve-eposta-dogrulama.md),
+[ADR-0037](0037-posta-gonderimi.md)), `Files` resim deposunu
+([ADR-0033](0033-resim-deposu.md)). Bölüm eklemek bu ADR'nin kuralını
+bozmuyor: ikisi de davranış, ikisi de `config.yaml`'da, ikisinin de sırrı
+`Secrets`'ta.
 
 `Secrets` alanı `mapstructure:"-"` taşır: o bölüm **dosyadan hiç okunmaz**.
 Etiket bir anlaşma değil, bir engel — yanlışlıkla `config.yaml`'a yazılan bir sır
@@ -88,6 +98,24 @@ da yok. Bu yüzden her sır `v.BindEnv` ile adıyla bağlanır:
 ```go
 v.BindEnv("secrets.mongo_uri", "MONGO_URI")
 ```
+
+Bugün dört sır var ve bağlama tek bir tablo üzerinden dönüyor, tek tek
+yazılmıyor:
+
+| `Secrets` alanı | Ortam değişkeni | Ne |
+|---|---|---|
+`MongoURI` | `MONGO_URI` | veritabanı bağlantı dizgisi, şifre içeriyor |
+`JWTSecret` | `AUTH_JWT_SECRET` | erişim jetonunun imza anahtarı (ADR-0029) |
+`SMTPUsername` | `AUTH_SMTP_USERNAME` | posta sunucusu kullanıcı adı (ADR-0037) |
+`SMTPPassword` | `AUTH_SMTP_PASSWORD` | posta sunucusu şifresi (ADR-0037) |
+
+Adlar bu ADR'nin "yolun büyük harfli hâli" kuralını izliyor: üçü
+`auth.` bölümünün altında olduğu için `AUTH_` önekini taşıyor. `MONGO_URI`
+istisna — `database.` altında değil, kendi başına duruyor, çünkü viper'ın
+bağlantı dizgisi için bir davranış karşılığı yok.
+
+Bağlama başarısız olursa hata dönüyor ve uygulama açılmıyor — sessizce boş
+sırla devam etmiyor.
 
 **Öncelik sırası:** ortam değişkeni > `config.yaml` > kodda yazılı varsayılan.
 Ortamın kazanması gerekiyor çünkü konteyner kurulumunda tek müdahale yolu o.
@@ -191,3 +219,10 @@ yok. Gerekirse ayrı bir karar olur.
 
 - `config.yaml`'ın `embed.FS` ile binary'ye gömülüp gömülmeyeceği. Gömülürse tek
   dosya dağıtım kolaylaşır ama ayar değiştirmek yeniden derleme ister.
+
+  **Kod şöyle bağladı — gömülmedi.** `embed` hiçbir yerde kullanılmıyor.
+  `config.yaml` Docker imajına kopyalanıyor ve `CONFIG_DIR` ile gösteriliyor
+  ([ADR-0028](0028-derleme-ve-calistirma.md)). Gömülmemesinin sebebi bu ADR'nin
+  kendi kuralı: ortam değişkeni her ayarı ezebiliyor, dolayısıyla dosya
+  değişmeden de davranış değiştirilebiliyor — gömmenin getireceği kolaylık
+  zaten var.

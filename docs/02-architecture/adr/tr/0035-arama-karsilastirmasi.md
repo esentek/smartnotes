@@ -106,8 +106,9 @@ Beş kural:
    yürürlükte; bu ADR yalnız veritabanı tarafındaki mekanizmayı
    söylüyor.
 
-   İstemcide iki yerde dile duyarlı katlama yapılıyor ve ikisi de
-   `toLocaleLowerCase("tr")` kullanıyor — `toLowerCase()` DEĞİL. Fark
+   İstemcide dile duyarlı katlama **iki iş** için, üç dosyada yapılıyor
+   (`notes/highlight.js`, `notes/SearchBox.jsx`, `notes/SearchPage.jsx`) ve
+   hepsi `toLocaleLowerCase("tr")` kullanıyor — `toLowerCase()` DEĞİL. Fark
    önemli: `toLowerCase()` Türkçe'yi bilmiyor ve ADR-0034'ün
    yasakladığı işlev o; `toLocaleLowerCase("tr")` ise dile duyarlı,
    `localeCompare(a, b, "tr")` ile aynı aileden.

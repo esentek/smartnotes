@@ -60,8 +60,8 @@ tarayıcılarda en katı olanla değil ilkiyle değerlendiriliyor.
 ### 2. CSP satır içi script'e izin VERMEZ, satır içi stile verir
 
 ```
-script-src 'self'                      satir ici script CALISMIYOR
-style-src  'self' 'unsafe-inline'      satir ici stil CALISIYOR
+script-src 'self'                      satır içi script ÇALIŞMIYOR
+style-src  'self' 'unsafe-inline'      satır içi stil ÇALIŞIYOR
 ```
 
 **Script tarafında taviz yok.** Bir HTML enjeksiyonu açığı bulunsa bile

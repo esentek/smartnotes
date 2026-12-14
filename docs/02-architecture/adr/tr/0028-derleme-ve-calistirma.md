@@ -37,6 +37,15 @@ baştan yazıyor; yanlış giden bir adımdan dönmenin yolu olmalı.
 
 Derlenmiş çıktı depoya girmez.
 
+> Bugünkü liste dört satır daha taşıyor ve her biri sonradan eklendi:
+> `smartnots/.env` (sırların gerçek yeri — kök `.env` değil),
+> `smartnots/backend/server` (Linux'ta derlenen uzantısız ikili, `*.exe`
+> yakalamıyor), `smartnots/.data/` (MongoDB'nin kalıcı birimi) ve
+> `referans/` (öğrenme için tutulan dış projeler; yayımlanmıyor).
+>
+> `.env` hiçbir zaman commit edilmedi — git geçmişinde gizli dosya adı
+> taşıyan tek bir kayıt yok.
+
 ### Çalıştırma
 
 **`docker compose up` ile ayağa kalkar.** Üç servis: `mongo`, `api`, `web`.
@@ -72,6 +81,16 @@ sırayla koşturur ve ilk hatada durur.
 **Semantic versioning** ve `CHANGELOG.md`. İlk sürüm `0.2.1`'de; bu yeniden
 yazım `0.3.0` olur — davranış korunuyor, yapı değişiyor.
 
+> **`1.0.0` oldu, `0.3.0` değil.** Sebep: yeniden yazım "davranış korunuyor"
+> varsayımıyla planlanmıştı ama öyle olmadı. Zengin metin
+> ([ADR-0032](0032-zengin-metin-govde.md)), bölüm
+> ([ADR-0036](0036-not-bolumleri.md)), arama
+> ([ADR-0035](0035-arama-karsilastirmasi.md)), resim
+> ([ADR-0033](0033-resim-deposu.md)), açık kayıt
+> ([ADR-0030](0030-acik-kayit-ve-eposta-dogrulama.md)) ve hesap yönetimi
+> eklendi; uç sayısı 25'ten 60'a çıktı
+> ([ADR-0022](0022-api-sozlesmesi.md)). Bu bir yama değil, ilk tam sürüm.
+
 Sürüm numarası ayrıca `/health/live` yanıtında döner ve her log kaydına eklenir
 ([ADR-0018](0018-log.md)).
 
@@ -101,6 +120,16 @@ Dört adımı her gönderimde otomatik koşturmak.
 
 Elenmedi, **ertelendi**. Depo henüz uzak bir kaynağa bağlı değil. Bağlandığında
 `scripts/kontrol.ps1` ile aynı adımları koşturan bir iş akışı yazılır.
+
+> **Yazıldı.** `.github/workflows/ci.yml` üç iş çalıştırıyor: `backend`
+> (`gofmt` · `go vet` · `go test ./... -timeout 40m`), `frontend`
+> (`npm ci` · `prettier --check` · `vitest` · `build`) ve `guvenlik`
+> (`govulncheck` · `npm audit`). Gerekçesi
+> [ADR-0038](0038-guvenlik-basliklari-ve-tarama.md) içinde.
+>
+> `scripts/kontrol.ps1` kaldırılmadı: yerel döngü hâlâ onunla koşuyor.
+> İkisinin aynı adımları çalıştırması bilinçli bir tekrar — yerelde geçmeyen
+> bir şeyin CI'da da geçmemesi isteniyor.
 
 ### `golangci-lint`
 
@@ -136,3 +165,13 @@ derlenmiş dosya hangi kaynaktan geldiği belirsiz.
 
 - Çok aşamalı Docker derlemesinin (multi-stage build) kullanılıp kullanılmayacağı.
   İmaj boyutunu küçültüyor; ilk sürümde zaten vardı.
+
+  **Kod şöyle bağladı — kullanıldı, ikisinde de.** Arka uç
+  `golang:1.26.12-alpine` içinde derlenip `alpine:3.21` üzerine kopyalanıyor;
+  istemci `node:22-alpine` içinde derlenip `nginx:alpine` üzerine kopyalanıyor.
+  Sonuç: çalışan imajda ne Go araç zinciri ne `node_modules` var.
+
+  Bir tutarsızlık duruyor: Go imajı yama düzeyinde sabit (`1.26.12`)
+  ([ADR-0038](0038-guvenlik-basliklari-ve-tarama.md)) ama `node:22-alpine` ve
+  `nginx:alpine` kayan etiketler. İkisi de yalnız **derleme** ve **sunum**
+  aşamasında; yine de aynı gerekçe oraya da uygulanabilir.

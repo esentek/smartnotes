@@ -1,5 +1,16 @@
 # ADR-0023 — Dosya başlığı kuralı
 
+> **Bir maddesi [ADR-0039](0039-dosya-basligi-kapsami.md)'a taşındı:** başlığın
+> **kapsamı**. "Her kod dosyasının başında" yerine "her **üretim** dosyasının
+> başında" geçti; `*_test.go` dosyaları başlık taşımıyor, düz bir açıklama
+> yorumuyla başlıyor. Sebep: aşağıdaki altı `ROL` değerinden hiçbiri bir test
+> dosyasına uymuyor.
+>
+> Bu ADR'nin **geri kalanı yürürlükte**: başlığın biçimi, altı `ROL` değeri,
+> `KALIP` satırı, boş satır zorunluluğu ve teknik gerekçesi, başlığın Türkçe
+> yazılması, klasör adlarının mimari terim taşımaması. Üretim tarafında kural
+> aynen sıkı — 118 dosyanın 118'i başlık taşıyor. Gövdeye dokunulmadı.
+
 - **Durum:** Kabul edildi
 - **Tarih:** 2026-12-07
 - **Karar sahibi:** Yazılım geliştirici
@@ -113,7 +124,8 @@ kural yazılı, yaptırım yok.
 
 **Bedeli**
 
-- Her dosyaya dört-beş satır. Yüz dosyada beş yüz satır yorum.
+- Her üretim dosyasına dört-beş satır. 118 dosyada yaklaşık beş yüz satır
+  yorum.
 - Dosyanın rolü değişirse başlığın güncellenmesi gerekiyor; güncellenmezse
   yanıltıyor.
 - Boş satır kuralı unutulursa `gofmt` başlığı bozuyor ve niçin bozulduğu belli
@@ -122,3 +134,13 @@ kural yazılı, yaptırım yok.
 **Koda bırakılan**
 
 - Başlık varlığının `archcheck` ile zorlanıp zorlanmayacağı.
+
+  **Kod şöyle bağladı — zorlanmadı.** Başlığı denetleyen hiçbir test yok.
+  Pratikte kuralın tuttuğu görülüyor (118 üretim dosyasının 118'i başlık
+  taşıyor), ama bu bir yaptırım değil, bir alışkanlık.
+
+  **Bu madde hâlâ açık.** Yazılmamış olmasının bir maliyeti var: yeni eklenen
+  bir dosyanın başlığı unutulursa hiçbir şey hata vermiyor. Yazılmasının bir
+  maliyeti de var: denetleyici "başlık var mı" diye bakabilir ama "başlık
+  **doğru** mu" diye bakamaz — yanlış `ROL` yazan bir dosya testten geçer. Bu
+  ADR'nin "güncellenmezse yanıltıyor" dediği asıl risk denetlenemiyor.

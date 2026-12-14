@@ -38,9 +38,22 @@ Bölme ölçütü: bir dosya bir bileşen. Bileşen bir iş yapar.
 **`api.js` yeniden yazılır.** Yeni uç adreslerine ve `camelCase` alan adlarına
 uyar ([ADR-0022](0022-api-sozlesmesi.md)).
 
+> Bugünkü yeri `frontend/src/api/client.js`. Tek bir `BASE = "/api/v1"` sabiti
+> ve tek bir istek fonksiyonu var; jeton yenileme de orada, çağıranlar
+> görmüyor ([ADR-0029](0029-oturum-jwt-ve-doner-yenileme.md)).
+
 **Metin biçimlendirme saf fonksiyon olur** ve ayrı dosyada durur
 ([ADR-0021](0021-istemci-guvenligi.md)). Test edilebilir olması güvenlik
 gerekçesiyle zorunlu.
+
+> **Bu madde [ADR-0032](0032-zengin-metin-govde.md) ile düştü.** Elle yazılan
+> biçimlendirici yerine TipTap/ProseMirror editörü geldi; biçimlendirme artık
+> bir ayrıştırma işi değil, editörün ürettiği belge ağacı. Güvenlik gerekçesi
+> ise yerini korudu ve iki yere dağıldı: sunucu tarafında
+> `domain/document.go` beyaz listesi, istemci tarafında
+> `notes/editorSchema.js` — ikisi aynı kümeyi tanımlıyor ve
+> `editorSchema.test.js` Go kaynağını okuyup ikisinin ayrışmadığını
+> doğruluyor.
 
 **`desktop/` ve `mobile/` birer `README.md` taşır**, başka hiçbir şey. İçerik
 şudur: bu yüzey henüz yok, teknoloji seçilmedi, seçildiğinde ayrı bir ADR
@@ -115,3 +128,22 @@ ayrışır ve iki yerde bakım gerektirir.
 
 - `frontend/` içindeki klasör yapısı: bileşen başına dosya mı, özellik başına
   klasör mü. İkincisi büyüdükçe daha iyi; kod yazılırken karara bağlanacak.
+
+  **Kod şöyle bağladı — ikisi birden.** Özellik başına klasör, klasörün içinde
+  bileşen başına dosya:
+
+  ```
+  frontend/src/
+    api/        client.js — tek istek fonksiyonu
+    auth/       AuthProvider, oturum durumu
+    notes/      not, açıklama, iplik, bölüm, arama, resim, dil notu
+    topics/     konu başlığı ağacı ve diyalogları
+    pages/      tam sayfa ekranlar: giriş, kayıt, hesap, şifre sıfırlama
+    ui/         ortak parçalar: tema, düğme, perde, kenar çubuğu
+    test/       test yardımcıları
+  ```
+
+  `notes/` en kalabalık klasör (44 dosya) çünkü yetenek oraya yığıldı. ADR'nin
+  dediği gibi "büyüdükçe daha iyi" olan ayrım tuttu: bir bölüm kutusunu
+  değiştirmek için `SectionBox.jsx` açılıyor, 696 satırlık dosya değil.
+  `App.jsx` tamamen kalktı; yerinde `main.jsx` ve `routes.jsx` var.

@@ -73,6 +73,13 @@ Dört kural:
    UYGULANMAZ.** Ayar değerleri, log seviyeleri, protokol dizeleri gibi
    ASCII sabitlerde serbesttir — oralarda kullanıcı metni yoktur.
 
+   **Bu kural bugün birebir tutuyor.** Üretim kodunda `ToLower` geçen
+   dokuz yer var ve hepsi kurala uyuyor: altısı yapılandırma ve log
+   seviyesi çözümlemesi (`pkg/config`, `pkg/logger`), ikisi kuralı
+   *anlatan* yorum satırı (`note.go`, `paste_parser.go` — "burada
+   KULLANILMIYOR, çünkü..."), biri de aşağıda yazılı e-posta istisnası.
+   Kullanıcının yazdığı başka hiçbir metne uygulanmıyor.
+
 2. **Veritabanındaki karşılaştırma collation ile yapılır:**
 
    ```
@@ -85,6 +92,20 @@ Dört kural:
 
    Collation **index üzerinde** tanımlanır, yalnız sorguda değil:
    tekillik sorgu kodunun değil index'in garantisidir.
+
+   Kodda tek yerde ve adıyla duruyor
+   (`infrastructure/topic_repository.go`):
+
+   ```go
+   const (
+       nameCollationLocale   = "tr"
+       nameCollationStrength = 2
+   )
+   ...
+   SetUnique(true).
+   SetName("user_parent_name_unique").
+   SetCollation(&options.Collation{ ... })
+   ```
 
 3. **`strings.EqualFold` yalnız bir tarafı ASCII sabit olan
    karşılaştırmada kullanılır** — şema öneki, statü değeri, başlık adı

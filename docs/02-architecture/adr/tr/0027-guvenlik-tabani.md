@@ -3,8 +3,18 @@
 > **ADR-0038 iki açık soruyu kapattı.** Bu ADR'nin "koda bırakılan"
 > başlığı altında duran iki madde — güvenlik başlıkları ve `gosec` /
 > `govulncheck`'in derleme adımına girip girmeyeceği — karara bağlandı:
-> [ADR-0038](0038-guvenlik-basliklari-ve-tarama.md). Bu ADR'nin 29
-> kuralı aynen yürürlükte; hiçbiri düşmedi.
+> [ADR-0038](0038-guvenlik-basliklari-ve-tarama.md). Bu ADR'nin **42** kuralı
+> aynen yürürlükte; hiçbiri düşmedi. (Kural 1–29 ilk yazımda, 30–42
+> [ADR-0029](0029-oturum-jwt-ve-doner-yenileme.md) ve
+> [ADR-0030](0030-acik-kayit-ve-eposta-dogrulama.md) ile eklendi.)
+>
+> **Beş kuralın karşılığı kodda henüz yok**, çünkü paylaşım ve video gömme
+> sürüm 1'e girmedi: 5, 6 (paylaşılan notun salt okunur okunması) ve 20
+> (`iframe` adresi). Kurallar yürürlükte; o özellikler yazıldığı gün
+> uyulacak. Kural 17'nin uygulanma biçimi ise değişti —
+> [ADR-0032](0032-zengin-metin-govde.md): kullanıcı metni elle ayrıştırılmıyor,
+> editörün ürettiği belge ağacı sunucuda beyaz listeye göre temizleniyor.
+> Kuralın amacı (HTML metni üretilmemesi) korundu.
 
 - **Durum:** Kabul edildi
 - **Tarih:** 2026-12-07
@@ -65,8 +75,13 @@ gerekçesiyle duruyor.
     kod yazılmaz ([ADR-0020](0020-disa-ag-cagrisi-yasagi.md)).
 14. Uygulama içinden dil modeli API'si çağrılmaz
     ([ADR-0020](0020-disa-ag-cagrisi-yasagi.md)).
-15. 13 ve 14 testle zorlanır: `modules/` ağacında `http.Client`, `http.Get`,
-    `http.NewRequest` geçerse test kırmızıya düşer.
+15. 13 ve 14 testle zorlanır. **Yaptırım dizge taraması değil import yasağı
+    oldu:** `modules/arch_test.go` içindeki `forbidOutboundNetwork()`,
+    `modules/` ağacının her katmanında `net/http` ve `net/url` import'unu
+    yasaklıyor. Paket import edilemiyorsa hiçbir fonksiyonu çağrılamıyor
+    ([ADR-0020](0020-disa-ag-cagrisi-yasagi.md)). Tek izinli delik posta
+    gönderimi ve onun da ayrı bir nöbetçisi var
+    (`TestSMTPLivesInExactlyOneFile`, [ADR-0037](0037-posta-gonderimi.md)).
 
 ### İstemci
 
@@ -171,8 +186,26 @@ yakalayamıyor. Proje mantığına özgü kurallar.
 
 - Kod yazarken okunacak tek liste var.
 - Her kuralın gerekçesi atıfla bulunabiliyor.
-- Üç kural (15, 16, 29) yaptırımı olan kurallar — testle ya da süreçle
-  zorlanıyor.
+- Yaptırımı olan kural sayısı arttı. Bugün testle zorlanan kurallar:
+
+  | Kural | Nöbetçi test |
+  |---|---|
+  1 (korunan uç) | `cmd/server/notes_guard_test.go` — açık kalmış önek arar |
+  2 (sahiplik filtresi) | her kaynak için ayrı sahiplik testi (ADR-0019) |
+  13, 14 (dışa çağrı) | `TestLayerRules` → `forbidOutboundNetwork` |
+  16 (`innerHTML`) | `frontend/src/security.test.jsx` |
+  22 (sır log'a girmez) | `TestMainDoesNotLogTheSecret` |
+  26 (zorunlu ayar) | `TestMissingJWTSecretRefusesToStart` |
+  31 (yalnız HS256) | `TestUnexpectedAlgorithmIsRejected` |
+  33 (anahtar uzunluğu) | `TestShortSecretIsRefused` |
+  37 (beş deneme) | `TestVerificationRejectsAttemptAfterLimit`, `TestCodeDiesAfterAttemptLimit` |
+  41 (`dev` kipi üretimde yasak) | `TestDevVerificationModeIsRefusedInProduction` |
+  30 (`Secure` çerez) | `TestInsecureCookieIsRefusedInProduction` |
+  — (posta tek dosyada) | `TestSMTPLivesInExactlyOneFile` |
+  — (güvenlik başlıkları) | `pkg/httpserver/security_headers_test.go` |
+
+  Kural 29 (proposal'da olmayan `MUST` spec'e girmez) süreçle zorlanıyor,
+  testle değil.
 
 **Bedeli**
 

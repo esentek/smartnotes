@@ -117,3 +117,16 @@ Klasik DDD yerleşimi ve ilk sürümün yaptığı. Ayrıntılı gerekçe
 - `archcheck`'in yasaklı paket listesi: `domain/` için beyaz liste mi (yalnız
   şunlar serbest) yoksa kara liste mi (şunlar yasak) tutulacak. Beyaz liste daha
   güvenli ama bakımı sıkı; kod yazılırken karara bağlanacak.
+
+  **Kod şöyle bağladı — kara liste.** Kural `modules/arch_test.go` içinde dört
+  satır: `archcheck.ForbidThirdParty("context")` `domain/` için üçüncü parti her
+  paketi ve ek olarak `context`'i yasaklıyor; `archcheck.ForbidPrefixes(...)`
+  `application/` için fiber, mongo sürücüsü, zap, `pkg/httpserver`, `pkg/logger`,
+  `pkg/mongodb`, `golang-jwt` ve `x/crypto`'yu adıyla sayıyor;
+  `archcheck.Combine(...)` birden çok yasağı zincirliyor.
+
+  `domain/` için seçilen biçim kara liste ama etkisi beyaz listeye eşit:
+  `ForbidThirdParty` "üçüncü parti olan her şey" dediği için geriye yalnız
+  standart kütüphane kalıyor. Yani güvenliği beyaz listeden, bakım kolaylığı
+  kara listeden alınıyor — yeni bir kütüphane projeye girdiğinde `domain/`
+  kuralına dokunmak gerekmiyor.

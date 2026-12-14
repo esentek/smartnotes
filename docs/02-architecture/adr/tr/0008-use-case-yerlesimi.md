@@ -32,37 +32,53 @@ akışı tetikliyor.
 
 **İki klasör: `command/` ve `query/`.**
 
+Aşağıdaki liste `notes` modülünün bugünkü hâli. Paylaşım uçları yazılmadı
+(sürüm 1'de yok), dizin terimi `heading`'den `topic`'e geçti
+([ADR-0031](0031-konu-basligi-terimi.md)) ve bölüm, arama, resim ve dil notu
+sonradan eklendi:
+
 ```
-application/
-  command/        DURUM DEĞİŞTİRENLER
-    create_heading_handler.go
-    rename_heading_handler.go
-    move_heading_handler.go
-    delete_heading_handler.go
+notes/internal/application/
+  command/        DURUM DEĞİŞTİRENLER        (21 dosya, 36 handler)
+    create_topic_handler.go
+    rename_topic_handler.go
+    move_topic_handler.go
+    delete_topic_handler.go
     create_note_handler.go
-    update_note_content_handler.go
+    rename_note_handler.go
+    update_body_handler.go
     move_note_handler.go
-    change_note_status_handler.go
+    set_note_status_handler.go
     delete_note_handler.go
+    source_handlers.go                  not kaynağı ekleme / silme
     add_annotation_handler.go
     add_turn_handler.go
-    replace_turn_handler.go
+    update_turn_handler.go
     delete_turn_handler.go
-    delete_annotation_handler.go
-    add_tag_handler.go
-    remove_tag_handler.go
-    share_note_handler.go
-    unshare_note_handler.go
-    set_recipient_status_handler.go
-  query/          YALNIZ OKUYANLAR
-    get_tree_handler.go
+    form_handlers.go                    dil notu (ADR-0032)
+    tag_handlers.go                     etiket takma / çıkarma
+    create_section_handler.go
+    section_handlers.go                 bölüm başlık / gövde / sıra / silme
+    section_annotation_handlers.go      bölümün açıklama uçlarının tamamı
+    upload_image_handler.go
+  query/          YALNIZ OKUYANLAR          (11 dosya, 14 handler)
+    list_topics_handler.go
+    get_subtree_handler.go
     get_note_handler.go
-    list_annotations_handler.go
-    list_heading_tags_handler.go
-    get_tag_results_handler.go
-    list_shares_handler.go
-    list_shared_with_me_handler.go
+    list_notes_handler.go
+    count_notes_handler.go
+    get_desk_summary_handler.go
+    search_notes_handler.go
+    list_reading_statuses_handler.go
+    tag_queries.go                      etiket listesi / etiket sonuçları
+    section_queries.go                  bölüm listesi / bölüm / referans verenler
+    get_file_handler.go
 ```
+
+`identity` modülü aynı ağaçta ama küçük: `command/` altında 11 dosya 9
+handler, `query/` altında bir dosya bir handler
+(`get_current_user_handler.go`). İki dosya hiç handler taşımıyor —
+`code_consumer.go` ve `session_start.go` komutların paylaştığı yardımcılar.
 
 **Ayrım ölçütü tek ve mekanik:** handler veritabanına **yazıyorsa** `command/`,
 yalnız **okuyorsa** `query/`. Tartışma payı yok.
@@ -93,9 +109,15 @@ ayrışırlar ve istemci iki şekli ayrı ayrı çözmek zorunda kalır.
 
 | Handler | Uç | İş kuralı |
 |---|---|---|
-`UpdateNoteContentHandler` | `PATCH /notes/:id` | gövde değişirse açıklama hizalaması + onay |
-`MoveNoteHandler` | `PUT /notes/:id/heading` | hedef dizin sahipliği; statü korunur |
-`ChangeNoteStatusHandler` | `PUT /notes/:id/status` | dört değerden biri olmalı |
+`RenameNoteHandler` | `PATCH /notes/:id/title` | başlık boş olamaz |
+`UpdateBodyHandler` | `PATCH /notes/:id/body` | gövde değişirse açıklama hizalaması + onay |
+`MoveNoteHandler` | `PATCH /notes/:id/topic` | hedef dizin sahipliği; statü korunur |
+`SetNoteStatusHandler` | `PATCH /notes/:id/status` | dört değerden biri olmalı |
+
+Bölünme ADR'de üçe denmişti, kodda dörde çıktı: başlık ile gövde de ayrıldı,
+çünkü gövde yazmak açıklama hizalaması tetikliyor, başlık yazmak tetiklemiyor.
+Uçlar da `PUT` yerine `PATCH` oldu — hiçbiri kaydın tamamını değiştirmiyor
+([ADR-0022](0022-api-sozlesmesi.md)).
 
 **Bayrak parametresi yazılmaz.** `confirmSpanDelete bool` gibi davranışı
 dallandıran boolean, handler imzasına girmez. Onay bir istek alanıdır ve
@@ -157,7 +179,9 @@ okunabilir.
 
 **Bedeli**
 
-- Yirmi altı dosya. İlk sürümdeki iki dosyanın yerine.
+- Kırk dört handler dosyası (`notes` 32, `identity` 12), toplam 60 handler.
+  ADR yazıldığında yirmi altı dosya bekleniyordu; bölüm, arama, resim ve dil
+  notu yetenekleri eklenince sayı arttı. İlk sürümdeki iki dosyanın yerine.
 - Uç sayısı artıyor: `PATCH /notes/:id`'nin beş işi yerine üç ayrı uç. Mevcut
   React istemcisinin çağrı noktaları güncellenecek
   ([ADR-0022](0022-api-sozlesmesi.md)).
@@ -170,3 +194,14 @@ okunabilir.
 - Sahiplik kontrolünün ortak bir yardımcıya mı çıkacağı, yoksa her handler'ın
   kendi deposundan mı okuyacağı. İkincisi tekrar, birincisi bağ. Kod yazılırken
   karara bağlanacak ([ADR-0012](0012-kayit-sahipligi.md)).
+
+  **Kod ikiye böldü.** *Kimliği okumak* ortak yardımcıya çıktı:
+  `application/current_user.go` içindeki `UserIDFrom(ctx)` tek satır ve her
+  handler onu çağırıyor. *Sahiplik kontrolünün kendisi* handler'da kaldı:
+  her handler kullanıcı kimliğini kendi depo çağrısına parametre olarak
+  geçiriyor (`h.notes.FindByID(ctx, userID, req.ID)`).
+
+  Bölünmenin sebebi: kimliği context'ten okumak her handler'da birebir aynı ve
+  yanlış yapılırsa güvenlik açığı — tek yerde olması doğru. Sahiplik kontrolü
+  ise her handler'da farklı bir depoya soruyor; ortak yardımcıya çıkarılsaydı o
+  yardımcı bütün depoları tanımak zorunda kalırdı.

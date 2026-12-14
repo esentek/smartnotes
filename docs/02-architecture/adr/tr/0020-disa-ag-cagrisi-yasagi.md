@@ -93,6 +93,29 @@ YouTube'a gitmiyor. Bu özellik ilk proposal'da açıkça var ve kalıyor.
 genişletilir: `modules/` ağacında `http.Client`, `http.Get`, `http.NewRequest`
 geçen bir dosya varsa test kırmızıya düşer.
 
+> **Kodda dizge taraması yerine import yasağı kondu** — daha sıkı bir yaptırım.
+> `modules/arch_test.go` içindeki `forbidOutboundNetwork()` iki paketi birden
+> yasaklıyor:
+>
+> ```go
+> "net/http": "arka uç internete çıkmaz (ADR-0020); " +
+>     "sunucu tarafı için Fiber kullanılır",
+> "net/url":  "dışa ağ çağrısı yasak olduğu için adres çözümlemeye " +
+>     "ihtiyaç yok (ADR-0020)",
+> ```
+>
+> Dizge taramasından niçin daha iyi: `http.Get` yazmayan ama `net/http`
+> import eden bir dosya dizge taramasından geçerdi. Paket import edilemiyorsa
+> o paketin hiçbir fonksiyonu çağrılamıyor — yasak bütün biçimleri kapsıyor.
+> Yasak `api/`, `application/`, `infrastructure/` katmanlarının üçünde de
+> geçerli.
+>
+> [ADR-0037](0037-posta-gonderimi.md)'nin açtığı tek delik için ikinci bir
+> nöbetçi var: `TestSMTPLivesInExactlyOneFile`, `net/smtp` import eden tek
+> dosyanın `verification_sender_smtp.go` olduğunu doğruluyor ve o dosyanın
+> hâlâ yerinde durduğunu ayrıca kontrol ediyor — taşınsaydı test sessizce boş
+> geçer ve nöbetçi görevini bırakırdı.
+
 ## Neden diğerleri değil
 
 ### Başlık çekmeyi SSRF korumasıyla sürdürmek
@@ -159,3 +182,13 @@ olmayan bir kuralın ihlaliyle doğdu. Test ile konuyor.
 - Yasaklı dizge taramasının `pkg/archcheck` içine mi gireceği yoksa ayrı bir
   test mi olacağı. Aynı mekanizma olduğu için `archcheck` içinde durması
   mantıklı.
+
+  **Kod şöyle bağladı — `archcheck` mekanizmasının içinde.** Kuralın
+  *mantığı* `pkg/archcheck` içinde (`ForbidPrefixes`), kuralın *kendisi*
+  `modules/arch_test.go` içinde. Ayrım bilinçli: hangi paketin yasak olduğu bu
+  projenin kararı, denetleyicinin değil ([ADR-0005](0005-katmanlar.md)).
+
+  Tek istisna `net/smtp` nöbetçisi: o ayrı bir test olarak yazıldı, çünkü
+  `archcheck` katman bazlı çalışıyor ve buradaki soru katman değil **tek
+  dosya** — "`net/smtp`'yi yalnız şu dosya import edebilir" kuralı katman
+  diliyle ifade edilemiyor.

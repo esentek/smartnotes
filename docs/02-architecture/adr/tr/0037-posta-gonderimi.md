@@ -61,6 +61,12 @@ log'a yazılmaz, hata mesajında geçmez
 ([ADR-0027](0027-guvenlik-tabani.md)).
 
 **`smtp` kipinde bağlantı açılışta denenir.** Kurulamıyorsa uygulama açılmaz.
+
+Deneme **yapıcının içinde** yapılıyor: `NewSMTPVerificationSender` sunucuya
+bağlanıp kimlik doğruluyor, bağlantıyı kapatıyor ve ancak başarılıysa nesneyi
+dönüyor. Ayrı bir "sağlık kontrolü" adımı yazılmadı — yazılsaydı çağırmayı
+unutmak mümkün olurdu. Modül kurulumu hata dönünce `main.go` uygulamayı
+açmıyor ([ADR-0016](0016-yasam-dongusu.md)).
 Sessizce çalışıp posta göndermeyen bir uygulama, açılmayan bir uygulamadan
 kötüdür: kullanıcı kod bekler, kod hiç gelmez ve kimse sebebini bilmez
 ([ADR-0016](0016-yasam-dongusu.md)).
@@ -137,5 +143,30 @@ hâle gelirdi.
 - Gönderimin istek içinde mi yoksa arka planda mı yapılacağı. İstek içinde
   yapmak basit ama SMTP yavaşsa kullanıcı bekliyor; arka plana almak bir kuyruk
   ve "gönderilemedi" durumunu yönetmeyi gerektiriyor.
+
+  **Kod şöyle bağladı — istek içinde.** Kod isteme ucu postayı gönderip
+  sonucunu bekliyor. Kuyruk yazılmadı çünkü kuyruk "gönderilemedi" durumunu
+  **görünmez** yapardı: istek 200 döner, kullanıcı kodu bekler, kod hiç gelmez
+  ve kimse sebebini bilmez. İstek içinde gönderince gönderim hatası doğrudan
+  kullanıcıya dönüyor.
+
+  Bedeli ölçülü tutuldu: zaman aşımı 10 saniye, yani en kötü hâlde kullanıcı o
+  kadar bekliyor.
+
 - Zaman aşımı değerleri.
+
+  **Kod şöyle bağladı — 10 saniye, sabit.** `smtpTimeout` yapılandırmadan
+  gelmiyor; kurulum başına değişen bir değer değil ve ayar listesini uzatmanın
+  karşılığı yok. Sınır olmak zorunda: yanıt vermeyen bir posta sunucusu, zaman
+  aşımı yoksa isteği süresiz bekletir.
+
 - Mesajın gövdesi: düz metin mi, HTML mi. Düz metin yeterli görünüyor.
+
+  **Kod şöyle bağladı — düz metin.** `Content-Type: text/plain; charset=UTF-8`.
+  HTML gövdenin karşılığı yok: mesaj bir koddan ve iki cümleden ibaret.
+
+  Bir ayrıntı burada not edilmeli: **konu satırı ASCII** (`SmartNots dogrulama
+  kodu`), gövde ise tam Türkçe. Sebep biçimsel — posta başlıkları doğrudan
+  Türkçe karakter taşıyamıyor, RFC 2047 kodlaması gerekiyor. Gövdede
+  `charset=UTF-8` bildirildiği için orada sorun yok. Konu satırını da
+  düzeltmek ayrı ve küçük bir iş.

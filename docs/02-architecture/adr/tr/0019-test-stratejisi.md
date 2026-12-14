@@ -44,6 +44,26 @@ geçtiği bilinmiyor.
      neyi kanıtlar: import yönü bozulmamış mı
 ```
 
+Kodda **beşinci bir seviye** oluştu: ADR'nin saymadığı **uç testi**. Fiber
+uygulaması bellekte kuruluyor ve gerçek HTTP isteği `app.Test(...)` ile
+gönderiliyor:
+
+```
+  5. UÇ TESTİ              api/ katmanı — rota, bind, durum kodu
+     kurulum: bellekteki Fiber uygulaması + sahte handler ya da sahte depo
+     hız: milisaniye
+     neyi kanıtlar: adres doğru handler'a gidiyor mu, istek doğru bağlanıyor mu,
+                    hangi durum kodu dönüyor
+```
+
+Dokuz dosyada var: `modules/*/internal/api/*_test.go`, `pkg/httpserver/*_test.go`
+ve `cmd/server/*_test.go`. Gerekmesinin sebebi `Serve`'ün kendisi: rota
+tablosunda yanlış tip parametresi ya da yanlış durum kodu yazmak derleme
+hatası vermiyor, yalnız yanlış çalışıyor
+([ADR-0007](0007-inbound-port-ve-serve.md)). `cmd/server/notes_guard_test.go`
+ayrıca koruma tablosunu denetliyor: korunması gereken bir uç önekinin kazara
+açık kalmadığını kanıtlıyor.
+
 **Depo testi zorunludur.** İlk sürümün en büyük test boşluğu buydu. MongoDB
 adapter'ı `testcontainers-go` ile gerçek bir MongoDB konteynerine karşı test
 edilir. Özellikle şunlar bellek deposuyla kanıtlanamaz:
@@ -75,6 +95,17 @@ kanıtlıyor. Hiç ihlal yakalamayan bir denetleyici, olmayandan kötüdür
 **İstemci tarafı:** metin ayrıştırma ve biçimlendirme mantığı
 ([ADR-0021](0021-istemci-guvenligi.md)) saf fonksiyon olarak yazılır ve test
 edilir. Bileşen testi şimdilik yazılmaz.
+
+> **Bileşen testi yazıldı.** Bugün istemci tarafında 33 test dosyası ve 667
+> test var; `vitest` artı `@testing-library/react` ile koşuyorlar. Saf
+> fonksiyon testleri (`.test.js`) ile bileşen testleri (`.test.jsx`) ayrı
+> uzantıda duruyor — 9'u saf fonksiyon (`.test.js`), 24'ü bileşen
+> (`.test.jsx`).
+>
+> Kararın değişme sebebi pratikti: hesap sayfası, giriş formu ve konu ağacı
+> gibi parçaların davranışı saf fonksiyona ayrılamıyordu. `src/security.test.jsx`
+> ayrıca bir nöbetçi: kaynak ağacında `dangerouslySetInnerHTML` ya da
+> `innerHTML` geçmediğini kanıtlıyor ([ADR-0021](0021-istemci-guvenligi.md)).
 
 **Sahte (mock) kütüphanesi kullanılmaz.** Sahte depo, arayüzü elle karşılayan
 küçük bir struct'tır. Go'da örtük arayüz uyumu bunu kolaylaştırıyor
@@ -138,3 +169,18 @@ Arayüzlerden otomatik sahte üretmek. Elenme sebebi: üretilmiş kod bakımı v
 
 - Depo testlerinin derleme etiketiyle (`//go:build integration`) ayrılıp
   ayrılmayacağı. Ayrılırsa hızlı döngü korunur ama CI'da unutulabilir.
+
+  **Kod şöyle bağladı — ayrılmadı.** Ağaçta hiç `//go:build` etiketi yok;
+  `go test ./...` her şeyi koşuyor. Ayrılmamasının sebebi ADR'nin kendi
+  yazdığı risk: etiketli test CI'da unutulabilir ve unutulduğunda hiç kimse
+  farketmez.
+
+  Bedeli ölçüldü ve gerçek: `modules/notes/internal/infrastructure` paketi tek
+  başına Go'nun varsayılan 10 dakikalık test süresini aşıyor. Bu yüzden
+  `.github/workflows/ci.yml` testi `go test ./... -timeout 40m` ile koşuyor;
+  varsayılan süreyle koşsaydı hat her seferinde zaman aşımına düşerdi.
+  Derleme hattının kendisi [ADR-0038](0038-guvenlik-basliklari-ve-tarama.md)
+  ile geldi.
+
+  Gerçek MongoDB konteyneri dört pakette kuruluyor: iki modülün
+  `infrastructure`'ı, `pkg/mongodb` ve `pkg/archcheck`.

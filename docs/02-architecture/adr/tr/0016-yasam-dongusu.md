@@ -27,6 +27,8 @@ olmadığını bilemiyor.
 
 ### Açılış sırası
 
+ADR'nin öngördüğü sıra:
+
 ```
   1. yapılandırma oku          eksik zorunlu ayar varsa UYGULAMA AÇILMAZ
   2. log kur
@@ -36,6 +38,47 @@ olmadığını bilemiyor.
   6. rotaları bağla
   7. HTTP sunucusunu başlat    istek almaya ANCAK burada başlar
 ```
+
+Kodda **dördüncü ile beşinci adım yer değiştirdi** (`cmd/server/main.go`):
+
+```
+  1. Yapılandırma              eksik zorunlu ayar varsa UYGULAMA AÇILMAZ
+  2. Log
+  3. Veritabanı                bağlan + ping
+  4. HTTP sunucusu             nesne kuruluyor, HENÜZ DİNLEMİYOR
+  5. Koruma tablosu            oturum isteyen önekler (ADR-0013)
+  6. Modüller                  identity, notes — rotalarını kendileri bağlıyor
+  7. Index'ler                 EnsureIndexes; başarısızsa UYGULAMA AÇILMAZ
+  7b. Bakım yolu               -rebuild-search verilmişse çalışıp ÇIKIYOR
+  8. Dinlemeye başla           srv.Start — istek almaya ANCAK burada başlıyor
+  9. Sinyal bekle / sıralı kapanış
+```
+
+Değişimin sebebi kodda yazılı: **hangi index'lerin kurulacağını modüller
+söylüyor.** Her modül `Indexes` alanında kendi index kümesini veriyor,
+`main.go` ikisini birleştirip tek seferde kuruyor. Index'ler önce kurulsaydı
+`main.go` bütün index tanımlarını kendisi bilmek zorunda kalırdı — yani modül
+sınırı delinirdi ([ADR-0004](0004-modul-siniri.md)).
+
+ADR'nin asıl güvencesi bozulmadı: **index'ler kurulmadan hiçbir istek
+alınmıyor.** 4. adımda yalnız sunucu nesnesi kuruluyor; dinleme 8. adımda
+başlıyor ve 7. adım başarısız olursa oraya hiç gelinmiyor.
+
+Koruma tablosunun 6. adımdan önce gelmesi de zorunlu: Fiber middleware'i kayıt
+sırasına göre çalıştırıyor, tablo modülden sonra kurulsaydı rotaların
+**arkasında** kalır ve hiçbir şeyi korumazdı. Bu, [ADR-0013](0013-kimlik-dogrulama-ve-oturum.md)
+içindeki "önce kimlik doğrulama, sonra yetki" sırasının `main.go`'daki
+karşılığı.
+
+Tablo `/api/v1/auth` önekini serbest bırakıyor ve geri kalan her şeyi
+`identityModule.RequireSession`'a sokuyor. `auth` önekinin serbest olması
+zorunlu: giriş yapmak için giriş yapmış olmak gerekmiyor, `refresh` ve `logout`
+da erişim jetonunun süresi dolmuşken çalışmak zorunda
+([ADR-0029](0029-oturum-jwt-ve-doner-yenileme.md)).
+
+Yeni bir korunan uç öneki eklenirse bu tabloya bakılmasına gerek yok — tablo
+"`auth` dışındaki her şey korunur" diyor, yani varsayılan **kapalı**. Uç eklemek
+onu kazara açmıyor.
 
 **Index kurulumu, PostgreSQL'deki migration'ın karşılığıdır.** MongoDB'de şema
 yok ama index var ve onlar olmadan `unique` kısıtı yok, TTL çalışmıyor, sorgular
@@ -150,6 +193,32 @@ isteği bitirmesini sağlamaz. İkisi birlikte gerekir.
 **Koda bırakılan**
 
 - Kapanış süresinin yapılandırmadan mı okunacağı yoksa sabit mi olacağı.
+
+  **Kod şöyle bağladı — yapılandırmadan.** `server.shutdown_timeout`,
+  varsayılan `10s`. `docker-compose.yml` içindeki `stop_grace_period` bundan
+  **büyük** olmak zorunda; küçük olsaydı Docker uygulamayı kapanışını
+  bitirmeden öldürürdü ve graceful olmanın anlamı kalmazdı.
+
 - `/health/ready` içindeki index kontrolünün gerçekten index listesini mi
   sorgulayacağı, yoksa açılışta kurulduğunu bir bayrakta mı tutacağı. İkincisi
   ucuz, birincisi dürüst. Kod yazılırken karara bağlanacak.
+
+  **Kod dürüst olanı seçti — her istekte gerçek kontrol.** `/health/ready`
+  her çağrıda veritabanına `Ping` atıyor:
+
+  ```go
+  Ready: func(c fiber.Ctx) error {
+      return store.Ping(c.Context())
+  },
+  ```
+
+  Bayrak tutulsaydı yalnız açılışı yansıtırdı; oysa sorulan soru "şu an istek
+  alabilir miyim". Bağlantı sonradan koparsa bayrak yalan söylerdi.
+
+  Kontrolün kapsamı ADR'nin yazdığından **dar**: index listesi sorgulanmıyor,
+  yalnız bağlantı kontrol ediliyor. Index'ler açılışta kurulmadan sunucu zaten
+  dinlemeye başlamadığı için ayrıca sorgulamanın bir şey eklemediği
+  değerlendirildi.
+
+  Hata hâlinde yanıt `503` ve gövdesi `{"status":"hazir-degil","reason":"veritabani"}` —
+  hatanın metni **girmiyor**, çünkü bağlantı dizgesi ya da sunucu adı sızabilirdi.

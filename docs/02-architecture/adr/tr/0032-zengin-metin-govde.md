@@ -152,7 +152,9 @@ index kuruyor ve kapanışı sıralı (ADR-0016).
 
 **Bedeli**
 
-- Projenin bağımlılık sayısı üçten yediye çıktı (hepsi aynı ailede,
+- Projenin bağımlılık sayısı üçten **on yediye** çıktı (ADR yedi öngörmüştü;
+  eklenen her biri TipTap ailesinden bir uzantı ya da paketlenen bir yazı
+  tipi). Hepsi aynı ailede,
   sürümleri sabitlenmiş). İstemci paketi 224 KB'tan ~650 KB'a çıktı.
 - İstemci ve sunucu beyaz listesi **aynı anda** değişmek zorunda. Bir
   test ikisini karşılaştırıyor; biri tek tarafta değişirse kırmızıya
@@ -167,5 +169,23 @@ index kuruyor ve kapanışı sıralı (ADR-0016).
   bir dağıtım ağından çekmek, her not açılışında kullanıcının
   tarayıcısının o siteye istek atması demek ve bu gizli bir defterde
   kabul edilemez. Kendi sunucumuzdan servis etmek mümkün, ayrı karar.
+
+  **Kod şöyle bağladı — paketlendi.** Üç yazı tipi `@fontsource-variable`
+  paketleriyle geliyor (Inter, Literata, Manrope) ve istemciyle birlikte
+  derleniyor. Dağıtım ağına istek gitmiyor; dosyalar uygulamanın kendi
+  sunucusundan iniyor. `domain/document.go` içindeki `allowedFontFamilies`
+  beyaz listesinde iki paketlenmiş aile, bir de işletim sisteminde kurulu
+  gelen aileler var.
 - Yapıştırılan biçimlerin normalleştirilmesi: `rgb(...)` → `#rrggbb`,
   ondalık `px` → tam sayı. Çevrilemeyen değer atılır, uydurulmaz.
+
+  **Kod şöyle bağladı — yazıldı, istemci tarafında.**
+  `notes/editorSchema.js` içindeki `normalizeColor`, `#abc`, `#aabbcc` ve
+  `rgb()`/`rgba()` biçimlerini `#rrggbb`'ye çeviriyor; çeviremediğinde `null`
+  dönüyor ve işaret hiç konmuyor — yanlış bir renge dönüştürmek, kaybetmekten
+  beter.
+
+  Niçin istemcide: sunucu yalnız `#rrggbb` kabul ediyor ve web sayfasından
+  kopyalanan metnin rengi tarayıcıdan `rgb(14, 116, 144)` olarak geliyordu.
+  Dönüştürme olmadan renk **kayıt sırasında sessizce atılıyordu** — kullanıcı
+  rengi ekranda görüyor, kaydedip yenileyince gitmiş oluyordu.

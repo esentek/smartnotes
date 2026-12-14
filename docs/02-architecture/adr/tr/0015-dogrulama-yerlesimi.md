@@ -38,6 +38,28 @@ Araç: `github.com/go-playground/validator`. Çalıştığı yer `Serve[I,O]` i�
 bind'dan hemen sonra, handler çağrılmadan önce
 ([ADR-0007](0007-inbound-port-ve-serve.md)). Hata `apperr.Invalid`'e çevrilir.
 
+> **Kod bu maddeyi izlemedi.** `go-playground/validator` hiç kullanılmadı ve
+> `go.mod`'a bağımlılık olarak bile girmedi. Hiçbir istek tipinde `validate:`
+> etiketi yok:
+>
+> ```go
+> // application/command/create_topic_handler.go — bugünkü hâli
+> type CreateTopicRequest struct {
+>     Name     string `json:"name"`
+>     ParentID string `json:"parentId"`
+> }
+> ```
+>
+> Biçim doğrulaması **kayboldu değil, yer değiştirdi**: `domain/` içindeki
+> `Validate*` fonksiyonlarına gitti ve orada iş kuralıyla aynı yerde duruyor
+> (`ValidateName`, `ValidateTitle`, `ValidateBody`). Yani aşağıdaki üçlü
+> tablonun ilk satırı pratikte ikinci satıra karıştı.
+>
+> Bunun bir kazancı oldu: `application/` hiçbir doğrulama kütüphanesine bağlı
+> değil ve aşağıdaki "Koda bırakılan" maddesindeki katman sorunu hiç doğmadı.
+> Bedeli de var: "alan boş mu" ile "bu alanın anlamı geçerli mi" aynı
+> fonksiyonda duruyor, yani bu ADR'nin kesmek istediği tartışma kesilmedi.
+
 **İş kuralı `domain/` içinde yapılır.** Tipin yapıcısı ya da metodu doğrular:
 
 ```go
@@ -45,6 +67,19 @@ func NewNote(...) (*Note, error)              // boş ad reddedilir
 func (s ReadingStatus) Valid() bool            // dört değerden biri mi
 func (n *Note) AddAnnotation(a Annotation) error  // çakışma reddedilir
 ```
+
+> **Kodda bu üçü de serbest fonksiyon oldu, metot değil:**
+>
+> ```go
+> func ValidateTitle(title string) (string, error)
+> func ValidateStatus(s ReadingStatus) error
+> func ValidateAnnotationMarks(d Document) error
+> ```
+>
+> Gerekçesi [ADR-0009](0009-domain-modeli.md) içinde. Doğrulanan değerin
+> **temizlenmiş hâlini geri döndürmeleri** eklenmiş bir davranış:
+> `ValidateTitle` başlığın baştaki ve sondaki boşlukları alınmış hâlini
+> veriyor, böylece handler "doğrula, sonra temizle" diye iki adım yazmıyor.
 
 **Sahiplik doğrulaması `application/` katmanındadır** — depoya sormak gerekiyor,
 saf hesap değil ([ADR-0012](0012-kayit-sahipligi.md)).
@@ -120,3 +155,11 @@ edilemez, hata mesajı Türkçe olmaz.
   etiketleri kabul etmek, ya da `api/` içinde ayrı bir DTO tutup dönüştürmek.
   Kod yazılırken karara bağlanacak — bu, katman kuralını etkileyen tek açık
   nokta.
+
+  **Soru kendiliğinden kapandı.** Doğrulama kütüphanesi hiç kullanılmadığı için
+  seçim yapmak gerekmedi: istek tipleri `application/command|query` içinde,
+  handler'ın yanında duruyor ve yalnız `json:` / `uri:` / `query:` etiketleri
+  taşıyorlar. Bunlar bir kütüphane bağımlılığı değil, Fiber'ın `Bind`'ının
+  okuduğu alan adları ([ADR-0003](0003-go-ve-fiber.md)). `application/`
+  katmanı doğrulama kütüphanesine bağlı değil ve `modules/arch_test.go` bunu
+  ayrıca denetliyor.

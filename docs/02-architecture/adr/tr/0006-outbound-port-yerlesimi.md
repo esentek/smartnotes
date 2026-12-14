@@ -39,13 +39,15 @@ uyuyor.
 
 ```
 modules/notes/internal/application/
-  heading_repository.go      type HeadingRepository interface { ... }
+  topic_repository.go        type TopicRepository interface { ... }
   note_repository.go         type NoteRepository interface { ... }
-  share_repository.go        type ShareRepository interface { ... }
+  section_repository.go      type SectionRepository interface { ... }
+  file_repository.go         type FileRepository interface { ... }
 
 modules/identity/internal/application/
   user_repository.go         type UserRepository interface { ... }
   session_repository.go      type SessionRepository interface { ... }
+  verification_repository.go type VerificationRepository interface { ... }
 ```
 
 **Tek dev `Repository` arayüzü yazılmaz.** Varlık başına ayrı arayüz —
@@ -53,8 +55,8 @@ SOLID'in arayüz ayrımı ilkesi (I). Bir handler yalnızca ihtiyaç duyduğu ar
 alır:
 
 ```go
-type CreateHeadingHandler struct {
-    headings HeadingRepository     // not deposuna ihtiyacı yok, almıyor
+type CreateTopicHandler struct {
+    topics TopicRepository     // not deposuna ihtiyacı yok, almıyor
 }
 ```
 
@@ -74,9 +76,27 @@ package application
 etmez.
 
 **Veritabanı olmayan outbound port'lar da aynı kuralı izler** ve adı işine göre
-olur, `...Repository` değil. Şu an böyle bir port yok — dışa ağ çağrısı
-kaldırıldı ([ADR-0020](0020-disa-ag-cagrisi-yasagi.md)) — ama gerekirse örneğin
-`application/clock.go` içinde `Clock` arayüzü durur.
+olur, `...Repository` değil.
+
+Bu ADR yazıldığında böyle bir port yoktu ve örnek olarak `application/clock.go`
+içinde bir `Clock` arayüzü varsayılmıştı. Bugün o dosya gerçekten var, yanına
+dokuz tane daha geldi:
+
+| Port | Nerede | Ne soyutluyor |
+|---|---|---|
+`Clock` | `identity/application/clock.go` | şimdiki zaman — testte sabitleniyor |
+`PasswordHasher` | `identity/application/password_hasher.go` | bcrypt |
+`TokenIssuer` | `identity/application/token_issuer.go` | JWT üretme ve doğrulama |
+`VerificationSender` | `identity/application/verification_sender.go` | posta gönderimi (ADR-0037) |
+`NoteCounter` | `notes/application/note_counter.go` | statüye göre sayım |
+`DeskSummaryReader` | `notes/application/desk_summary.go` | masa özeti tek sorguda |
+`SearchIndex` | `notes/application/search.go` | arama satırı yazma ve sorgulama |
+`TagIndex` | `notes/application/tag_index.go` | etiket toplama |
+`SectionAnnotations` | `notes/application/section_repository.go` | bölüm açıklaması yazma |
+`FileStore` | `notes/application/file_repository.go` | diskteki resim dosyası (ADR-0033) |
+
+Hiçbirinin adında `Repository` geçmiyor, çünkü hiçbiri bir varlık deposu değil.
+Toplam on yedi outbound port var; yedisi depo, onu değil.
 
 ## Neden diğerleri değil
 
@@ -109,8 +129,9 @@ Modülün bütün outbound port'larını tek dosyada toplamak. FullEntegre böyl
 yapıyor ve orada çalışıyor, çünkü modül başına genelde bir ana varlık var.
 
 Bu projede elendi, iki sebeple. Birincisi kullanıcının açık isteği: dosya adı
-hexagonal terimi taşımasın. İkincisi `notes` modülünün üç deposu var; tek dosyada
-toplanırsa hangi handler hangisine ihtiyaç duyuyor okunmaz hâle gelir.
+hexagonal terimi taşımasın. İkincisi `notes` modülünün dört deposu ve altı
+depo olmayan port'u var; tek dosyada toplanırsa hangi handler hangisine ihtiyaç
+duyuyor okunmaz hâle gelir.
 
 ### Tek büyük `Repository` arayüzü
 
@@ -118,7 +139,7 @@ Bütün defter işlemlerini tek arayüzde toplamak. İlk sürüme yakın hâli: 
 arayüz vardı ama hepsi tek `Services` struct'ına enjekte ediliyordu, dolayısıyla
 her use case hepsini görüyordu.
 
-Elenme sebebi arayüz ayrımı ilkesi: `create_heading_handler.go`'nun paylaşım
+Elenme sebebi arayüz ayrımı ilkesi: `create_topic_handler.go`'nun resim
 deposunu görmesi için hiçbir sebep yok. Gördüğünde testinde onu da sahtelemek
 zorunda kalıyor.
 
@@ -140,9 +161,11 @@ zorunda kalıyor.
 
 - MongoDB'de açıklama notun dokümanına gömülü olduğu için
   ([ADR-0011](0011-dokuman-sinirlari.md)) ayrı bir `AnnotationRepository`
-  yok; açıklama işlemleri `NoteRepository`'ye biniyor ve o arayüz büyüyor
-  (yaklaşık on iki metot). Arayüz ayrımı ilkesiyle gerilim var ve bilinçli olarak
-  doküman sınırı tercih edildi: veri tutarlılığı arayüz zarafetinden önce gelir.
+  yok; açıklama işlemleri `NoteRepository`'ye biniyor ve o arayüz büyüyor.
+  Bu ADR yazıldığında on iki metot bekleniyordu; **bugün on dokuz metot var**
+  (`TopicRepository` sekiz, `SectionRepository` on bir ile karşılaştırılabilir).
+  Arayüz ayrımı ilkesiyle gerilim var ve bilinçli olarak doküman sınırı tercih
+  edildi: veri tutarlılığı arayüz zarafetinden önce gelir.
 - Varlık başına dosya, modül başına üç-beş küçük dosya demek.
 
 **Koda bırakılan**
@@ -150,3 +173,11 @@ zorunda kalıyor.
 - `NoteRepository` on iki metodu aşarsa okuma ve yazma arayüzlerine bölünmesi
   düşünülecek (`NoteReader` / `NoteWriter`). Şimdiden bölmek erken; sınır kod
   yazılırken görülecek.
+
+  **Sınır aşıldı, bölünme yapılmadı.** Arayüz on dokuz metoda çıktı ve hâlâ
+  tek parça. Bölünmemesinin sebebi kodda görünüyor: komut handler'larının çoğu
+  hem okuyup hem yazıyor — sahipliği doğrulamak için okuyor, sonra yazıyor
+  (`move_note_handler.go`, `update_body_handler.go`). İkiye bölünse o
+  handler'lar iki arayüzü birden alırdı ve arayüz ayrımı ilkesi kâğıt üstünde
+  sağlanıp pratikte sağlanmazdı. **Bu madde hâlâ açık:** bölünme ertelendi,
+  reddedilmedi.

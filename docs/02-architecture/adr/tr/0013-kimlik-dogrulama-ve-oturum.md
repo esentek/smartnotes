@@ -5,6 +5,12 @@
 > ve **taşıma yeri** (`Bearer` + `localStorage` → `HttpOnly` çerez; başlık
 > tarayıcı dışı istemciler için ikinci yol olarak kaldı).
 >
+> Biçim değişikliğinin bir sonucu burada ayrıca yazılmalı, çünkü aşağıdaki
+> "Bağlam" bölümü tam o eksikten şikâyet ediyor: **jeton artık veritabanında
+> açık metin durmuyor.** `sessions._id` yenileme jetonunun kendisi değil,
+> `sha256` özütü (`session_start.go` içindeki `hashRefreshToken`). Veritabanı
+> kopyası sızsa bile oradaki değerle giriş yapılamıyor.
+>
 > Bu ADR'nin **geri kalanı yürürlükte**: bcrypt, jeton doğrulamanın `identity`
 > modülünde olması, kimlik doğrulama → sahiplik sırası, giriş hatasının ayrım
 > yapmaması, çıkışın sunucu kaydını silmesi, TTL ile sönme. Gövdeye dokunulmadı
@@ -29,6 +35,11 @@ yapmazsa jeton sonsuza kadar geçerliydi.
 ## Karar
 
 **Şifre: bcrypt** (`golang.org/x/crypto/bcrypt`), varsayılan maliyetle.
+
+> Maliyet sonradan **yapılandırmaya** taşındı: `auth.bcrypt_cost`, varsayılan
+> `10` — yani bcrypt'in kendi varsayılanıyla aynı değer. Taşınma sebebi
+> güvenlik değil test süresi: her hesap açan test varsayılan maliyette saniyeler
+> harcıyordu ([ADR-0017](0017-yapilandirma.md)).
 
 Şifrenin kendisi hiçbir yerde saklanmaz, log'a yazılmaz, hata mesajına girmez.
 Saklanan `passwordHash` alanıdır.
@@ -133,5 +144,15 @@ milyarlarca deneme yapılabilir. bcrypt kasten yavaş.
 - Jeton ömrü: kaç gün. Yapılandırmadan okunacak
   ([ADR-0017](0017-yapilandirma.md)); varsayılan değer kod yazılırken
   kararlaşacak.
+
+  **[ADR-0029](0029-oturum-jwt-ve-doner-yenileme.md) karara bağladı.** Tek ömür
+  yerine iki ömür var: erişim jetonu `auth.access_token_ttl`, yenileme jetonu
+  `auth.refresh_token_ttl`.
+
 - Her istekte `expiresAt`'in ileri sarılıp sarılmayacağı (kayan oturum). Sarmak
   kullanıcı deneyimi için iyi, her istekte bir yazma demek.
+
+  **Döner yenileme bu soruyu ortadan kaldırdı.** Her istekte değil, her
+  **yenilemede** yeni bir kayıt açılıyor ve eskisi kullanılmış işaretleniyor;
+  yani oturum kullanıldıkça uzuyor ama yazma her isteğe değil, on beş dakikada
+  bire düşüyor ([ADR-0029](0029-oturum-jwt-ve-doner-yenileme.md)).

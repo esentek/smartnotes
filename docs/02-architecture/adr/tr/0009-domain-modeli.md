@@ -22,14 +22,30 @@ durur.
 
 ```
 modules/notes/internal/domain/
-  heading.go        Heading tipi + dizin kuralları
-  note.go           Note tipi + not kuralları
-  annotation.go     Annotation, Turn + aralık ve hizalama kuralları
-  status.go         ReadingStatus + geçerli değerler
-  skill_form.go     skill çıktısı ayrıştırıcı (saf fonksiyon)
-  tag.go            Tag + ad normalleştirme
-  errors.go         domain hataları
+  topic.go          Topic tipi + dizin kuralları: derinlik, döngü, taşıma
+  note.go           Note tipi + başlık, gövde ve kaynak doğrulaması
+  annotation.go     Annotation, Turn + aralık, hizalama ve etiket kuralları
+  reading_status.go ReadingStatus + dört geçerli değer
+  section.go        Section tipi + bölüm kuralları (ADR-0036)
+  section_refs.go   bölümler arası referansın sayımı ve sökülmesi
+  document.go       zengin metin ağacının beyaz listesi (ADR-0032)
+  language_note.go  dil notu formu + satır kuralları
+  paste_parser.go   yapıştırılan metni forma çeviren saf ayrıştırıcı
+  source.go         not kaynağı (adres + başlık)
+  search.go         arama satırı ve Türkçe karşılaştırma (ADR-0034, ADR-0035)
+  file.go           resim dosyası kuralları: tür, boyut, ad (ADR-0033)
+
+modules/identity/internal/domain/
+  user.go           User + e-posta ve şifre kuralları
+  session.go        Session + yenileme ailesi kuralları (ADR-0029)
+  verification.go   doğrulama kodu + deneme sayısı (ADR-0030)
 ```
+
+`errors.go` domain'de **yok**: hata tipleri `application/errors.go` içinde
+duruyor, çünkü HTTP durum kodu eşlemesi taşıyorlar ve bu `domain/`'in
+bilmemesi gereken bir şey ([ADR-0014](0014-hata-yonetimi.md)). Etiketin ayrı
+dosyası da yok — etiket açıklamanın içinde yaşıyor
+([ADR-0011](0011-dokuman-sinirlari.md)), kuralları `annotation.go`'da.
 
 **Kural domain'de duruyorsa şu üçünden biridir:**
 
@@ -77,6 +93,29 @@ func RestoreNote(...) *Note      // doğrulamaz, hata dönmez
 
 Sebep: veritabanındaki eski bir kayıt bugünün kuralına uymayabilir ve okunamaz
 hâle gelmesi veri kaybından kötüdür.
+
+> **Kod bu iki maddeyi izlemedi.** `NewNote` ve `RestoreNote` yazılmadı.
+> Doğrulama yapıcıda değil, **alan başına serbest fonksiyonlarda** duruyor ve
+> handler onları sırayla çağırıyor:
+>
+> ```go
+> // domain/note.go
+> func ValidateTitle(title string) (string, error)
+> func ValidateBody(body string) (string, error)
+> func ValidateSourceURL(raw string) (string, error)
+> func ValidateStatus(s ReadingStatus) error
+> ```
+>
+> Sonucu: "elinde bir `Note` varsa geçerlidir" güvencesi **yok** — `Note{}`
+> boş başlıkla da kurulabiliyor. Yerine geçen güvence şu: notu veritabanına
+> yazan tek yol `NoteRepository` ve ona giden tek yol handler, handler da her
+> alanı yazmadan önce doğruluyor. Zayıf ama çalışan bir sınır.
+>
+> `RestoreNote`'un çözdüğü sorun da farklı çözüldü: depo okuma yolunda hiç
+> doğrulama çağrılmıyor, dolayısıyla eski kayıt zaten okunabiliyor.
+>
+> Bu bir karar değişikliği; yukarıdaki iki madde yürürlükten kalkmış sayılmaz,
+> yalnız kodun onları izlemediği kayda geçiyor.
 
 ## Neden diğerleri değil
 
@@ -129,3 +168,11 @@ kuralları ifade edemiyor.
 - `ReadingStatus` dışında tip güvenliği için ayrı tür tanımlanacak alan var mı
   (`HeadingID`, `NoteID` gibi). FullEntegre bunu yapıyor ve karıştırmayı
   engelliyor; bedeli her yerde dönüştürme. Kod yazılırken karara bağlanacak.
+
+  **Kod şöyle bağladı — tanımlanmadı.** Bütün kimlikler düz `string`.
+  `ReadingStatus` tek istisna olarak kaldı ve onun sebebi tip güvenliği değil,
+  sabit kümesinin olması. Kimlikler için ayrı tür açılsaydı her depo
+  çağrısında ve her BSON dönüştürmesinde `string(...)` yazmak gerekirdi;
+  karşılığında engellenecek hata — not kimliğini dizin kimliği sanmak — sahiplik
+  sorgusu zaten iki alanı birlikte kontrol ettiği için pratikte çıkmıyor
+  ([ADR-0012](0012-kayit-sahipligi.md)).

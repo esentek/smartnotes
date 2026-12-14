@@ -50,27 +50,55 @@ sızıntısıdır.
 
 **Her index `userId` ile başlar.**
 
+Bugün kurulu olan on beş index. On ikisinin `SetName` ile verilmiş bir adı var
+(sağ sütun); adsız index'in hangi sorgu için olduğu bir süre sonra anlaşılmıyor.
+Ad taşımayan üçü `sessions` ve `email_verifications` üzerindeki basit
+index'ler — orada zaten tek alan var.
+
 ```
-  users         { email: 1 }                        unique
-  sessions      { expiresAt: 1 }                    TTL
-  headings      { userId: 1, parentId: 1 }
-  headings      { userId: 1, path: 1 }
-  notes         { userId: 1, headingId: 1 }
-  notes         { userId: 1, "annotations.tags": 1 }
-  note_shares   { recipientId: 1 }
-  note_shares   { noteId: 1, recipientId: 1 }       unique
+  users                { email: 1 }                            unique
+  sessions             { expiresAt: 1 }                        TTL
+  sessions             { userId: 1 }
+  email_verifications  { expiresAt: 1 }                        TTL
+
+  topics               { userId: 1, parentId: 1 }              user_parent
+  topics               { userId: 1, path: 1 }                  user_path
+  topics               { userId: 1, parentId: 1, name: 1 }     unique
+  notes                { userId: 1, topicId: 1 }               user_topic
+  notes                { userId: 1, topicId: 1,
+                         status: 1, updatedAt: -1 }            user_topic_status_updated
+  notes                { userId: 1, "annotations.tags": 1 }    user_annotation_tags
+  sections             { userId: 1, noteId: 1, order: 1 }      user_note_order
+  sections             { userId: 1, "annotations.tags": 1 }    user_section_annotation_tags
+  search               { userId: 1, kind: 1, text: "text" }    user_kind_text
+  search               { userId: 1, noteId: 1, kind: 1 }       user_note_kind
+  files                { userId: 1, noteId: 1 }                user_note
 ```
+
+Defter koleksiyonlarının **hepsi** `userId` ile başlıyor; `search`'ün metin
+index'i dahil. Bu sonuncusu ayrıca bir yaptırım: kimliği taşımayan bir arama
+sorgusu o index'i kullanamadığı için veritabanı onu reddediyor
+([ADR-0035](0035-arama-karsilastirmasi.md)).
+
+`sessions { userId: 1 }` sahiplik için değil: şifre değişince ya da çıkış
+yapılınca o kullanıcının **bütün** oturumlarını silmek için
+([ADR-0029](0029-oturum-jwt-ve-doner-yenileme.md)).
 
 Bu tesadüf değil: sorgunun ilk filtresi `userId` olduğu için index'in ilk alanı
 da `userId` olmalı. Bileşik index yalnızca baştan itibaren kullanılabilir
-(**prefix** kuralı); `{ headingId: 1, userId: 1 }` yazılsa `userId` ile
+(**prefix** kuralı); `{ topicId: 1, userId: 1 }` yazılsa `userId` ile
 başlayan sorgu o index'i kullanamazdı.
 
 Yani güvenlik kuralı ve performans kuralı aynı yere çıkıyor.
 
-**`users` ve `sessions` istisnadır** ve mantıklı: `users` kullanıcının kendisi,
-`sessions` kullanıcıyı **bulmak** için sorgulanıyor — jetondan kullanıcıya
-gidiliyor, tersi değil.
+**Üç koleksiyon istisnadır** ve üçünün de sebebi aynı yere çıkıyor: bu
+sorgular çalıştığında henüz bir kullanıcı kimliği **yok**.
+
+| Koleksiyon | Neyle sorgulanıyor | Niçin istisna |
+|---|---|---|
+`users` | `email` ya da `_id` | kullanıcının kendisi; giriş e-postayla yapılıyor |
+`sessions` | `_id` (jeton özütü) | jetondan kullanıcıya gidiliyor, tersi değil |
+`email_verifications` | `_id` = e-posta + amaç | kod istendiğinde kullanıcı henüz giriş yapmamış (ADR-0030) |
 
 **Paylaşılan not ikinci yoldur ve ayrıca yazılır.** Alıcı, sahibi olmadığı bir
 notu okuyabiliyor. Bu tek istisna ve şöyle işliyor:
@@ -86,6 +114,12 @@ notu okuyabiliyor. Bu tek istisna ve şöyle işliyor:
 Yani sahipsiz okuma yalnızca paylaşım kaydı doğrulandıktan sonra yapılır ve
 sonuç her zaman salt okunur döner. Alıcının yapabildiği tek yazma işlemi
 `note_shares` kaydındaki kendi statüsünü değiştirmektir.
+
+> **Yazılmadı, ve bu iyi haber.** Paylaşım sürüm 1'e girmedi
+> ([ADR-0011](0011-dokuman-sinirlari.md)). Sonucu: bu ADR'nin kuralının
+> **hiç istisnası yok** — defter koleksiyonlarındaki her sorgu, istisnasız,
+> `userId` ile birlikte çalışıyor. Paylaşım yazıldığı gün bu bölüm yeniden
+> okunacak.
 
 **Sahiplik kontrolü `application/` katmanındadır**, `domain/`'de değil: depoya
 sormak gerekiyor, saf hesap değil ([ADR-0009](0009-domain-modeli.md)).
@@ -137,8 +171,9 @@ yok.
 **Bedeli**
 
 - Her depo metodu `userID` parametresi taşıyor; imzalar uzuyor.
-- Paylaşılan notun okuma yolu ayrı yazılıyor ve o yol bu kuralın istisnası —
-  istisnanın doğru yazıldığının testle kanıtlanması gerekiyor.
+- Paylaşılan notun okuma yolu ayrı yazılacak ve o yol bu kuralın istisnası
+  olacak — istisnanın doğru yazıldığının testle kanıtlanması gerekecek.
+  (Paylaşım yazılmadığı için bu bedel henüz ödenmedi.)
 - `404` dönmek hata ayıklamayı zorlaştırabiliyor: gerçekten yok mu, yoksa
   başkasının mı? Log'da ayrım yapılır, istemciye yapılmaz.
 
@@ -148,3 +183,21 @@ yok.
   her metodunun `userID` almasıyla mı zorlanacağı. İkincisi tercih ediliyor:
   parametre zorunlu olursa unutulamaz. Kod yazılırken kesinleşecek
   ([ADR-0008](0008-use-case-yerlesimi.md)).
+
+  **Kod şöyle bağladı — parametre zorunlu.** `NoteRepository`'nin on dokuz
+  metodundan on sekizi imzasında `userID` taşıyor:
+
+  ```go
+  FindByID(ctx context.Context, userID, id string) (domain.Note, error)
+  Delete(ctx context.Context, userID, id string) error
+  AddTag(ctx context.Context, userID, noteID, annotationID, tag string) error
+  ```
+
+  Tek istisna `Create(ctx, n domain.Note)`: kimlik ayrı parametre değil, yazılan
+  değerin `UserID` alanının içinde. Orada da unutulamıyor, çünkü alan
+  doldurulmazsa kayıt boş kimlikle yazılır ve hiçbir okuma sorgusu onu
+  bulamaz.
+
+  Kimliğin context'ten okunması ise ortak yardımcıya çıktı
+  (`application.UserIDFrom`) — ayrıntısı [ADR-0008](0008-use-case-yerlesimi.md)
+  içinde.

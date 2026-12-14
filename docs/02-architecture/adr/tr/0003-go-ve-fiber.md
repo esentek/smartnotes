@@ -94,7 +94,13 @@ katmanı ve N+1 sorgu riski geliyor.
 - `Serve[I,O]` tek yerde yazılıyor ve her uç tek satırla bağlanıyor.
 - Yol parametresi, gövde ve başlık aynı istek struct'ında toplanıyor; handler
   HTTP'nin hiçbir detayını görmüyor.
-- Fiber'ın middleware zinciri hazır: recover, request id, CORS.
+- Fiber'ın middleware zinciri hazır. Kullanılan iki tanesi:
+  `recover.New()` bir handler panikleyince süreci ayakta tutuyor
+  ([ADR-0016](0016-yasam-dongusu.md)), `securityHeaders()` ise bu projenin
+  kendi yazdığı middleware ([ADR-0038](0038-guvenlik-basliklari-ve-tarama.md)).
+  ADR'nin saydığı diğer ikisi kullanılmadı: istek kimliği eklenmedi
+  ([ADR-0018](0018-log.md)), CORS'a ise gerek kalmadı — istemci ile API aynı
+  kökenden sunuluyor ([ADR-0028](0028-derleme-ve-calistirma.md)).
 
 **Bedeli**
 

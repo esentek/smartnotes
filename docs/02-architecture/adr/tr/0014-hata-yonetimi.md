@@ -32,6 +32,7 @@ const (
     KindForbidden      // 403  kimlik var, yetki yok
     KindNotFound       // 404  yok (ya da sahibi değilsin)
     KindConflict       // 409  mevcut durumla çelişiyor
+    KindUnavailable    // 503  istek doğru, sunucu şu an yapamıyor
 )
 
 type Error struct {
@@ -42,8 +43,14 @@ type Error struct {
 }
 ```
 
+Yedinci tür `KindUnavailable` sonradan eklendi ve `KindUnknown`'dan ayrı
+duruyor: resim deposu kapalıyken yükleme ucunun döndüğü hata beklenmeyen bir
+hata değil, bilinen bir durum ([ADR-0033](0033-resim-deposu.md)). Aynı türe
+düşseydi log'a yığılır ve gerçek 500'leri gizlerdi.
+
 **`Kind` HTTP koduna çevrilir, tek yerde:** `pkg/httpserver.WriteError`
-([ADR-0007](0007-inbound-port-ve-serve.md)). Handler HTTP kodu bilmez.
+([ADR-0007](0007-inbound-port-ve-serve.md)) içindeki `kindToHTTP`. Handler HTTP
+kodu bilmez.
 
 **`Code` ile `Message` ayrıdır.** `Code` sabit ve İngilizce — istemci ona göre
 davranır. `Message` Türkçe ve kullanıcıya gösterilir
@@ -81,6 +88,34 @@ katmanında `apperr.NotFound(...)`'a çevrilir.
 **Domain hataları `domain/errors.go` içinde durur** ve `apperr` import etmez —
 `domain/` hiçbir şey import etmiyor ([ADR-0005](0005-katmanlar.md)). Çeviri
 `application/` katmanında yapılır.
+
+> **Ayrı bir `errors.go` yazılmadı; ilke korundu.** Domain hataları ait
+> oldukları kuralın yanında, aynı dosyanın `var` bloğunda duruyor:
+> `annotation.go` içinde `ErrAnnotationOverlap`, `ErrAnnotationSplit`,
+> `ErrTurnEmpty`...; `user.go` içinde `ErrEmailInvalid`, `ErrPasswordTooShort`.
+> Sebep [ADR-0009](0009-domain-modeli.md)'un kuralıyla aynı: kural verinin
+> yanında durur, hata da kuralın yanında.
+>
+> Çeviri gerçekten `application/errors.go` içinde, `FromDomainError` adlı tek
+> bir fonksiyonda ve `errors.Is` ile yapılıyor:
+>
+> ```go
+> func FromDomainError(err error) error {
+>     switch {
+>     case errors.Is(err, domain.ErrNameEmpty):
+>         return ErrNameInvalid("Başlık adı boş olamaz.")
+>     case errors.Is(err, domain.ErrDepthExceeded):
+>         return ErrDepthExceeded()
+>     default:
+>         return err   // tanınmayan hata OLDUĞU GİBİ geçiyor
+>     }
+> }
+> ```
+>
+> Son satır önemli: tanınmayan bir domain hatası `apperr`'e çevrilmediği için
+> `KindUnknown` kalıyor, yani 500 dönüyor ve log'a düşüyor. Sessizce 400'e
+> çevrilseydi yeni bir domain kuralı eklendiğinde kullanıcı anlamsız bir
+> "istek yanlış" mesajı görür, geliştirici de hiçbir şey görmezdi.
 
 ## Neden diğerleri değil
 
@@ -127,3 +162,18 @@ kontrolü için panik kullanılmaz.
 
 - `Code` dizgelerinin sabit olarak tanımlanıp tanımlanmayacağı. Sabit tutarlılık
   verir, dizge esneklik. Kod yazılırken karara bağlanacak.
+
+  **Kod üçüncü bir yol buldu — sabit yerine yapıcı fonksiyon.** `Code` dizgesi
+  ayrı bir `const` olarak tanımlanmadı; onun yerine her hata için
+  `application/errors.go` içinde adı olan bir fonksiyon var ve dizge o
+  fonksiyonun içinde tek bir yerde geçiyor:
+
+  ```go
+  func ErrTopicNotFound() error {
+      return apperr.NotFound("topic.not_found", "Konu başlığı bulunamadı.")
+  }
+  ```
+
+  Sabitin verdiği tutarlılık böyle sağlanıyor — handler dizgeyi hiç yazmıyor,
+  fonksiyonu çağırıyor — ama ayrıca mesaj ve tür de tek yere bağlanıyor. Sabit
+  tanımlansaydı dizge bir yerde, mesaj başka yerde dururdu.

@@ -18,22 +18,22 @@ Biçim ve disiplin [ADR-0001](0001-adr-sablonu.md) içinde. Yeni karar yazarken
 | [0005](0005-katmanlar.md) | Katmanlar | api / application / domain / infrastructure, import testiyle zorlanır |
 | [0006](0006-outbound-port-yerlesimi.md) | Outbound port yerleşimi | `application/<entity>_repository.go`; `port.go` yazılmaz |
 | [0007](0007-inbound-port-ve-serve.md) | Inbound port ve Serve | Tek jenerik `Handler[I,O]`, controller üretilir |
-| [0008](0008-use-case-yerlesimi.md) | Use case yerleşimi | `command/` ve `query/`, bir dosya bir use case |
+| [0008](0008-use-case-yerlesimi.md) | Use case yerleşimi | `command/` ve `query/`, bir dosya bir use case (kodda yedi dosya birden çok handler taşıyor) |
 | [0009](0009-domain-modeli.md) | Domain modeli | Kural verinin yanında; aggregate root, value object yok |
 | [0010](0010-veritabani.md) | Veritabanı | MongoDB + resmi sürücü, ODM yok |
 | [0011](0011-dokuman-sinirlari.md) | Doküman sınırları | Not = tutarlılık sınırı; açıklama, halka, etiket gömülü |
 | [0012](0012-kayit-sahipligi.md) | Kayıt sahipliği | Hiçbir sorgu yalnız `_id` ile çalışmaz; her index `userId` ile başlar |
 | [0013](0013-kimlik-dogrulama-ve-oturum.md) | Kimlik ve oturum | bcrypt, sunucu tarafı oturum (jeton biçimi ve taşıma → [0029](0029-oturum-jwt-ve-doner-yenileme.md)) |
 | [0014](0014-hata-yonetimi.md) | Hata yönetimi | `pkg/apperr` tek tip, Kind + Code, log yalnız kenarda |
-| [0015](0015-dogrulama-yerlesimi.md) | Doğrulama yerleşimi | Biçim `api/` DTO'sunda, iş kuralı `domain/`'de |
+| [0015](0015-dogrulama-yerlesimi.md) | Doğrulama yerleşimi | Biçim `api/` DTO'sunda, iş kuralı `domain/`'de — **kodda etiket kütüphanesi hiç kullanılmadı**, biçim doğrulaması da `domain/`'de |
 | [0016](0016-yasam-dongusu.md) | Yaşam döngüsü | Açılış sırası, graceful shutdown, iki sağlık ucu |
 | [0017](0017-yapilandirma.md) | Yapılandırma | viper + `config.yaml`; sır ortam değişkeninde, eksikse açılmaz |
 | [0018](0018-log.md) | Log | zap, yapılandırılmış, sır yazılmaz |
-| [0019](0019-test-stratejisi.md) | Test stratejisi | Dört seviye, stdlib `testing`, testcontainers |
-| [0020](0020-disa-ag-cagrisi-yasagi.md) | Dışa ağ çağrısı yasağı | Arka uç internete çıkmaz; LLM çağrısı da yok |
-| [0021](0021-istemci-guvenligi.md) | İstemci güvenliği | `innerHTML` yasak, metin React elemanına ayrıştırılır |
-| [0022](0022-api-sozlesmesi.md) | API sözleşmesi | `/api/v1`, kaynak odaklı yol, uç başına tek iş |
-| [0023](0023-dosya-basligi-kurali.md) | Dosya başlığı kuralı | `ROL` / `KALIP`, boş satır zorunlu |
+| [0019](0019-test-stratejisi.md) | Test stratejisi | Dört seviye (kodda beş: uç testi eklendi), stdlib `testing`, testcontainers |
+| [0020](0020-disa-ag-cagrisi-yasagi.md) | Dışa ağ çağrısı yasağı | Kullanıcının verdiği adrese istek atılmaz; LLM çağrısı da yok ("hiç çıkmaz" maddesi → [0037](0037-posta-gonderimi.md)) |
+| [0021](0021-istemci-guvenligi.md) | İstemci güvenliği | `innerHTML` yasak (yürürlükte); jetonun yeri → [0029](0029-oturum-jwt-ve-doner-yenileme.md), ayrıştırıcı → [0032](0032-zengin-metin-govde.md) |
+| [0022](0022-api-sozlesmesi.md) | API sözleşmesi | `/api/v1`, kaynak odaklı yol, uç başına tek iş (29 uç öngörüldü, 60 oldu) |
+| [0023](0023-dosya-basligi-kurali.md) | Dosya başlığı kuralı | `ROL` / `KALIP`, boş satır zorunlu (kapsam → [0039](0039-dosya-basligi-kapsami.md)) |
 | [0024](0024-kod-ve-belge-dili.md) | Kod ve belge dili | Kod ve test adları İngilizce, anlatım Türkçe, sözlük zorunlu |
 | [0025](0025-istemci-agaclari.md) | İstemci ağaçları | React web var; desktop ve mobile boş |
 | [0026](0026-manuel-dependency-injection.md) | Manuel DI | Container yok, `module.go` kurar, `main.go` bağlar |
@@ -48,11 +48,13 @@ Biçim ve disiplin [ADR-0001](0001-adr-sablonu.md) içinde. Yeni karar yazarken
 | [0035](0035-arama-karsilastirmasi.md) | Arama karşılaştırması | Aramada katlama metin dizininin dilinden gelir (`turkish`); `collation` arama yolunda sessizce yok sayılıyor; aranabilir metin ayrı koleksiyonda satır satır durur |
 | [0036](0036-not-bolumleri.md) | Not bölümleri ve sayfalar | Bölüm kendi kaydı ve bir sayfa; not birinci sayfa; bölümler düz, ara başlık gövdeden türetilir; sıra saklanır, numara hesaplanır |
 | [0037](0037-posta-gonderimi.md) | Posta gönderimi | Arka uç yalnız yapılandırmadan gelen tek posta sunucusuna çıkar; SMTP, HTTP API değil; ADR-0020'nin "hiç çıkmaz" maddesi düştü, geri kalanı yürürlükte |
+| [0038](0038-guvenlik-basliklari-ve-tarama.md) | Güvenlik başlıkları ve bağımlılık taraması | Yanıt başlıkları Go ve nginx'te birlikte; CSP satır içi script'e izin vermiyor; `govulncheck` ve `npm audit` derleme hattında; Go yama sürümü sabit |
+| [0039](0039-dosya-basligi-kapsami.md) | Dosya başlığının kapsamı | `ROL` / `KALIP` yalnız üretim dosyalarında; test dosyası düz açıklama yorumuyla başlar |
 
 ## Durum
 
 Hepsi **Kabul edildi**. İlk otuzu 2026-12-07'de, kod yazılmadan önce
-yazıldı. Altısı sonradan yazıldı:
+yazıldı. Dokuzu sonradan yazıldı:
 
 | # | Tarih | Hangi aşamada |
 |---|---|---|
@@ -62,10 +64,17 @@ yazıldı. Altısı sonradan yazıldı:
 | [0034](0034-turkce-metin-karsilastirma.md) | 2026-12-11 | 08 — etiket |
 | [0035](0035-arama-karsilastirmasi.md) | 2026-12-11 | 09 — arama kutusu |
 | [0036](0036-not-bolumleri.md) | 2026-12-12 | 10 — not bölümleri |
-| [0038](0038-guvenlik-basliklari-ve-tarama.md) | Güvenlik başlıkları ve bağımlılık taraması | Yanıt başlıkları Go ve nginx'te birlikte; CSP satır içi script'e izin vermiyor; `govulncheck` ve `npm audit` derleme hattında; Go yama sürümü sabit |
+| [0037](0037-posta-gonderimi.md) | 2026-12-13 | 12 — posta ve hesap |
+| [0038](0038-guvenlik-basliklari-ve-tarama.md) | 2026-12-14 | yayın hazırlığı |
+| [0039](0039-dosya-basligi-kapsami.md) | 2026-12-14 | yayın hazırlığı |
 
-İlk beşi kod yazılırken doğdu. [0036](0036-not-bolumleri.md) ise aşamanın
-kodu yazılmadan önce, change'in girdisi olarak yazıldı.
+[0031](0031-konu-basligi-terimi.md)–[0035](0035-arama-karsilastirmasi.md) kod
+yazılırken doğdu. [0036](0036-not-bolumleri.md) ise aşamanın kodu yazılmadan
+önce, change'in girdisi olarak yazıldı.
+[0038](0038-guvenlik-basliklari-ve-tarama.md) ve
+[0039](0039-dosya-basligi-kapsami.md) yayın öncesi gözden geçirmede yazıldı:
+ilki iki açık güvenlik sorusunu kapattı, ikincisi
+[0023](0023-dosya-basligi-kurali.md)'ün kapsamını daralttı.
 
 [ADR-0013](0013-kimlik-dogrulama-ve-oturum.md)'ün iki maddesi —
 jeton biçimi ve taşıma yeri — [ADR-0029](0029-oturum-jwt-ve-doner-yenileme.md)

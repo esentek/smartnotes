@@ -41,7 +41,11 @@ Use case başına ayrı inbound port arayüzü **tanımlanmaz**.
 çalışma anında o uca özel bir `fiber.Handler` döner:
 
 ```go
-func Serve[I any, O any](h Handler[I, O], successStatus int) fiber.Handler
+func Serve[I any, O any](
+    h Handler[I, O],
+    successStatus int,
+    timeout time.Duration,
+) fiber.Handler
 ```
 
 Yaptığı iş sırayla:
@@ -63,19 +67,23 @@ yazılmıyor, üretiliyor.
 içerir:
 
 ```go
-func Register(router fiber.Router, h Handlers) {
-    g := router.Group("/notes")
+// modules/notes/internal/api/server.go
+notes := r.Group("/notes")
 
-    g.Post("/", httpserver.Serve[command.CreateNoteRequest,
-        application.NoteResponse](h.Commands.CreateNote, fiber.StatusCreated))
+notes.Post("", httpserver.Serve(h.Commands.CreateNote,
+    fiber.StatusCreated, t))
 
-    g.Put("/:id/status", httpserver.Serve[command.ChangeNoteStatusRequest,
-        application.NoteResponse](h.Commands.ChangeNoteStatus, fiber.StatusOK))
+notes.Patch("/:id/status", httpserver.Serve(h.Commands.SetNoteStatus,
+    fiber.StatusOK, t))
 
-    g.Get("/:id", httpserver.Serve[query.GetNoteRequest,
-        application.NoteResponse](h.Queries.GetNote, fiber.StatusOK))
-}
+notes.Get("/:id", httpserver.Serve(h.Queries.GetNote,
+    fiber.StatusOK, t))
 ```
+
+`t` o modülün istek zaman aşımı; `main.go`'dan `config.yaml`'daki
+`server.request_timeout` olarak geliyor. Tip parametreleri yazılmıyor çünkü Go
+onları handler'ın imzasından çıkarıyor — ADR yazıldığında `Serve[I, O](...)`
+biçiminde elle yazılacağı varsayılmıştı; gerekmedi.
 
 Bir uç eklemek: bir handler dosyası + `Handlers` struct'ında bir alan + burada
 bir satır. `Serve`'e dokunulmaz — SOLID'in açık/kapalı ilkesi (O).
@@ -150,7 +158,15 @@ yazılıyor.
 
 - Jenerik `Handler[I,O]` yalnızca istek/cevap biçimindeki uçlara uyuyor. Akış
   (stream), dosya indirme, sunucu olayları bu kalıba girmiyor ve ayrı yazılması
-  gerekiyor. Bu projede öyle bir uç yok.
+  gerekiyor.
+
+  Bu ADR "bu projede öyle bir uç yok" diyordu; resim deposu gelince
+  ([ADR-0033](0033-resim-deposu.md)) iki tane oldu ve beklendiği gibi ayrı
+  yazıldı. İkisi de `pkg/httpserver/binary.go` içinde:
+  `ServeUpload[I,O]` çok parçalı (multipart) yüklemeyi alıyor,
+  `ServeBlob[I]` dosyayı JSON'a sarmadan gövde olarak yazıyor. İkisi de
+  `Serve`'ün bind/hata/zaman aşımı adımlarını tekrarlıyor — jenerik kalıbın
+  sınırı tam burada görünüyor.
 - Bir uç eklerken tip parametrelerini elle yazmak gerekiyor; yanlış tip
   verilirse derleme hatası okunması zor olabiliyor.
 - `Serve` içindeki bind sırası bütün uçlar için aynı; bir uç farklı sıra
@@ -160,6 +176,18 @@ yazılıyor.
 
 - İstek başına zaman aşımının `Serve` içinde mi middleware'de mi uygulanacağı
   ([ADR-0003](0003-go-ve-fiber.md)).
+
+  **Kod şöyle bağladı — `Serve` içinde.** `pkg/httpserver/serve.go` her uç için
+  `context.WithTimeout(c.Context(), timeout)` çağırıyor. Middleware'de
+  yapılsaydı bütün uçlar aynı süreyi paylaşırdı; parametre olunca yavaş bir uç
+  kendi süresini alabiliyor.
+
 - `successStatus` parametresi mi yoksa `Serve` / `ServeCreated` / `ServeNoContent`
   gibi üç ayrı fonksiyon mu. Parametre daha az kod, üç fonksiyon daha okunabilir
   rota tablosu demek.
+
+  **Kod şöyle bağladı — parametre.** Rota satırı
+  `httpserver.Serve(h.Commands.CreateNote, fiber.StatusCreated, t)` biçiminde.
+  Üç ayrı fonksiyon yazılsaydı `ServeUpload` ve `ServeBlob` ile birlikte beş
+  giriş noktası olurdu ve hangi durumun hangi fonksiyonda olduğu ezberlenecek
+  bir şey hâline gelirdi.

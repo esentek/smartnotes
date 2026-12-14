@@ -16,6 +16,12 @@ fazda gerçek e-posta gönderilmiyor, dolayısıyla arka uç internete çıkmıy
 `net/http` ve `net/url` yasağı `modules/` ağacında duruyor ve testle zorlanıyor.
 Gerçek gönderim geldiği gün ADR-0020 ayrıca tartışılacak.
 
+> **O gün geldi: [ADR-0037](0037-posta-gonderimi.md).** Gerçek gönderim
+> yazıldı ve ADR-0020 tartışıldı — arka uç artık **yapılandırmadan gelen tek
+> bir posta sunucusuna** çıkıyor. `net/http` ve `net/url` yasağı aynen
+> duruyor; açılan delik yalnız `net/smtp` ve yalnız tek bir dosyada
+> (`TestSMTPLivesInExactlyOneFile` bunun nöbetçisi).
+
 ## Bağlam
 
 Uygulama yayına hazırlanıyor ve kayıt ekranı herkese açık olacak. Bu üç yeni
@@ -76,6 +82,15 @@ doğrulanmamış kayıtla dolar ve bir saldırgan başkasının e-posta adresini
 `expiresAt` | TTL index, 10 dakika |
 `attempts` | yanlış deneme sayacı |
 
+> **`_id` iki parçalı oldu: e-posta + amaç.** Şifre sıfırlama eklendiğinde
+> ([ADR-0037](0037-posta-gonderimi.md)) aynı adrese iki farklı sebeple kod
+> gönderilebilir hâle geldi: kayıt ve sıfırlama. Tek anahtar kalsaydı
+> sıfırlama kodu istemek, bekleyen kayıt kodunu silerdi.
+>
+> Koleksiyonda bugün yedi alan var: `_id`, `email`, `purpose`, `codeHash`,
+> `attempts`, `expiresAt`, `createdAt`. `_id`, `email` ile `purpose`'tan
+> türetiliyor (`verificationID(email, purpose)`).
+
 **Kod altı hanedir ve `crypto/rand` ile üretilir.** `math/rand` kullanılmaz;
 tahmin edilebilir dizi üretiyor.
 
@@ -88,8 +103,29 @@ dolayısıyla yavaş özüt gerekiyor.
 **En fazla beş yanlış deneme.** Beşinciden sonra kayıt silinir; yeni kod
 istenmesi gerekir. Yoksa altı haneli kod çevrimiçi kaba kuvvetle kırılır.
 
-**Kod gönderme sınırı:** aynı adrese 60 saniyede bir, günde beş. Giriş ucunda da
-sınır var: adres ve kaynak adres başına.
+**Kod gönderme sınırı:** aynı adrese 60 saniyede bir. Giriş ucunda da sınır
+var: adres ve kaynak adres başına.
+
+> **Mekanizma jeton kovası (token bucket), günlük kota değil.** Her sınır bir
+> `Every` (bir jetonun ne kadarda dolduğu) ve bir `Burst` (kovanın kapasitesi)
+> çiftinden oluşuyor (`modules/identity/module.go`):
+>
+> ```
+>   kod isteme · e-posta başına     Every 60s   Burst 5
+>   kod isteme · kaynak adres       Every  6s   Burst 10
+>   giriş      · e-posta başına     Every 12s   Burst 5
+>   giriş      · kaynak adres       Every  3s   Burst 20
+> ```
+>
+> Okunuşu: bir kullanıcı art arda beş kod isteyebiliyor, sonrası dakikada
+> bire düşüyor. Kova seçilmesinin sebebi, parmağı kayan gerçek bir
+> kullanıcının ilk denemede duvara çarpmaması; "günde beş" olsaydı bir hata
+> bütün günü kapatırdı.
+>
+> **İki eksenin ikisi birden gerekli.** Yalnız e-posta ile sınırlansaydı
+> saldırgan her denemede farklı adres yazarak sınırı geçerdi; yalnız kaynak
+> adresle sınırlansaydı ortak ağ arkasındaki masum kullanıcılar birbirini
+> engellerdi.
 
 **Gönderim bir arayüzün arkasındadır ve modu yapılandırma seçer:**
 
@@ -103,6 +139,12 @@ auth:
 |---|---|
 `dev` | E-posta gönderilmez. Kod `dev_code`'dur. İstemci "kodu 11111 girin" uyarısı gösterir |
 `smtp` | Gerçek e-posta gönderilir. **Bu fazda gövdesi yazılmaz**; seçilirse uygulama açılmaz |
+
+> **`smtp` kipi yazıldı** ([ADR-0037](0037-posta-gonderimi.md)). Seçilince
+> uygulama artık açılıyor ve gerçekten posta gönderiyor; uygulamanın bugün
+> çalıştığı kip bu. Açılmama durumu yer değiştirdi: `smtp` seçili ama sunucu
+> adresi, gönderen adresi, kullanıcı adı ya da şifre eksikse **modül
+> kurulamıyor** ve uygulama açılmıyor.
 
 **Kod koda gömülmez.** `dev` modun kodu yapılandırmadan gelir.
 
@@ -203,4 +245,21 @@ Elenme sebebi: istenen şeyin tersi. Uygulama herkese açılıyor.
 
 - Hız sınırının `pkg` altında ortak bir ara katman mı olacağı yoksa `identity`
   içinde mi duracağı. Şimdilik yalnız `identity` kullanıyor.
+
+  **Kod şöyle bağladı — `identity` içinde kaldı.**
+  `identity/internal/infrastructure/rate_limiter.go` ve onu uçlara bağlayan
+  `identity/internal/api/rate_limit.go`. `pkg/` altına taşınmadı çünkü ikinci
+  bir kullanıcısı çıkmadı; defter uçlarında hız sınırı yok.
+
+  Bunun bilinen bir sınırı var ve kodda yazılı: sınır **bellekte** tutuluyor.
+  Uygulama yeniden başlayınca sıfırlanıyor ve iki kopya çalıştırılırsa sınır
+  kopya başına uygulanıyor. Tek kurulum olduğu için kabul edilen bedel.
+
 - `app.environment` ayarının adı ve kabul ettiği değerler.
+
+  **Kod şöyle bağladı.** Anahtar `app.environment`, kabul edilen iki değer
+  `development` ve `production`; başka bir değer verilirse yapılandırma hata
+  dönüyor (`TestInvalidEnvironmentReturnsError`). `production` seçiliyken iki
+  şey uygulamayı açtırmıyor: `verification_mode: dev`
+  (`TestDevVerificationModeIsRefusedInProduction`) ve `cookie_secure: false`
+  (`TestInsecureCookieIsRefusedInProduction`).

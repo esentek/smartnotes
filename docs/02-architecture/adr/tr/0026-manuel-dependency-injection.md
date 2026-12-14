@@ -36,7 +36,7 @@ sıra ayrıca fonksiyon olarak atanıyordu — bir kalıbın yarısının uygula
 ```
   cmd/server/main.go
     |  yapılandırmayı okur, MongoDB'ye bağlanır, log'u kurar
-    |  modüllere YALNIZCA iki şey verir: veritabanı ve router
+    |  modüllere veritabanını, router'ı ve o modülün AYARLARINI verir
     v
   modules/<module>/module.go
     |  depoları kurar (infrastructure)
@@ -62,6 +62,46 @@ type Deps struct {
 func New(d Deps) *Module          // kurar
 func (m *Module) RegisterRoutes(r fiber.Router)
 ```
+
+> **Kodda üç şey farklı çıktı:**
+>
+> ```go
+> // modules/notes/module.go — bugünkü hâli
+> type Options struct {
+>     DB             *mongo.Database
+>     Router         fiber.Router      // <-- router da içeride
+>     RequestTimeout time.Duration
+>     FilesRoot      string
+>     FilesMaxBytes  int64
+> }
+>
+> func New(opts Options) (*Module, error)
+> ```
+>
+> 1. Adı `Deps` değil **`Options`**, ve router'ı da taşıyor. Dolayısıyla
+>    **ayrı bir `RegisterRoutes` metodu yok** — rotalar `New` içinde bağlanıyor.
+>    Sebep: iki adım olsaydı `New`'i çağırıp `RegisterRoutes`'u unutmak mümkün
+>    olurdu ve uygulama sessizce rotasız açılırdı.
+> 2. `Log` **yok**. `application/` ve `domain/` log yazmıyor
+>    ([ADR-0018](0018-log.md)); modülün içinde log'a ihtiyaç duyan bir yer
+>    çıkmadı, bu yüzden parametre de hiç eklenmedi.
+> 3. `New` **hata dönüyor**. Ayar geçersizse (örnek: posta kipi `smtp` ama
+>    sunucu adresi boş) modül kurulmuyor ve uygulama açılmıyor
+>    ([ADR-0016](0016-yasam-dongusu.md)).
+>
+> `Module` struct'ı da bir metot taşımıyor; dışa verdiği şey **alan**:
+>
+> ```go
+> type Module struct {
+>     Indexes        []mongodb.IndexSet              // ikisinde de
+>     RequireSession fiber.Handler                   // yalnız identity
+>     RebuildSearch  func(context.Context) (int, error)  // yalnız notes
+> }
+> ```
+>
+> Üçü de `main.go`'nun `internal/`'ı import edemediği için var: index listesi,
+> koruma middleware'i ve bakım işi modülün içinde kuruluyor, dışarıya değer
+> olarak veriliyor.
 
 **Modüller arası bağ `module.go` metotları üzerinden kurulur**, asla doğrudan
 koleksiyon erişimiyle değil ([ADR-0004](0004-modul-siniri.md)).
@@ -125,7 +165,10 @@ Enjeksiyonun çözdüğü problemi geri getiriyor.
 
 **Bedeli**
 
-- `module.go` içinde her handler için bir satır. Otuz handler, otuz satır.
+- `module.go` içinde her handler için bir satır. ADR otuz handler öngörmüştü;
+  **altmış oldu** ve `notes/module.go` buna göre uzadı. Yine de tek bir dosyada
+  ve yukarıdan aşağı okunuyor: önce depolar, sonra handler'lar, en sonda
+  rotalar.
 - Yeni bir handler eklemek üç yere dokunmak demek: handler dosyası, `module.go`
   kurulumu, `api/server.go` rotası.
 - Bağımlılık grafiği büyürse elle sıralama hata yapmaya açık hâle gelir. Bu
@@ -136,3 +179,10 @@ Enjeksiyonun çözdüğü problemi geri getiriyor.
 - `Deps` struct'ının MongoDB `*mongo.Database` mi yoksa `*mongo.Client` mi
   taşıyacağı. Veritabanı adı yapılandırmadan geldiği için `*mongo.Database`
   daha dar bir yüzey; kod yazılırken kesinleşecek.
+
+  **Kod şöyle bağladı — `*mongo.Database`.** `main.go` `store.DB()` ile
+  veritabanını veriyor, istemciyi değil. Dar yüzey tercih edildi: modül
+  veritabanı adını seçemiyor, başka bir veritabanına geçemiyor ve bağlantıyı
+  kapatamıyor. Bağlantının ömrü `main.go`'nun işi
+  ([ADR-0016](0016-yasam-dongusu.md)); modülün onu kapatabilmesi, sıralı
+  kapanışı bozabilecek bir yetki olurdu.

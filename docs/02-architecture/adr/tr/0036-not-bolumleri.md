@@ -209,15 +209,65 @@ change'in `design.md`'sine bırakıldı; ADR-0011 orada okunacak.
 
 - **Bölümün nerede saklanacağı**: notun içine gömülü mü, ayrı koleksiyonda mı.
   ADR-0011 ile birlikte change'in `design.md`'sinde karara bağlanacak.
+
+  **Kod şöyle bağladı — ayrı koleksiyon (`sections`).** Gerekçe
+  [ADR-0011](0011-dokuman-sinirlari.md) içinde yazılı: bölüm **tek başına
+  açılıyor**, yani nota gömülseydi tek bir bölümü okumak notun bütün
+  bölümlerini okumak demek olurdu. Buna karşılık bölümün **kendi
+  açıklamaları** bölümün kaydının içinde gömülü — açıklama, gövdesinin
+  bulunduğu kaydın içinde durur.
+
 - **Bölümler arası referansın mekanizması.** Hedef sabit (bölümün kimliği), ama
   bağlantının gövdede nasıl duracağı açık: ADR-0032 bağlantı şemasını `http` ve
   `https` ile sınırlıyor, yani iç referans var olan bağlantı işaretiyle
   taşınamaz. Yeni bir işaret tipi gerekiyorsa beyaz liste değişir — o gün ayrı
   karar yazılır.
+
+  **Kod şöyle bağladı — yeni bir işaret tipi.** `domain/document.go` içinde
+  `markSectionRef = "sectionRef"` ve beyaz listeye eklendi. `link`
+  kullanılmamasının sebebi kodda yazılı: `link` yalnız `http`/`https` kabul
+  ediyor ve uygulama içi bir adresi (`/notes/.../sections/...`) kullanıcının
+  gövdesine yazmak, **rota biçimini veri biçiminin parçası** yapardı — rota
+  değişince saklanmış notlar bozulurdu. `sectionRef` yalnız bölümün kimliğini
+  taşıyor; adresi istemci kuruyor.
+
+  Referansın sökülmesi için ayrıca `domain/section_refs.go` var: bir bölüm
+  silinince ona işaret eden gövdelerdeki işaretler kaldırılıyor
+  (`StripRefs`), ve hangi bölümlerin ona işaret ettiği
+  `GET /notes/:id/sections/:sectionId/referrers` ile okunabiliyor.
+
 - **Dolu bölümün silinmesi.** Konu ağacında dolu dizin silinemiyor; aynı kuralın
   bölüme uygulanıp uygulanmayacağı spec'e bırakıldı.
+
+  **Kod şöyle bağladı — dolu bölüm SİLİNEBİLİYOR.** Konu ağacının tersi
+  (`TestDeleteWorksWhenSectionIsNotEmpty`). Ayrım savunulabilir: dolu bir konu
+  başlığını silmek **yüzlerce notu** götürebilir, dolu bir bölümü silmek ise
+  yalnız o sayfayı götürür ve kullanıcı neyi sildiğini ekranda görüyor.
+
 - **Bölüm sayısı sınırı.**
+
+  **Kod şöyle bağladı — not başına 100 bölüm** (`MaxSectionsPerNote`).
+  Gerekçe kodda yazılı: uzun bir kitabın bölüm sayısı ~50, yani 100 kimseyi
+  engellemiyor; sınırsız bırakılamaz çünkü bölümün kendi gövdesi var, yani
+  sınırsız bölüm sınırsız gövde demek. Sınır aşılınca `ErrTooManySections`
+  dönüyor.
+
 - **Bölümün etiketlenip etiketlenmeyeceği.** Şu an etiket nota bağlı.
+
+  **Kod şöyle bağladı — bölümün KENDİSİ etiketlenmiyor, bölümün
+  AÇIKLAMASI etiketleniyor.** Etiket açıklamaya takılı kalmaya devam ediyor
+  (not tarafıyla aynı kural); bölümün açıklamalarına da takılabiliyor:
+
+  ```
+  POST   /notes/:id/sections/:sectionId/annotations/:annotationId/tags
+  DELETE /notes/:id/sections/:sectionId/annotations/:annotationId/tags/:tag
+  ```
+
+  Bunun bir sonucu etiket listesine yansıdı: `tag_index.go` artık `notes`
+  koleksiyonundan sonra `$unionWith` ile `sections`'ı da tarıyor
+  ([ADR-0011](0011-dokuman-sinirlari.md)). Bu adım olmasaydı kullanıcı bir
+  bölüm açıklamasına etiket takar, etiket sayfasında bulamaz ve **hata da
+  almazdı**.
 - Her sorgu kullanıcı kimliğiyle çalışır ve her index `userId` ile başlar
   (ADR-0012); bölüm sorguları için de ayrıca söylenmesine gerek yok, kural
   zaten bağlayıcı.

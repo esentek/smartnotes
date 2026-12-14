@@ -57,8 +57,13 @@ mesajı insan okur.
 
 ```go
   YANLIŞ:  func TestDoluBaslikSilinmez(t *testing.T)
-  DOĞRU:   func TestNonEmptyHeadingCannotBeDeleted(t *testing.T)
+  DOĞRU:   func TestTopicWithNoteIsNotDeleted(t *testing.T)
 ```
+
+(ADR ilk yazıldığında örnek `TestNonEmptyHeadingCannotBeDeleted` idi;
+`Heading` → `Topic` değişimi için bkz. [ADR-0031](0031-konu-basligi-terimi.md).
+Kodda bugün bu kuralı karşılayan üç test var: `TestEmptyTopicIsDeleted`,
+`TestTopicWithChildIsNotDeleted`, `TestTopicWithNoteIsNotDeleted`.)
 
 Üç sebep. Birincisi tutarlılık: `TestKayitSurumIcerir` Go derleyicisi için `New`
 ya da `Serve` ile aynı şeydir — dışa açık bir fonksiyon. Yukarıdaki tablo
@@ -82,8 +87,8 @@ yorum niçin önemli olduğunu:
 
 ```go
 // Dolu bir dizini silmek yüzlerce notu götürebilir; zincirleme silme yok.
-// heading-tree spec'i → "Dolu başlık silinmez".
-func TestNonEmptyHeadingCannotBeDeleted(t *testing.T) {
+// topic-tree spec'i → "Dolu konu başlığı silinmez".
+func TestTopicWithNoteIsNotDeleted(t *testing.T) {
 ```
 
 Test hata mesajları Türkçe kalır (`t.Errorf("durum = %d, beklenen 200", ...)`):
@@ -99,6 +104,16 @@ fonksiyon adını değiştirmek gerekmiyor.
 terminal ve dosya adları bazı ortamlarda bozuyor. Yorum satırlarında, hata
 mesajlarında ve `t.Run` etiketlerinde Türkçe karakter serbest.
 
+> **Bu madde tutuldu, ama yukarıdaki "adlar İngilizce" maddesi uzun süre
+> tutulmadı.** İkisi birlikte kötü bir sonuç veriyordu: Türkçe karakter yasak
+> olduğu için Türkçe adlar sesli harfleri düşmüş hâlde yazılmıştı
+> (`enBuyuk`, `beklenen`, `filtre`, `ihlaller`). Ne Türkçe ne İngilizce olan bu
+> adlar hem üretim hem test kodunda yüzlerce yerde vardı ve sonradan
+> temizlendi. Temizlik Go tarafında `gopls rename` ile yapıldı — metin
+> değiştirmeyle değil, çünkü aynı adın farklı kapsamlardaki iki ayrı
+> bağlaması metin olarak ayırt edilemiyor ve gölgeleme sessiz hatalar
+> üretiyor.
+
 **İş terimi tek başına seçilmez.** Önce
 [docs/01-project-design/03-sozluk/](../../../01-project-design/03-sozluk/03-sozluk.md)
 dosyasına yazılır, sonra kodda kullanılır. Sözlükte olmayan bir terim koda
@@ -111,6 +126,16 @@ söylüyor.
 **Arayüzde `Heading` için "dizin" kelimesi kullanılır**, "başlık" değil.
 "Başlık" yalnızca notun adı için kullanılır. Bu bir kullanıcı arayüzü kararı ama
 kaynağı dil karışıklığı.
+
+> **Bu madde [ADR-0031](0031-konu-basligi-terimi.md)'e taşındı.** Seçilen
+> kelime "dizin" değil **"konu başlığı"** oldu ve kodda tip adı `Heading`
+> değil `Topic`. Gerekçe ADR-0031 içinde.
+>
+> Kodda bugün `Heading` geçen tek yer **zengin metnin başlık seviyesi**:
+> `MaxHeadingLevel` ve belge ağacındaki `"heading"` düğüm türü
+> ([ADR-0032](0032-zengin-metin-govde.md)). O bir h1–h6 başlığı, ağaçtaki bir
+> düğüm değil — yani bu ADR'nin şikâyet ettiği üç anlamdan **üçüncüsü** kodda
+> kendi adıyla yaşıyor ve diğer ikisiyle karışmıyor.
 
 ## Neden diğerleri değil
 

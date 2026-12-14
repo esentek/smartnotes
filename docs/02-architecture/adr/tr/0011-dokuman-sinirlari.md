@@ -33,33 +33,76 @@ yazmak transaction gerektirir — ve bu projede transaction yok
 
 ### Doküman şekilleri
 
+Aşağıdaki şekiller **bugünkü kodun** hâli. ADR ilk yazıldığında beş doküman
+öngörülmüştü; paylaşım yazılmadı, dizin terimi `topic` oldu ve dört doküman
+sonradan geldi.
+
 ```
 users
-  { _id, email, passwordHash }
+  { _id, email, displayName, passwordHash, createdAt }
 
-sessions
-  { _id: <jeton>, userId, expiresAt }
+sessions                                            yenileme jetonu (ADR-0029)
+  { _id: <jeton özütü>, userId, familyId,
+    usedAt, expiresAt, createdAt }
 
-headings
+email_verifications                                 kod (ADR-0030)
+  { _id, email, purpose, codeHash,
+    attempts, expiresAt, createdAt }
+
+topics
   { _id, userId, parentId, name,
     path: [ata1, ata2, ...] }          <-- materialized path
 
 notes
-  { _id, userId, headingId, title, sourceUrl, body, status,
-    annotations: [                                     <-- GÖMÜLÜ
-      { id, start, length, selectedText,
-        tags: ["Aggregate", "CQRS"],                   <-- GÖMÜLÜ
-        turns: [                                       <-- GÖMÜLÜ
-          { id, seq, kind, schemaId, payload }
+  { _id, userId, topicId, title, status, updatedAt,
+    sources: [ { id, url, label } ],                 <-- GÖMÜLÜ
+    body: { type: "doc", content: [...] },           <-- zengin metin ağacı
+    annotations: [                                   <-- GÖMÜLÜ
+      { id, selectedText,
+        tags: ["Aggregate", "CQRS"],                 <-- GÖMÜLÜ
+        partOrder: [...],
+        turns: [                                     <-- GÖMÜLÜ
+          { id, seq, kind, payload, form }
         ]
       }
     ] }
 
-note_shares
-  { _id, noteId, ownerId, recipientId, recipientEmail, recipientStatus }
+sections                                            notun bölümleri (ADR-0036)
+  { _id, userId, noteId, order, title,
+    body: { type: "doc", content: [...] },
+    annotations: [ ...notunkiyle aynı şekil... ] }
+
+search                                              türetilmiş
+  { _id, userId, kind, noteId, sectionId, text,
+    noteTitle, sectionTitle, topicName }
+
+files                                               üstveri; baytlar diskte
+  { _id, userId, noteId, mime, size, createdAt }
 ```
 
 **Üç tablo tamamen kayboluyor:** `annotations`, `annotation_tags`, `tags`.
+
+### Açıklamanın gövdeye bağlanma biçimi değişti
+
+ADR ilk yazıldığında açıklama gövdeye **sayısal aralıkla** bağlanıyordu:
+`{ start, length }`. Zengin metne geçişte ([ADR-0032](0032-zengin-metin-govde.md))
+bu kalktı. Bugün bağ **işaret** üzerinden:
+
+```
+  gövde:  ...<annotation id="a3">seçilen metin</annotation>...
+  kayıt:  { id: "a3", selectedText: "seçilen metin", ... }
+```
+
+Açıklamanın kimliği gövde ağacındaki bir `annotation` işaretinin `id`
+niteliğinde duruyor. Kazancı: gövde düzenlenince aralıkları yeniden
+hesaplamaya gerek kalmıyor — editör işareti metinle birlikte taşıyor.
+Hizalama kodu ([ADR-0009](0009-domain-modeli.md)) bu yüzden yazılmadı; yerine
+`ValidateAnnotationMarks` geldi ve işaretin bölünüp bölünmediğini denetliyor.
+İkisi ayrı düştüğünde **gövde kazanıyor**: gövdede işareti kalmamış bir
+açıklama kaydı düşüyor.
+
+`schemaId` alanı da yok: halkanın türü `kind` alanında, dil notunun yapısı ise
+ayrı bir `form` nesnesinde duruyor ([ADR-0032](0032-zengin-metin-govde.md)).
 
 ### Not bir tutarlılık sınırıdır
 
@@ -88,17 +131,37 @@ diğeri bozulur.
 
 Etiket listesi türetilir:
 
+ADR iki sorgu öngörmüştü: önce alt ağacın kimlikleri, sonra o notların
+etiketleri. Kodda **tek sorgu** oldu ve kapsamı da değişti — etiket listesi
+dizine göre değil, **hesabın tamamına** göre üretiliyor
+(`tag_index.go`):
+
 ```
-  headings.find({ userId, path: <dizinId> })      -> alt ağacın kimlikleri
   notes.aggregate([
-    { $match:  { userId, headingId: { $in: kimlikler } } },
-    { $unwind: "$annotations" },
-    { $unwind: "$annotations.tags" },
-    { $group:  { _id: "$annotations.tags" } }
+    { $match:   { userId } },                     <-- index'in ilk alanı
+    { $unwind:  "$annotations" },
+    { $unwind:  "$annotations.tags" },
+    { $project: { _id: 0, tag: "$annotations.tags" } },
+
+    { $unionWith: {                               <-- BÖLÜMLER DE TARANIYOR
+        coll: "sections",
+        pipeline: [ ...aynı dört adım... ] } },
+
+    { $group: { _id: "$tag", count: { $sum: 1 } } },
+    { $sort:  { count: -1, _id: 1 } }
   ])
 ```
 
-İki sorgu, sıfır döngü. İlk sürümdeki özyinelemeli Go döngüsünün yerine.
+Tek sorgu, sıfır döngü. İlk sürümdeki özyinelemeli Go döngüsünün yerine.
+
+İki ekleme var. Birincisi `$unionWith`: bölüm açıklamalarına takılan etiketler
+ayrı koleksiyonda ([ADR-0036](0036-not-bolumleri.md)) ve bu adım olmadan
+kullanıcı etiketi takıp sayfada bulamazdı — hata da almazdı, sessiz kayıp.
+Birleştirme **ad üzerinden** oluyor, çünkü bu ADR etiketi bir kayıt değil bir ad
+sayıyor; iki koleksiyondan gelen aynı ad tek satır olup sayısı toplanıyor.
+
+İkincisi `$sort`: sıra her çağrıda aynı olmak zorunda, yoksa ekrandaki etiket
+rayı her çizimde karışırdı.
 
 ### Dizin ağacı: materialized path
 
@@ -125,15 +188,46 @@ yapılamaz.
 Ayrıca alıcının kendi statüsü paylaşım kaydında durur; notun sahibinin statüsünü
 etkilemez.
 
+> **Yazılmadı.** Paylaşım sürüm 1'in dışında kaldı; `note_shares` koleksiyonu
+> hiç açılmadı. Bu bölümdeki gerekçe, paylaşım yazıldığı gün başlangıç noktası
+> olarak duruyor.
+
+### Bölüm ayrı koleksiyon
+
+Bölüm, ADR yazıldıktan sonra geldi ([ADR-0036](0036-not-bolumleri.md)) ve
+paylaşımın tersine bir karar aldı: **gömülmedi**.
+
+Sebep notunkiyle aynı mantığın ters yönü. Açıklama notun içinde, çünkü not
+açıldığında hepsi birlikte okunuyor. Bölüm ise **tek başına açılıyor** —
+kullanıcı bölüm listesinden birine tıklayıp yalnız onu okuyor. Bölümler nota
+gömülseydi tek bir bölümü okumak notun bütün bölümlerini okumak demek olurdu ve
+16 MB sınırı gerçek bir risk hâline gelirdi.
+
+Buna karşılık bölümün **kendi** açıklamaları bölümün içinde gömülü: açıklama,
+gövdesinin bulunduğu kaydın içinde durur. Bu yüzden açıklama kaydında "hangi
+gövdeye bağlıyım" diye bir alan yok — soru yapıyla cevaplanıyor.
+
 ### Tek transaction ihtiyacı ve çözümü
 
-"Notu sil" işlemi iki koleksiyona dokunuyor: `notes` ve `note_shares`.
-Transaction olmadığı için ikinci silme başarısız olursa **yetim paylaşım** kaydı
-kalır.
+ADR bu ihtiyacı paylaşım için öngörmüştü; paylaşım yazılmadı ve ihtiyaç başka
+yerde çıktı. "Notu sil" bugün üç koleksiyona dokunuyor:
 
-Çözüm: paylaşım okunurken notun var olduğu doğrulanır. Yetim kayıt sonucu
-etkilemez, yalnızca yer kaplar. Silme sırası da önemli: önce paylaşımlar, sonra
-not — tersi olursa not silinmiş ama paylaşım görünür kalır.
+```
+  notes.Delete        -> notes kaydı
+                      -> search satırları (notunkiler + bölümlerinkiler)
+  sections.DeleteByNote -> sections kayıtları
+```
+
+Transaction olmadığı için araya hata girerse **yetim bölüm** kaydı kalır.
+Kullanıcıya görünmüyor, çünkü her bölüm ucu not kimliğinden geçiyor ve notu
+olmayan bölüme adres yok; yalnız yer kaplıyor.
+
+Silme sırası ADR'nin dediğinin tersi oldu: önce not, sonra bölümler. Sebep,
+notun silinmesinin **kullanıcıya verilen cevap** olması — not gitmişse işlem
+başarılı sayılıyor, artık temizliği arkada kalıyor.
+
+`files` bu listede yok: notun resimleri silinmiyor. Bilinen eksiklik
+([ADR-0033](0033-resim-deposu.md)).
 
 ### 16 MB sınırı kabul edilmiştir
 
@@ -212,12 +306,13 @@ yazmada risk almaya değmez.
 **Bedeli**
 
 - `NoteRepository` büyük: not alanları + açıklama + halka + etiket işlemleri
-  aynı arayüzde, yaklaşık on iki metot
+  aynı arayüzde. ADR on iki metot öngörmüştü; **on dokuz oldu**
   ([ADR-0006](0006-outbound-port-yerlesimi.md)).
 - Tek bir halkayı güncellemek için dizi içinde konum belirtmek gerekiyor
   (`arrayFilters` ya da konumsal işleç). İlişkisel modelde tek satır
   `UPDATE`'iydi.
-- Yetim paylaşım kaydı mümkün; okurken filtrelenmesi gerekiyor.
+- Yetim kayıt mümkün. ADR bunu paylaşım için yazmıştı; paylaşım olmadığı için
+  bugünkü karşılığı yetim bölüm kaydı ve yetim resim dosyası.
 - 16 MB sınırı teorik olarak var.
 
 **Koda bırakılan**
@@ -226,5 +321,16 @@ yazmada risk almaya değmez.
   yeniden yazarak mı yapılacağı. İkincisi basit ama eşzamanlı iki düzenlemede
   birini kaybeder. Bu projede eşzamanlı düzenleme senaryosu yok (tek kullanıcı
   kendi notunu düzenliyor); yine de kod yazılırken karara bağlanacak.
+
+  **Kod şöyle bağladı — `arrayFilters`.** `note_repository.go` halka ekleme,
+  değiştirme, silme, etiket ve düzen yazma yollarının hepsinde
+  `SetArrayFilters([]any{bson.M{"a.id": annotationID}})` kullanıyor. Dizinin
+  tamamı hiçbir yolda yeniden yazılmıyor. Eşzamanlı düzenleme senaryosu
+  olmamasına rağmen bu seçildi, çünkü bedeli yoktu: `arrayFilters` zaten tek
+  `updateOne`.
+
 - Yetim paylaşım kayıtlarının temizliği: hiç yapılmayacak mı, yoksa açılışta bir
   temizlik adımı mı. Şimdilik yapılmaması yeterli.
+
+  **Paylaşım yazılmadığı için madde düştü.** Bugünkü karşılığı yetim bölüm ve
+  yetim resim; ikisi için de temizlik adımı yazılmadı.

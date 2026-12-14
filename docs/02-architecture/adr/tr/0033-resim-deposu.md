@@ -115,4 +115,28 @@ yukarıdaki üç kısıtın hiçbirine sığmıyor. İhtiyaç belirirse ayrı bi
   geçmeyen dosyalar" işaretlenip sonra silinecek mi, yoksa diskte mi
   bırakılacak. İlk sürümde **bırakılıyor** — silme, geri alınamayan
   tek yönlü bir iş ve gövde kaydı yarıda kalabiliyor.
+
+  **Kod bırakmayı seçti ve kapsam öngörülenden geniş çıktı.**
+  `FileRepository` arayüzünde **hiç silme metodu yok**: `NewID`, `Create`,
+  `FindByID`. `FileStore.Remove` var ama yalnız **başarısız yükleme**
+  yolunda çağrılıyor (`upload_image_handler.go`) — yarıda kalan bir yüklemenin
+  geçici dosyasını siliyor.
+
+  Sonucu: gövdeden silinen resim diskte kalıyor (ADR bunu öngörmüştü) **ve
+  ayrıca notun kendisi silindiğinde de resimleri kalıyor** (ADR bunu
+  öngörmemişti). `delete_note_handler.go` `notes`, `search` ve `sections`
+  koleksiyonlarına dokunuyor, `files`'a dokunmuyor
+  ([ADR-0011](0011-dokuman-sinirlari.md)).
+
+  **Bu madde hâlâ açık ve ağırlığı arttı.** Notu silmek kullanıcının
+  "bu gitsin" dediği an; resmin kalması o beklentiyi karşılamıyor. Bir resim
+  silme yolu yazıldığında en doğal yeri `delete_note_handler.go`.
+
 - Depo kökünün yapılandırma adı ve varsayılanı.
+
+  **Kod şöyle bağladı.** `files.root`, varsayılanı `/var/lib/smartnots/files` —
+  **konteynerin içindeki** yol. `docker-compose.yml` onu bind mount ile
+  makinenin diskine bağlıyor. Boş bırakılabiliyor: uygulama yine açılıyor ama
+  yükleme ucu `KindUnavailable` dönüyor
+  ([ADR-0014](0014-hata-yonetimi.md)) — yani resim olmadan da defter
+  çalışıyor. Boyut sınırı ayrı bir anahtar: `files.max_bytes`.

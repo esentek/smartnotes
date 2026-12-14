@@ -101,8 +101,32 @@ haneli kod) korumak için vardır; burada korunacak düşük entropi yok.
 yalnız `/api/v1/auth/refresh` yolunda gönderilir — sıradan bir istekle birlikte
 ağa çıkmaz.
 
+Kodda (`modules/identity/internal/api/cookie.go`):
+
+```go
+accessCookieName  = "snt_access"    Path: "/"
+refreshCookieName = "snt_refresh"   Path: "/api/v1/auth/refresh"
+```
+
+`Secure` bayrağı yapılandırmadan geliyor (`auth.cookie_secure`), çünkü
+geliştirmede `http://localhost` üzerinden çalışılıyor ve `Secure` çerez orada
+hiç gönderilmezdi. Üretim ortamında `false` verilirse **uygulama açılmıyor**
+(`TestInsecureCookieIsRefusedInProduction`).
+
 **Tarayıcı dışı istemciler için `Authorization: Bearer` ikinci yol olarak
-kabul edilir.** Sunucu erişim jetonunu önce çerezde, yoksa başlıkta arar.
+kabul edilir.** Sunucu erişim jetonunu önce çerezde, yoksa başlıkta arar:
+
+```go
+func readAccessToken(c fiber.Ctx) string {
+    if token := c.Cookies(accessCookieName); token != "" {
+        return token          // tarayıcı
+    }
+    ...Bearer öneki ayıklanır   // masaüstü / mobil
+}
+```
+
+Sıra önemli: çerez önce bakılıyor, böylece tarayıcıda bir betik
+`Authorization` başlığı ekleyerek çerezi atlayamıyor.
 Masaüstü ve mobil istemci çerez yönetmek zorunda kalmıyor; tarayıcı ise jetona
 JavaScript ile hiç dokunmuyor.
 
@@ -117,6 +141,21 @@ ve yoksa uygulama açılmaz.
 **Jetonun içine kişisel veri yazılmaz.** Taşınan alanlar: `sub` (kullanıcı
 kimliği), `jti`, `iat`, `exp`. E-posta ve kullanıcı ismi yazılmaz — JWT
 şifrelenmiş değil, yalnız imzalı; içeriğini jetonu eline geçiren herkes okur.
+
+Kodda tam olarak bu dört alan var ve başka hiçbir şey yok:
+
+```go
+jwt.RegisteredClaims{
+    Subject:   userID,
+    ID:        fmt.Sprintf("%s.%d", userID, now.UnixNano()),   // jti
+    IssuedAt:  jwt.NewNumericDate(now),
+    ExpiresAt: jwt.NewNumericDate(expiresAt),
+}
+```
+
+Doğrulama tarafı da yalnız `Subject`'i okuyup dönüyor; jetondan başka hiçbir
+bilgi alınmıyor. Alınsaydı o bilgi 15 dakika boyunca eskiyebilirdi — örneğin
+kullanıcı ismi değiştiğinde jetondaki ad eski kalırdı.
 
 **Çıkış yenileme kaydını siler ve iki çerezi de boşaltır.** Erişim jetonu
 kalan ömrü boyunca (en çok 15 dakika) teknik olarak geçerlidir; bu bilinçli bir
@@ -204,6 +243,18 @@ gerekli.
 
 - Erişim jetonu ömrünün 15 dakika mı kalacağı — yapılandırmadan okunacak
   ([ADR-0017](0017-yapilandirma.md)).
+
+  **Kod şöyle bağladı — 15 dakika kaldı ve ayardan geliyor.**
+  `auth.access_token_ttl: 15m`, `auth.refresh_token_ttl: 360h` (15 gün).
+
 - `sessions` kaydında kullanıcı aracısı (user agent) ve adres tutulup
   tutulmayacağı. Tutulursa "cihazlarım" özelliği mümkün olur; kişisel veri
   saklamak demek. Şimdilik tutulmuyor.
+
+  **Kod şöyle bağladı — tutulmuyor.** `sessionDocument` altı alan taşıyor:
+  `_id` (jetonun SHA-256 özütü), `userId`, `familyId`, `usedAt`, `expiresAt`,
+  `createdAt`. Ne tarayıcı bilgisi ne IP adresi var.
+
+  Sonucu: "cihazlarım" ekranı yazılamıyor ve çıkış yalnız o cihazı etkiliyor.
+  Buna karşılık veritabanı kopyası sızsa bile oradan kimsenin nereden
+  bağlandığı okunamıyor. Kişisel bir okuma defteri için doğru taraf bu.

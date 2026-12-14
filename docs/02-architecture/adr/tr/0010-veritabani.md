@@ -26,18 +26,28 @@ Kullanıcı bu sürümde farklı bir veritabanı türü denemek istedi.
 
 **MongoDB**, resmi Go sürücüsüyle (`go.mongodb.org/mongo-driver`).
 
-**Beş koleksiyon:**
+**Sekiz koleksiyon.** ADR beş tane öngörmüştü; paylaşım yazılmadı (sürüm 1'de
+yok), dizin terimi `topic` oldu ([ADR-0031](0031-konu-basligi-terimi.md)) ve
+dört koleksiyon sonradan eklendi:
 
 ```
-  users          hesap
-  sessions       oturum jetonu (TTL ile söner)
-  headings       dizin ağacı
-  notes          not + GÖMÜLÜ açıklama, halka, etiket
-  note_shares    paylaşım
+  users                hesap
+  sessions             yenileme jetonu ailesi — TTL ile söner (ADR-0029)
+  email_verifications  e-posta doğrulama ve şifre sıfırlama kodu (ADR-0030)
+  topics               dizin ağacı — materialized path
+  notes                not + GÖMÜLÜ açıklama, halka, etiket
+  sections             notun bölümleri + GÖMÜLÜ açıklamaları (ADR-0036)
+  search               arama satırları — not ve bölüm gövdelerinden türetilmiş
+  files                resim üstverisi; baytlar diskte (ADR-0033)
 ```
 
 Doküman sınırları ve neyin neyin içine gömüldüğü
 [ADR-0011](0011-dokuman-sinirlari.md) içinde.
+
+`search` ve `files` birer **türetilmiş** koleksiyon: kaynağı başka bir
+koleksiyonda duran veriyi sorgulanabilir biçimde tutuyorlar. `search` açılışta
+baştan üretilebiliyor (`main.go` içindeki yeniden üretme adımı); `files` ise
+diskteki baytların defteridir.
 
 **ODM (object-document mapper) kullanılmaz.** Sürücü doğrudan kullanılır.
 Dönüştürme `infrastructure/` içinde elle yazılır: domain tipi ↔ BSON dokümanı.
@@ -54,6 +64,21 @@ kalmayacak şekilde seçildi ([ADR-0011](0011-dokuman-sinirlari.md)).
 ürettiği rastgele onaltılık dizgedir. Sebep: domain tipi veritabanı tipine
 bağlanmasın ([ADR-0005](0005-katmanlar.md)) ve kayıt veritabanına yazılmadan
 önce kimliği olsun.
+
+> **Kod bu maddeyi kısmen izledi.** `_id` gerçekte MongoDB'nin `ObjectID`'si
+> (`bson.ObjectID`) ve üst düzey kayıtlarda onu **Mongo üretiyor**: depo
+> ekledikten sonra `res.InsertedID.(bson.ObjectID)` ile geri okuyor. Gömülü
+> kayıtlarda (açıklama, halka, resim) kimliği kod üretiyor ama yine
+> `bson.NewObjectID().Hex()` ile.
+>
+> Maddenin **amacı** yine de tutuldu: `domain/` hiçbir yerde `bson.ObjectID`
+> görmüyor, yalnız onaltılık `string` görüyor; dönüştürme `infrastructure/`
+> içinde kalıyor. Tutulmayan kısım "kayıt yazılmadan önce kimliği olsun" —
+> üst düzey kayıtların kimliği `Create` dönene kadar yok.
+>
+> Değişimin bedeli şurada görünüyor: kimlik biçimi artık 24 karakter onaltılık
+> olmak **zorunda** ve bu kural domain'e sızdı — `ValidAnnotationID` ve
+> `file.go` içindeki ad kontrolü onu adıyla doğruluyor.
 
 ## Neden diğerleri değil
 
@@ -123,17 +148,45 @@ dönüştürme fazladan kod ama sınırı koruyor.
 - **Şema garantisi yok.** Yanlış alan adı veritabanı tarafından reddedilmiyor.
   Doğrulama tamamen `domain/`'in sorumluluğu
   ([ADR-0009](0009-domain-modeli.md)) ve testlerin kapsaması gerekiyor.
-- **Çoklu doküman transaction'ı yok.** Tek yerde eksikliği duyuluyor: "notu sil
-  + paylaşımlarını sil" iki koleksiyona dokunuyor
-  ([ADR-0011](0011-dokuman-sinirlari.md) bunu nasıl çözdüğünü yazıyor).
+- **Çoklu doküman transaction'ı yok.** ADR bunu paylaşım için öngörmüştü;
+  paylaşım yazılmadığı için eksiklik başka yerde çıktı. Notu silmek bugün
+  **üç** koleksiyona dokunuyor ve sırası şu:
+
+  ```
+  delete_note_handler.go
+    notes.Delete(...)            -> notes koleksiyonundan kayıt
+                                 -> search.DeleteByNote: notun BÜTÜN arama
+                                    satırları (bölümlerinkiler dahil, çünkü
+                                    filtre yalnız userId + noteId)
+    sections.DeleteByNote(...)   -> sections koleksiyonundaki bölümler
+  ```
+
+  Araya hata girerse not gitmiş, bölümleri kalmış olabiliyor. Bölümler
+  kendi başına erişilemediği için (her uç not kimliğinden geçiyor) bu
+  kullanıcıya görünmüyor; yalnız yer tutuyor.
+
+  **`files` bu listede yok ve olması gerekirdi:** notun resimleri
+  silinmiyor — ne `files` koleksiyonundaki satır ne de diskteki bayt.
+  `FileRepository` arayüzünde hiç silme metodu yok. Bilinen açık bir
+  eksiklik.
 - **16 MB doküman sınırı.** Not gövdesi + bütün açıklamaları tek dokümanda.
   Kabul edilmiş sınır; gerekçe [ADR-0011](0011-dokuman-sinirlari.md).
 - Elle dönüştürme kodu: her depo metodunda domain ↔ BSON çevirisi.
-- İlişkisel bütünlük yok: `notes.headingId` var olmayan bir dizini gösterebilir.
-  Kontrol uygulamanın işi.
+- İlişkisel bütünlük yok: `notes.topicId` var olmayan bir dizini gösterebilir.
+  Kontrol uygulamanın işi — `move_note_handler.go` hedef dizini yazmadan önce
+  `topics.FindByID` ile okuyor.
 
 **Koda bırakılan**
 
 - Dönüştürmenin nerede duracağı: her depo metodunun içinde mi, yoksa
   `infrastructure/` içinde ayrı bir `document.go` dosyasında mı. İkincisi tekrarı
   azaltıyor; kod yazılırken karara bağlanacak.
+
+  **Kod şöyle bağladı — ayrı dosya değil, depo dosyasının başı.** Her depo
+  kendi BSON tipini kendi dosyasının üstünde tanımlıyor: `note_repository.go`
+  içinde `noteDocument`, `user_repository.go` içinde `userDocument`, aynı
+  şekilde `topicDocument`, `sectionDocument`, `sessionDocument`,
+  `verificationDocument`, `searchDocument`, `fileDocument`. Yazma yolunda
+  kısmi güncelleme için ayrıca `noteWrite` ve `sectionWrite` var. Ortak bir
+  `document.go` açılmadı çünkü iki depo aynı dokümanı paylaşmıyor — paylaşsaydı
+  o dosya gerekirdi.
