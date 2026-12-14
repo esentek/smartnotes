@@ -22,8 +22,8 @@ type fakeSummaries struct {
 	rows map[string]application.DeskSummary
 	err  error
 
-	// cagrilanKullanici, porta HANGİ kimliğin geçtiğini kaydeder.
-	cagrilanKullanici string
+	// calledWithUser, porta HANGİ kimliğin geçtiğini kaydeder.
+	calledWithUser string
 }
 
 func newFakeSummaries() *fakeSummaries {
@@ -33,7 +33,7 @@ func newFakeSummaries() *fakeSummaries {
 func (f *fakeSummaries) Summary(
 	_ context.Context, userID string,
 ) (application.DeskSummary, error) {
-	f.cagrilanKullanici = userID
+	f.calledWithUser = userID
 	if f.err != nil {
 		return application.DeskSummary{}, f.err
 	}
@@ -43,13 +43,13 @@ func (f *fakeSummaries) Summary(
 
 func TestDeskSummaryReturnsTheFourCounts(t *testing.T) {
 	f := newFakeSummaries()
-	f.rows[kullanici] = application.DeskSummary{
+	f.rows[user] = application.DeskSummary{
 		Notes: 12, Topics: 4, Annotations: 37, Tags: 9,
 	}
 	h := query.NewGetDeskSummaryHandler(f)
 
 	resp, err := h.Handle(
-		authctx.WithUserID(context.Background(), kullanici),
+		authctx.WithUserID(context.Background(), user),
 		&query.GetDeskSummaryRequest{},
 	)
 	if err != nil {
@@ -67,7 +67,7 @@ func TestEmptyDeskReportsZeros(t *testing.T) {
 	h := query.NewGetDeskSummaryHandler(newFakeSummaries())
 
 	resp, err := h.Handle(
-		authctx.WithUserID(context.Background(), kullanici),
+		authctx.WithUserID(context.Background(), user),
 		&query.GetDeskSummaryRequest{},
 	)
 	if err != nil {
@@ -84,12 +84,12 @@ func TestDeskSummaryCountsOnlyItsOwnAccount(t *testing.T) {
 	// kullanıcı alanı olsaydı herkes başkasının defterini sorabilirdi
 	// (ADR-0012).
 	f := newFakeSummaries()
-	f.rows[kullanici] = application.DeskSummary{Notes: 12}
-	f.rows[digeri] = application.DeskSummary{Notes: 500}
+	f.rows[user] = application.DeskSummary{Notes: 12}
+	f.rows[theOther] = application.DeskSummary{Notes: 500}
 	h := query.NewGetDeskSummaryHandler(f)
 
 	resp, err := h.Handle(
-		authctx.WithUserID(context.Background(), kullanici),
+		authctx.WithUserID(context.Background(), user),
 		&query.GetDeskSummaryRequest{},
 	)
 	if err != nil {
@@ -100,9 +100,9 @@ func TestDeskSummaryCountsOnlyItsOwnAccount(t *testing.T) {
 		t.Errorf("not sayısı %d, beklenen 12 — başka hesabın defteri sayılmış",
 			resp.Notes)
 	}
-	if f.cagrilanKullanici != kullanici {
+	if f.calledWithUser != user {
 		t.Errorf("porta %q geçti, beklenen %q",
-			f.cagrilanKullanici, kullanici)
+			f.calledWithUser, user)
 	}
 }
 
@@ -116,7 +116,7 @@ func TestDeskSummaryWithoutASessionIsRefused(t *testing.T) {
 	if err == nil {
 		t.Fatal("oturumsuz istek kabul edildi")
 	}
-	if f.cagrilanKullanici != "" {
+	if f.calledWithUser != "" {
 		t.Error("kimlik yokken depoya gidildi")
 	}
 }
@@ -129,7 +129,7 @@ func TestDeskSummaryPropagatesStoreErrors(t *testing.T) {
 	h := query.NewGetDeskSummaryHandler(f)
 
 	_, err := h.Handle(
-		authctx.WithUserID(context.Background(), kullanici),
+		authctx.WithUserID(context.Background(), user),
 		&query.GetDeskSummaryRequest{},
 	)
 	if err == nil {

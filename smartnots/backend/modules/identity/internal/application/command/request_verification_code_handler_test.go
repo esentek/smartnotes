@@ -91,14 +91,14 @@ func TestCodeEndpointDoesNotRevealRegistration(t *testing.T) {
 		t.Fatalf("kayıtlı adres için kod istenemedi: %v", err)
 	}
 
-	kayitsiz, err := e.requestCode.Handle(context.Background(),
+	unregistered, err := e.requestCode.Handle(context.Background(),
 		&command.RequestVerificationCodeRequest{Email: "yabanci@example.com"})
 	if err != nil {
 		t.Fatalf("kayıtsız adres için kod istenemedi: %v", err)
 	}
 
 	// Tek fark kodun kendisi; yapı aynı olmalı.
-	if (stored.DevCode == "") != (kayitsiz.DevCode == "") {
+	if (stored.DevCode == "") != (unregistered.DevCode == "") {
 		t.Error("yanıt adresin kayıtlı olup olmamasına göre değişti")
 	}
 }
@@ -109,9 +109,9 @@ func TestSecondCodeInvalidatesFirst(t *testing.T) {
 	// zorlanıyor (ADR-0030).
 	e := newEnv(true)
 	first := e.askCode(t, "omer@example.com")
-	ikinci := e.askCode(t, "omer@example.com")
+	second := e.askCode(t, "omer@example.com")
 
-	if first == ikinci {
+	if first == second {
 		t.Skip("iki kod tesadüfen aynı çıktı")
 	}
 	if e.verifications.count() != 1 {

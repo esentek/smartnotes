@@ -92,38 +92,38 @@ func TestLongPasswordIsRejectedNotTruncated(t *testing.T) {
 
 func TestPasswordLimitIsCountedInBytesNotRunes(t *testing.T) {
 	// 'ö' iki bayt. 36 tanesi 72 bayt eder — tam sınır.
-	tamSinir := strings.Repeat("ö", 36)
-	if len(tamSinir) != domain.MaxPasswordBytes {
-		t.Fatalf("test kurgusu bozuk: %d bayt", len(tamSinir))
+	exactLimit := strings.Repeat("ö", 36)
+	if len(exactLimit) != domain.MaxPasswordBytes {
+		t.Fatalf("test kurgusu bozuk: %d bayt", len(exactLimit))
 	}
-	if err := domain.ValidatePassword(tamSinir); err != nil {
+	if err := domain.ValidatePassword(exactLimit); err != nil {
 		t.Errorf("72 baytlık şifre reddedildi: %v", err)
 	}
 
 	// Bir karakter daha: 74 bayt. bcrypt'in saydığı birim bayt olduğu için
 	// bu reddedilmeli.
-	if err := domain.ValidatePassword(tamSinir + "ö"); !errors.Is(err, domain.ErrPasswordTooLong) {
+	if err := domain.ValidatePassword(exactLimit + "ö"); !errors.Is(err, domain.ErrPasswordTooLong) {
 		t.Error("74 baytlık şifre kabul edildi — sınır karakter sayıyor olmalı")
 	}
 }
 
 func TestPasswordIsNotLeakedIntoError(t *testing.T) {
-	const gizli = "cok-gizli-sifre-degeri"
+	const secret = "cok-gizli-sifre-degeri"
 
-	err := domain.ValidatePassword(gizli + strings.Repeat("x", 100))
+	err := domain.ValidatePassword(secret + strings.Repeat("x", 100))
 	if err == nil {
 		t.Fatal("hata beklenirken nil döndü")
 	}
-	if strings.Contains(err.Error(), gizli) {
+	if strings.Contains(err.Error(), secret) {
 		t.Error("şifre hata mesajına yazıldı (ADR-0027 kural 22)")
 	}
 }
 
 func TestDisplayNameLengthRules(t *testing.T) {
 	cases := []struct {
-		name  string
-		isim  string
-		kabul bool
+		name        string
+		displayName string
+		accepted    bool
 	}{
 		{"çok kısa", "a", false},
 		{"alt sınır", "ab", true},
@@ -134,11 +134,11 @@ func TestDisplayNameLengthRules(t *testing.T) {
 		{"satır sonu", "Ömer\nYıldız", false},
 	}
 	for _, c := range cases {
-		err := domain.ValidateDisplayName(c.isim)
-		if c.kabul && err != nil {
+		err := domain.ValidateDisplayName(c.displayName)
+		if c.accepted && err != nil {
 			t.Errorf("%s: geçerli isim reddedildi: %v", c.name, err)
 		}
-		if !c.kabul && !errors.Is(err, domain.ErrDisplayNameInvalid) {
+		if !c.accepted && !errors.Is(err, domain.ErrDisplayNameInvalid) {
 			t.Errorf("%s: geçersiz isim kabul edildi", c.name)
 		}
 	}

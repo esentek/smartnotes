@@ -12,13 +12,13 @@ import (
 	"smartnots/modules/identity"
 )
 
-// testJetonAnahtari, modülün açılış doğrulamasını geçmeye yeten anahtar.
+// testTokenKey, modülün açılış doğrulamasını geçmeye yeten anahtar.
 //
 // Jeton üreticisi göndericiden ÖNCE kuruluyor; anahtar geçersizse testler
 // gönderici kontrolüne hiç ulaşamıyor.
-const testJetonAnahtari = "bu-bir-test-anahtari-en-az-otuz-iki-bayt-olmali"
+const testTokenKey = "bu-bir-test-anahtari-en-az-otuz-iki-bayt-olmali"
 
-// temelSecenekler, göndericiye GELENE KADAR olan doğrulamaları geçen en
+// baseOptions, göndericiye GELENE KADAR olan doğrulamaları geçen en
 // küçük seçenek kümesi.
 //
 // Jeton üreticisi göndericiden önce kuruluyor; eksik bir jeton ayarı
@@ -26,14 +26,14 @@ const testJetonAnahtari = "bu-bir-test-anahtari-en-az-otuz-iki-bayt-olmali"
 // yeşil ya da kırmızı oluyordu.
 func baseOptions() identity.Options {
 	return identity.Options{
-		JWTSecret:       testJetonAnahtari,
+		JWTSecret:       testTokenKey,
 		AccessTokenTTL:  15 * time.Minute,
 		RefreshTokenTTL: 360 * time.Hour,
 		BcryptCost:      4,
 	}
 }
 
-// kapaliLiman, hiçbir şeyin dinlemediği bir liman numarası döner.
+// closedPort, hiçbir şeyin dinlemediği bir liman numarası döner.
 func closedPort(t *testing.T) int {
 	t.Helper()
 
@@ -41,9 +41,9 @@ func closedPort(t *testing.T) int {
 	if err != nil {
 		t.Fatalf("liman alınamadı: %v", err)
 	}
-	liman := l.Addr().(*net.TCPAddr).Port
+	port := l.Addr().(*net.TCPAddr).Port
 	_ = l.Close()
-	return liman
+	return port
 }
 
 func TestSMTPModeRefusesToStartWhenTheServerIsUnreachable(t *testing.T) {
@@ -71,8 +71,8 @@ func TestSMTPModeRefusesToStartWhenTheServerIsUnreachable(t *testing.T) {
 
 	// Kimlik bilgisi açılış hatasına sızmamalı: bu hata log'a yazılıyor
 	// (ADR-0027 kural 22).
-	for _, sir := range []string{"kullanici", "gizli-sifre"} {
-		if strings.Contains(err.Error(), sir) {
+	for _, secret := range []string{"kullanici", "gizli-sifre"} {
+		if strings.Contains(err.Error(), secret) {
 			t.Errorf("kimlik bilgisi açılış hatasına yazıldı: %v", err)
 		}
 	}

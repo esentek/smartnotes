@@ -103,7 +103,6 @@ func (r *userRepo) FindByID(_ context.Context, id string) (domain.User, error) {
 	return u, nil
 }
 
-// UpdatePassword, hesabın şifre özütünü değiştirir.
 // UpdateDisplayName, hesabın görünen adını değiştirir.
 func (r *userRepo) UpdateDisplayName(_ context.Context, userID, name string) error {
 	r.mu.Lock()

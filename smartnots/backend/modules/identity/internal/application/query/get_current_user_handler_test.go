@@ -80,7 +80,7 @@ func (r *userRepo) UpdatePassword(_ context.Context, userID, hash string) error 
 	return apperr.NotFound("user.not_found", "yok")
 }
 
-func kurulum(t *testing.T) (*query.GetCurrentUserHandler, *userRepo) {
+func setup(t *testing.T) (*query.GetCurrentUserHandler, *userRepo) {
 	t.Helper()
 	repo := newUserRepo()
 	if _, err := repo.Create(context.Background(), domain.User{
@@ -96,7 +96,7 @@ func kurulum(t *testing.T) (*query.GetCurrentUserHandler, *userRepo) {
 }
 
 func TestCurrentUserIsReturnedForAnOpenSession(t *testing.T) {
-	h, _ := kurulum(t)
+	h, _ := setup(t)
 	ctx := authctx.WithUserID(context.Background(), "kullanici-1")
 
 	resp, err := h.Handle(ctx, &query.GetCurrentUserRequest{})
@@ -109,7 +109,7 @@ func TestCurrentUserIsReturnedForAnOpenSession(t *testing.T) {
 }
 
 func TestWithoutSessionNoSessionIsReturned(t *testing.T) {
-	h, _ := kurulum(t)
+	h, _ := setup(t)
 
 	_, err := h.Handle(context.Background(), &query.GetCurrentUserRequest{})
 	ae, ok := apperr.From(err)
@@ -128,36 +128,36 @@ func TestIdentityIsReadFromContextNotFromRequest(t *testing.T) {
 	//
 	// Bu testi derleyici zorluyor: GetCurrentUserRequest alansız bir struct
 	// olduğu için aşağıdaki iki çağrı arasındaki tek fark context.
-	h, repo := kurulum(t)
+	h, repo := setup(t)
 	if _, err := repo.Create(context.Background(), domain.User{
 		ID: "kullanici-2", Email: "baskasi@example.com", DisplayName: "Başkası",
 	}); err != nil {
 		t.Fatalf("ikinci kullanıcı: %v", err)
 	}
 
-	birinci, err := h.Handle(
+	first, err := h.Handle(
 		authctx.WithUserID(context.Background(), "kullanici-1"),
 		&query.GetCurrentUserRequest{})
 	if err != nil {
 		t.Fatalf("birinci: %v", err)
 	}
-	ikinci, err := h.Handle(
+	second, err := h.Handle(
 		authctx.WithUserID(context.Background(), "kullanici-2"),
 		&query.GetCurrentUserRequest{})
 	if err != nil {
 		t.Fatalf("ikinci: %v", err)
 	}
 
-	if birinci.ID == ikinci.ID {
+	if first.ID == second.ID {
 		t.Error("iki ayrı context aynı kullanıcıyı döndürdü")
 	}
-	if birinci.ID != "kullanici-1" || ikinci.ID != "kullanici-2" {
-		t.Errorf("kimlikler context'ten okunmadı: %q, %q", birinci.ID, ikinci.ID)
+	if first.ID != "kullanici-1" || second.ID != "kullanici-2" {
+		t.Errorf("kimlikler context'ten okunmadı: %q, %q", first.ID, second.ID)
 	}
 }
 
 func TestEmptyIdentityIsTreatedAsNoSession(t *testing.T) {
-	h, _ := kurulum(t)
+	h, _ := setup(t)
 	// Boş kimlik "konmamış" sayılıyor; aksi hâlde kimliksiz bir istek boş
 	// kimlikli bir kullanıcı gibi davranırdı (ADR-0012).
 	ctx := authctx.WithUserID(context.Background(), "")
@@ -169,7 +169,7 @@ func TestEmptyIdentityIsTreatedAsNoSession(t *testing.T) {
 
 func TestDeletedUserWithValidTokenGetsNoSession(t *testing.T) {
 	// Jeton geçerli ama kullanıcı silinmiş: oturum artık anlamsız.
-	h, _ := kurulum(t)
+	h, _ := setup(t)
 	ctx := authctx.WithUserID(context.Background(), "silinmis-kullanici")
 
 	_, err := h.Handle(ctx, &query.GetCurrentUserRequest{})
@@ -180,7 +180,7 @@ func TestDeletedUserWithValidTokenGetsNoSession(t *testing.T) {
 }
 
 func TestResponseCarriesNoPasswordHash(t *testing.T) {
-	h, _ := kurulum(t)
+	h, _ := setup(t)
 	ctx := authctx.WithUserID(context.Background(), "kullanici-1")
 
 	resp, err := h.Handle(ctx, &query.GetCurrentUserRequest{})

@@ -15,13 +15,13 @@ import (
 	"smartnots/modules/notes/internal/domain"
 )
 
-// PNG_BASI, geçerli bir PNG imzası.
-var PNG_BASI = []byte{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A}
+// pngHeader, geçerli bir PNG imzası.
+var pngHeader = []byte{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A}
 
-// pngGovde, verilen uzunlukta geçerli imzalı bir PNG gövdesi üretir.
+// pngBody, verilen uzunlukta geçerli imzalı bir PNG gövdesi üretir.
 func pngBody(length int) io.Reader {
 	b := make([]byte, 0, length)
-	b = append(b, PNG_BASI...)
+	b = append(b, pngHeader...)
 	for len(b) < length {
 		b = append(b, 0)
 	}
@@ -66,16 +66,16 @@ func (f *fakeFiles) FindByID(
 }
 
 type fakeStore struct {
-	yok     bool
+	missing bool
 	written map[string][]byte
-	silinen []string
+	deleted []string
 }
 
 func newFakeStore() *fakeStore {
 	return &fakeStore{written: map[string][]byte{}}
 }
 
-func (s *fakeStore) Available() bool { return !s.yok }
+func (s *fakeStore) Available() bool { return !s.missing }
 
 func (s *fakeStore) Write(
 	_ context.Context, userID, fileID, ext string, r io.Reader,
@@ -101,11 +101,11 @@ func (s *fakeStore) Open(
 func (s *fakeStore) Remove(_ context.Context, userID, fileID, ext string) error {
 	key := userID + "/" + fileID + ext
 	delete(s.written, key)
-	s.silinen = append(s.silinen, key)
+	s.deleted = append(s.deleted, key)
 	return nil
 }
 
-// resimOrtam, yükleme testlerinin kurgusu.
+// imageEnv, yükleme testlerinin kurgusu.
 type imageEnv struct {
 	notes  *fakeNoteStore
 	files  *fakeFiles
@@ -143,7 +143,7 @@ func (e *imageEnv) not(t *testing.T, userID string) string {
 
 func TestUploadStoresImageAndReturnsItsAddress(t *testing.T) {
 	e := setupImage(10 * 1024 * 1024)
-	ctx := oturum("u1")
+	ctx := session("u1")
 	id := e.not(t, "u1")
 
 	out, err := e.upload.Handle(
@@ -176,7 +176,7 @@ func TestUploadReadsTypeFromContentNotFromClient(t *testing.T) {
 	// İstemcinin söylediğine bakılsaydı bir betik dosyası "image/png"
 	// diye gönderilip diske yazılabilirdi.
 	e := setupImage(10 * 1024 * 1024)
-	ctx := oturum("u1")
+	ctx := session("u1")
 	id := e.not(t, "u1")
 
 	body := strings.NewReader("#!/bin/sh\nrm -rf /\n")
@@ -194,7 +194,7 @@ func TestUploadReadsTypeFromContentNotFromClient(t *testing.T) {
 func TestUploadRejectsFileOverTheLimit(t *testing.T) {
 	// Sınır 100 bayt; 101 bayt geliyor.
 	e := setupImage(100)
-	ctx := oturum("u1")
+	ctx := session("u1")
 	id := e.not(t, "u1")
 
 	_, err := e.upload.Handle(
@@ -206,7 +206,7 @@ func TestUploadRejectsFileOverTheLimit(t *testing.T) {
 	if len(e.store.written) != 0 {
 		t.Error("sınırı aşan dosya diskte bırakıldı")
 	}
-	if len(e.store.silinen) == 0 {
+	if len(e.store.deleted) == 0 {
 		t.Error("sınırı aşan dosya silinmedi")
 	}
 }
@@ -214,7 +214,7 @@ func TestUploadRejectsFileOverTheLimit(t *testing.T) {
 func TestUploadAcceptsFileExactlyAtTheLimit(t *testing.T) {
 	// Sınırın KENDİSİ geçerli: "en fazla 10 MB" 10 MB'ı kabul ediyor.
 	e := setupImage(100)
-	ctx := oturum("u1")
+	ctx := session("u1")
 	id := e.not(t, "u1")
 
 	out, err := e.upload.Handle(
@@ -229,7 +229,7 @@ func TestUploadAcceptsFileExactlyAtTheLimit(t *testing.T) {
 
 func TestUploadRejectsEmptyFile(t *testing.T) {
 	e := setupImage(100)
-	ctx := oturum("u1")
+	ctx := session("u1")
 	id := e.not(t, "u1")
 
 	_, err := e.upload.Handle(
@@ -245,7 +245,7 @@ func TestUploadToAnotherAccountsNoteIsRefused(t *testing.T) {
 	id := e.not(t, "u1")
 
 	_, err := e.upload.Handle(
-		oturum("u2"), &command.UploadImageRequest{ID: id}, pngBody(64), 64)
+		session("u2"), &command.UploadImageRequest{ID: id}, pngBody(64), 64)
 
 	wantCode(t, err, "note.not_found")
 
@@ -258,8 +258,8 @@ func TestUploadWithoutStoreSaysWhy(t *testing.T) {
 	// Depo yapılandırılmamışsa uygulama AÇILIYOR ama yükleme açık bir
 	// hata dönüyor — kurulumu yapan kişi neyi düzelteceğini bilmeli.
 	e := setupImage(10 * 1024 * 1024)
-	e.store.yok = true
-	ctx := oturum("u1")
+	e.store.missing = true
+	ctx := session("u1")
 	id := e.not(t, "u1")
 
 	_, err := e.upload.Handle(
@@ -273,7 +273,7 @@ func TestUploadRemovesTheFileWhenTheRecordCannotBeWritten(t *testing.T) {
 	// bir dosya, kullanıcının göremeyeceği bir yer kaplardı.
 	e := setupImage(10 * 1024 * 1024)
 	e.files.err = errors.New("mongo düştü")
-	ctx := oturum("u1")
+	ctx := session("u1")
 	id := e.not(t, "u1")
 
 	_, err := e.upload.Handle(

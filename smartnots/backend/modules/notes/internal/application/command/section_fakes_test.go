@@ -41,24 +41,24 @@ func newFakeSectionStore() *fakeSectionStore {
 	}
 }
 
-func (f *fakeSectionStore) failWith(metot string, err error) {
-	f.err[metot] = err
+func (f *fakeSectionStore) failWith(method string, err error) {
+	f.err[method] = err
 }
 
-// notEkle, test kurgusu için var olan bir not tanımlar.
-func (f *fakeSectionStore) notEkle(noteID, userID string) {
+// addNote, test kurgusu için var olan bir not tanımlar.
+func (f *fakeSectionStore) addNote(noteID, userID string) {
 	f.notes[noteID] = userID
 }
 
-func (f *fakeSectionStore) notSahibiMi(userID, noteID string) error {
-	sahip, ok := f.notes[noteID]
-	if !ok || sahip != userID {
+func (f *fakeSectionStore) ownsNote(userID, noteID string) error {
+	owner, ok := f.notes[noteID]
+	if !ok || owner != userID {
 		return application.ErrNoteNotFound()
 	}
 	return nil
 }
 
-// bul, sahiplik filtresini uygulayarak kaydı döner.
+// find, sahiplik filtresini uygulayarak kaydı döner.
 func (f *fakeSectionStore) find(userID, noteID, id string) (domain.Section, bool) {
 	s, ok := f.rows[id]
 	if !ok {
@@ -70,8 +70,8 @@ func (f *fakeSectionStore) find(userID, noteID, id string) (domain.Section, bool
 	return s, true
 }
 
-// notunkiler, bir notun bölümlerini sıraya göre döner.
-func (f *fakeSectionStore) notunkiler(userID, noteID string) []domain.Section {
+// noteMatches, bir notun bölümlerini sıraya göre döner.
+func (f *fakeSectionStore) noteMatches(userID, noteID string) []domain.Section {
 	out := []domain.Section{}
 	for _, s := range f.rows {
 		if s.UserID == userID && s.NoteID == noteID {
@@ -88,11 +88,11 @@ func (f *fakeSectionStore) Create(
 	if err := f.err["Create"]; err != nil {
 		return "", err
 	}
-	if err := f.notSahibiMi(userID, noteID); err != nil {
+	if err := f.ownsNote(userID, noteID); err != nil {
 		return "", err
 	}
 
-	current := len(f.notunkiler(userID, noteID))
+	current := len(f.noteMatches(userID, noteID))
 	if err := domain.ValidateSectionCount(current); err != nil {
 		return "", application.ErrTooManySections()
 	}
@@ -120,7 +120,7 @@ func (f *fakeSectionStore) ListByNote(
 	// dışarıda bırakıyor (10 design → karar 4). Fake de düşürmezse
 	// "liste gövdesiz" kararı sınanmamış olur.
 	out := []domain.Section{}
-	for _, s := range f.notunkiler(userID, noteID) {
+	for _, s := range f.noteMatches(userID, noteID) {
 		s.Body = domain.Document{}
 		s.Annotations = nil
 		out = append(out, s)
@@ -134,7 +134,7 @@ func (f *fakeSectionStore) CountByNote(
 	if err := f.err["CountByNote"]; err != nil {
 		return 0, err
 	}
-	return len(f.notunkiler(userID, noteID)), nil
+	return len(f.noteMatches(userID, noteID)), nil
 }
 
 func (f *fakeSectionStore) FindByID(
@@ -182,13 +182,13 @@ func (f *fakeSectionStore) UpdateBody(
 	// Silme listesindeki açıklamalar düşüyor — gerçek depodaki `$pull`
 	// karşılığı.
 	if len(removedAnnotationIDs) > 0 {
-		gidecek := map[string]bool{}
+		doomed := map[string]bool{}
 		for _, aid := range removedAnnotationIDs {
-			gidecek[aid] = true
+			doomed[aid] = true
 		}
 		rest := []domain.Annotation{}
 		for _, a := range s.Annotations {
-			if !gidecek[a.ID] {
+			if !doomed[a.ID] {
 				rest = append(rest, a)
 			}
 		}
@@ -210,7 +210,7 @@ func (f *fakeSectionStore) Reorder(
 		return application.ErrSectionNotFound()
 	}
 
-	rows := f.notunkiler(userID, noteID)
+	rows := f.noteMatches(userID, noteID)
 	if newOrder < 0 || newOrder >= len(rows) {
 		return application.ErrSectionOrderInvalid()
 	}
@@ -254,7 +254,7 @@ func (f *fakeSectionStore) Delete(
 	delete(f.rows, id)
 
 	// SIRALAR KAPANIYOR, boşluk kalmıyor.
-	for _, o := range f.notunkiler(userID, noteID) {
+	for _, o := range f.noteMatches(userID, noteID) {
 		if o.Order > s.Order {
 			o.Order--
 			f.rows[o.ID] = o
@@ -439,15 +439,15 @@ func (f *fakeSectionStore) DeleteTurn(
 	}
 
 	rest := []domain.Turn{}
-	bulundu := false
+	found := false
 	for _, t := range s.Annotations[i].Turns {
 		if t.ID == turnID {
-			bulundu = true
+			found = true
 			continue
 		}
 		rest = append(rest, t)
 	}
-	if !bulundu {
+	if !found {
 		return application.ErrTurnNotFound()
 	}
 
@@ -524,7 +524,7 @@ func (f *fakeSectionStore) FindReferrers(
 	}
 
 	out := []application.SectionReferrer{}
-	for _, s := range f.notunkiler(userID, noteID) {
+	for _, s := range f.noteMatches(userID, noteID) {
 		// SİLİNECEK BÖLÜMÜN KENDİSİ DIŞARIDA.
 		if s.ID == sectionID {
 			continue
@@ -545,7 +545,7 @@ func (f *fakeSectionStore) StripRefs(
 		return err
 	}
 
-	for _, s := range f.notunkiler(userID, noteID) {
+	for _, s := range f.noteMatches(userID, noteID) {
 		clean, changed := domain.StripSectionRefs(s.Body, sectionID)
 		if !changed {
 			continue
@@ -556,7 +556,7 @@ func (f *fakeSectionStore) StripRefs(
 	return nil
 }
 
-// sahteKimlik, veritabanının ürettiğiyle AYNI BİÇİMDE kimlik üretir:
+// fakeIdentity, veritabanının ürettiğiyle AYNI BİÇİMDE kimlik üretir:
 // 24 küçük harf onaltılık karakter.
 //
 // NİÇİN ÖNEMLİ: gövdedeki bölüm referansı işareti hedefinin biçimini

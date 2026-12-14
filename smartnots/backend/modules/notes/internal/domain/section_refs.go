@@ -40,9 +40,9 @@ func CountSectionRefs(d Document, sectionID string) int {
 	return count
 }
 
-// sayDugum, ağacı gezerek bitişik referansları tek sayar.
+// countNode, ağacı gezerek bitişik referansları tek sayar.
 //
-// `onceki` bir önceki metin düğümünün aynı referansı taşıyıp
+// `previous` bir önceki metin düğümünün aynı referansı taşıyıp
 // taşımadığını tutuyor. Blok sınırında sıfırlanıyor: iki ayrı
 // paragraftaki aynı referans iki ayrı yerdir.
 func countNode(n Node, sectionID string, count *int, previous *bool) {
@@ -67,7 +67,7 @@ func countNode(n Node, sectionID string, count *int, previous *bool) {
 	*previous = false
 }
 
-// isaretVarMi, işaret listesinde o bölüme referans var mı.
+// hasMark, işaret listesinde o bölüme referans var mı.
 func hasMark(marks []Mark, sectionID string) bool {
 	for _, m := range marks {
 		if m.Type == markSectionRef && m.Attrs.SectionID == sectionID {
@@ -97,7 +97,7 @@ func StripSectionRefs(d Document, sectionID string) (Document, bool) {
 	return Document{Type: d.Type, Content: root.Content}, changed
 }
 
-// temizleDugum, bir düğümü ve altını temizler.
+// stripNode, bir düğümü ve altını temizler.
 func stripNode(n Node, sectionID string) (Node, bool) {
 	changed := false
 

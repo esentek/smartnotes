@@ -12,7 +12,7 @@ import (
 	"smartnots/modules/notes/internal/infrastructure"
 )
 
-// mongoAgac, taşıma testlerinin paylaştığı kurgu.
+// mongoTree, taşıma testlerinin paylaştığı kurgu.
 //
 //	Yazılım
 //	  Mimari
@@ -21,23 +21,23 @@ import (
 //	  Go
 //	Spor
 type mongoTree struct {
-	yazilim, mimari, ddd, agg, golang, spor string
+	software, architecture, ddd, agg, golang, spor string
 }
 
 func setupTree(t *testing.T, r *infrastructure.TopicRepository) mongoTree {
 	t.Helper()
 
-	yazilim := ekle(t, r, kullanici, "", "Yazılım")
-	mimari := ekle(t, r, kullanici, yazilim, "Mimari", yazilim)
-	ddd := ekle(t, r, kullanici, mimari, "DDD", yazilim, mimari)
-	agg := ekle(t, r, kullanici, ddd, "Aggregate", yazilim, mimari, ddd)
-	golang := ekle(t, r, kullanici, yazilim, "Go", yazilim)
-	spor := ekle(t, r, kullanici, "", "Spor")
+	software := add(t, r, user, "", "Yazılım")
+	architecture := add(t, r, user, software, "Mimari", software)
+	ddd := add(t, r, user, architecture, "DDD", software, architecture)
+	agg := add(t, r, user, ddd, "Aggregate", software, architecture, ddd)
+	golang := add(t, r, user, software, "Go", software)
+	spor := add(t, r, user, "", "Spor")
 
-	return mongoTree{yazilim, mimari, ddd, agg, golang, spor}
+	return mongoTree{software, architecture, ddd, agg, golang, spor}
 }
 
-// tasi, taşımayı domain'in hesapladığı yeni zincirle çağırır.
+// move, taşımayı domain'in hesapladığı yeni zincirle çağırır.
 //
 // Yeni zinciri testin kendisi uydurmuyor: gerçek akışta onu use case
 // domain.ChildPath ile hesaplıyor ve test aynı yolu izliyor. Uydurulsaydı
@@ -50,14 +50,14 @@ func move(
 	t.Helper()
 	ctx := context.Background()
 
-	moved, err := r.FindByID(ctx, kullanici, movedID)
+	moved, err := r.FindByID(ctx, user, movedID)
 	if err != nil {
 		t.Fatalf("taşınacak konu başlığı okunamadı: %v", err)
 	}
 
 	var parent *domain.Topic
 	if newParentID != "" {
-		p, err := r.FindByID(ctx, kullanici, newParentID)
+		p, err := r.FindByID(ctx, user, newParentID)
 		if err != nil {
 			t.Fatalf("hedef konu başlığı okunamadı: %v", err)
 		}
@@ -65,7 +65,7 @@ func move(
 	}
 
 	if err := r.Move(
-		ctx, kullanici, moved, newParentID, domain.ChildPath(parent),
+		ctx, user, moved, newParentID, domain.ChildPath(parent),
 	); err != nil {
 		t.Fatalf("taşınamadı: %v", err)
 	}
@@ -88,15 +88,15 @@ func TestMoveOneLevelRewritesDescendantChains(t *testing.T) {
 	r, _ := store(t)
 	a := setupTree(t, r)
 
-	move(t, r, a.mimari, a.golang)
+	move(t, r, a.architecture, a.golang)
 
-	wantPath(t, r, kullanici, a.mimari, "Mimari", a.yazilim, a.golang)
-	wantPath(t, r, kullanici, a.ddd, "DDD", a.yazilim, a.golang, a.mimari)
-	wantPath(t, r, kullanici, a.agg, "Aggregate",
-		a.yazilim, a.golang, a.mimari, a.ddd)
+	wantPath(t, r, user, a.architecture, "Mimari", a.software, a.golang)
+	wantPath(t, r, user, a.ddd, "DDD", a.software, a.golang, a.architecture)
+	wantPath(t, r, user, a.agg, "Aggregate",
+		a.software, a.golang, a.architecture, a.ddd)
 
 	// Üst başlıkler: yalnız taşınanın üstü değişti.
-	got, err := r.FindByID(context.Background(), kullanici, a.mimari)
+	got, err := r.FindByID(context.Background(), user, a.architecture)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
@@ -104,11 +104,11 @@ func TestMoveOneLevelRewritesDescendantChains(t *testing.T) {
 		t.Errorf("Mimari'nin üstü %q, beklenen %q", got.ParentID, a.golang)
 	}
 
-	got, err = r.FindByID(context.Background(), kullanici, a.ddd)
+	got, err = r.FindByID(context.Background(), user, a.ddd)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
-	if got.ParentID != a.mimari {
+	if got.ParentID != a.architecture {
 		t.Errorf("DDD'nin üstü değişti: %q", got.ParentID)
 	}
 }
@@ -118,11 +118,11 @@ func TestMoveToAnotherRootBranch(t *testing.T) {
 	r, _ := store(t)
 	a := setupTree(t, r)
 
-	move(t, r, a.mimari, a.spor)
+	move(t, r, a.architecture, a.spor)
 
-	wantPath(t, r, kullanici, a.mimari, "Mimari", a.spor)
-	wantPath(t, r, kullanici, a.ddd, "DDD", a.spor, a.mimari)
-	wantPath(t, r, kullanici, a.agg, "Aggregate", a.spor, a.mimari, a.ddd)
+	wantPath(t, r, user, a.architecture, "Mimari", a.spor)
+	wantPath(t, r, user, a.ddd, "DDD", a.spor, a.architecture)
+	wantPath(t, r, user, a.agg, "Aggregate", a.spor, a.architecture, a.ddd)
 }
 
 // TestMoveToRootEmptiesTheChain, köke taşımada zincirlerin kısaldığını
@@ -133,13 +133,13 @@ func TestMoveToRootEmptiesTheChain(t *testing.T) {
 	r, _ := store(t)
 	a := setupTree(t, r)
 
-	move(t, r, a.mimari, "")
+	move(t, r, a.architecture, "")
 
-	wantPath(t, r, kullanici, a.mimari, "Mimari")
-	wantPath(t, r, kullanici, a.ddd, "DDD", a.mimari)
-	wantPath(t, r, kullanici, a.agg, "Aggregate", a.mimari, a.ddd)
+	wantPath(t, r, user, a.architecture, "Mimari")
+	wantPath(t, r, user, a.ddd, "DDD", a.architecture)
+	wantPath(t, r, user, a.agg, "Aggregate", a.architecture, a.ddd)
 
-	got, err := r.FindByID(context.Background(), kullanici, a.mimari)
+	got, err := r.FindByID(context.Background(), user, a.architecture)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
@@ -156,12 +156,12 @@ func TestMoveLeafTouchesNothingElse(t *testing.T) {
 
 	move(t, r, a.agg, a.spor)
 
-	wantPath(t, r, kullanici, a.agg, "Aggregate", a.spor)
+	wantPath(t, r, user, a.agg, "Aggregate", a.spor)
 
 	// Geri kalan ağaç yerinde.
-	wantPath(t, r, kullanici, a.mimari, "Mimari", a.yazilim)
-	wantPath(t, r, kullanici, a.ddd, "DDD", a.yazilim, a.mimari)
-	wantPath(t, r, kullanici, a.golang, "Go", a.yazilim)
+	wantPath(t, r, user, a.architecture, "Mimari", a.software)
+	wantPath(t, r, user, a.ddd, "DDD", a.software, a.architecture)
+	wantPath(t, r, user, a.golang, "Go", a.software)
 }
 
 // TestSubtreeIsCorrectAfterMove, taşımadan sonra alt ağaç sorgusunun
@@ -176,10 +176,10 @@ func TestSubtreeIsCorrectAfterMove(t *testing.T) {
 	ctx := context.Background()
 	a := setupTree(t, r)
 
-	move(t, r, a.mimari, a.golang)
+	move(t, r, a.architecture, a.golang)
 
 	// Go'nun alt ağacı artık taşınan dalın tamamını içeriyor.
-	got, err := r.Subtree(ctx, kullanici, a.golang)
+	got, err := r.Subtree(ctx, user, a.golang)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
@@ -187,14 +187,14 @@ func TestSubtreeIsCorrectAfterMove(t *testing.T) {
 
 	// Yazılım'ın alt ağacı hâlâ hepsini içeriyor — taşıma onun içinde
 	// kaldı.
-	got, err = r.Subtree(ctx, kullanici, a.yazilim)
+	got, err = r.Subtree(ctx, user, a.software)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
 	wantNames(t, names(got), "Aggregate", "DDD", "Go", "Mimari", "Yazılım")
 
 	// Mimari'nin alt ağacı değişmedi.
-	got, err = r.Subtree(ctx, kullanici, a.mimari)
+	got, err = r.Subtree(ctx, user, a.architecture)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
@@ -208,17 +208,17 @@ func TestSubtreeAfterMoveToRoot(t *testing.T) {
 	ctx := context.Background()
 	a := setupTree(t, r)
 
-	move(t, r, a.mimari, "")
+	move(t, r, a.architecture, "")
 
 	// Yazılım'ın altında artık yalnız Go var.
-	got, err := r.Subtree(ctx, kullanici, a.yazilim)
+	got, err := r.Subtree(ctx, user, a.software)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
 	wantNames(t, names(got), "Go", "Yazılım")
 
 	// Mimari dalı eksiksiz duruyor.
-	got, err = r.Subtree(ctx, kullanici, a.mimari)
+	got, err = r.Subtree(ctx, user, a.architecture)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
@@ -235,12 +235,12 @@ func TestTwoConsecutiveMovesStayConsistent(t *testing.T) {
 	r, _ := store(t)
 	a := setupTree(t, r)
 
-	move(t, r, a.mimari, a.golang)
-	move(t, r, a.mimari, a.spor)
+	move(t, r, a.architecture, a.golang)
+	move(t, r, a.architecture, a.spor)
 
-	wantPath(t, r, kullanici, a.mimari, "Mimari", a.spor)
-	wantPath(t, r, kullanici, a.ddd, "DDD", a.spor, a.mimari)
-	wantPath(t, r, kullanici, a.agg, "Aggregate", a.spor, a.mimari, a.ddd)
+	wantPath(t, r, user, a.architecture, "Mimari", a.spor)
+	wantPath(t, r, user, a.ddd, "DDD", a.spor, a.architecture)
+	wantPath(t, r, user, a.agg, "Aggregate", a.spor, a.architecture, a.ddd)
 }
 
 // TestMoveNeverTouchesAnotherAccount, taşımanın başka hesabın
@@ -254,11 +254,11 @@ func TestMoveNeverTouchesAnotherAccount(t *testing.T) {
 	a := setupTree(t, r)
 
 	// Diğer hesapta, zincirinde a.mimari geçen bir kayıt.
-	tuzak := ekle(t, r, digeri, a.mimari, "Tuzak", a.yazilim, a.mimari)
+	trap := add(t, r, theOther, a.architecture, "Tuzak", a.software, a.architecture)
 
-	move(t, r, a.mimari, a.spor)
+	move(t, r, a.architecture, a.spor)
 
-	wantPathFor(t, r, digeri, tuzak, "Tuzak", a.yazilim, a.mimari)
+	wantPathFor(t, r, theOther, trap, "Tuzak", a.software, a.architecture)
 }
 
 // TestMoveOfAnotherAccountIsNotFound, başka hesabın konu başlığının
@@ -267,21 +267,21 @@ func TestMoveOfAnotherAccountIsNotFound(t *testing.T) {
 	r, _ := store(t)
 	ctx := context.Background()
 
-	baskasinin := ekle(t, r, digeri, "", "Onun")
-	hedef := ekle(t, r, kullanici, "", "Benim")
+	someoneElses := add(t, r, theOther, "", "Onun")
+	target := add(t, r, user, "", "Benim")
 
-	moved, err := r.FindByID(ctx, digeri, baskasinin)
+	moved, err := r.FindByID(ctx, theOther, someoneElses)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
 
 	// Kullanıcı kimliği olarak KENDİMİZİ veriyoruz: başkasının kaydını
 	// taşımaya çalışıyoruz.
-	err = r.Move(ctx, kullanici, moved, hedef, []string{hedef})
+	err = r.Move(ctx, user, moved, target, []string{target})
 	wantCode(t, err, "topic.not_found")
 
 	// Kayıt yerinde kalmış olmalı.
-	wantPathFor(t, r, digeri, baskasinin, "Onun")
+	wantPathFor(t, r, theOther, someoneElses, "Onun")
 }
 
 // wantPathFor, wantPath'in belirli bir kullanıcı için çalışan hâli.

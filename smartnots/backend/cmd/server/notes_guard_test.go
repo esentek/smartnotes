@@ -84,7 +84,7 @@ func newTestApp(t *testing.T) *fiber.App {
 func TestTopicEndpointsRequireASession(t *testing.T) {
 	app := newTestApp(t)
 
-	uclar := []struct {
+	endpoints := []struct {
 		method string
 		path   string
 		body   string
@@ -98,27 +98,27 @@ func TestTopicEndpointsRequireASession(t *testing.T) {
 		{http.MethodGet, "/api/v1/reading-statuses", ""},
 	}
 
-	for _, uc := range uclar {
+	for _, endpoint := range endpoints {
 		var body *strings.Reader
-		if uc.body != "" {
-			body = strings.NewReader(uc.body)
+		if endpoint.body != "" {
+			body = strings.NewReader(endpoint.body)
 		} else {
 			body = strings.NewReader("")
 		}
 
-		req := httptest.NewRequest(uc.method, uc.path, body)
-		if uc.body != "" {
+		req := httptest.NewRequest(endpoint.method, endpoint.path, body)
+		if endpoint.body != "" {
 			req.Header.Set("Content-Type", "application/json")
 		}
 
 		res, err := app.Test(req)
 		if err != nil {
-			t.Fatalf("%s %s: istek koşulamadı: %v", uc.method, uc.path, err)
+			t.Fatalf("%s %s: istek koşulamadı: %v", endpoint.method, endpoint.path, err)
 		}
 
 		if res.StatusCode != http.StatusUnauthorized {
 			t.Errorf("%s %s: durum %d, beklenen 401 — uç korumasız",
-				uc.method, uc.path, res.StatusCode)
+				endpoint.method, endpoint.path, res.StatusCode)
 		}
 		_ = res.Body.Close()
 	}
@@ -238,10 +238,10 @@ func TestNotesModuleProvidesIndexSets(t *testing.T) {
 		t.Fatal("modül hiç index seti vermedi")
 	}
 
-	var bulundu bool
+	var found bool
 	for _, set := range m.Indexes {
 		if set.Collection == "topics" {
-			bulundu = true
+			found = true
 			if len(set.Models) < 3 {
 				t.Errorf("topics için %d index verildi, beklenen en az 3 "+
 					"(kardeş listesi, alt ağaç, ad tekilliği)",
@@ -249,7 +249,7 @@ func TestNotesModuleProvidesIndexSets(t *testing.T) {
 			}
 		}
 	}
-	if !bulundu {
+	if !found {
 		t.Error("topics koleksiyonu için index seti verilmedi")
 	}
 }
@@ -274,7 +274,7 @@ func TestNotesModuleProvidesIndexSets(t *testing.T) {
 func TestAnnotationEndpointsRequireASession(t *testing.T) {
 	app := newTestApp(t)
 
-	uclar := []struct {
+	endpoints := []struct {
 		method string
 		path   string
 		body   string
@@ -294,20 +294,20 @@ func TestAnnotationEndpointsRequireASession(t *testing.T) {
 			`{"partOrder":["tags"]}`},
 	}
 
-	for _, uc := range uclar {
-		req := httptest.NewRequest(uc.method, uc.path, strings.NewReader(uc.body))
-		if uc.body != "" {
+	for _, endpoint := range endpoints {
+		req := httptest.NewRequest(endpoint.method, endpoint.path, strings.NewReader(endpoint.body))
+		if endpoint.body != "" {
 			req.Header.Set("Content-Type", "application/json")
 		}
 
 		res, err := app.Test(req)
 		if err != nil {
-			t.Fatalf("%s %s: istek koşulamadı: %v", uc.method, uc.path, err)
+			t.Fatalf("%s %s: istek koşulamadı: %v", endpoint.method, endpoint.path, err)
 		}
 
 		if res.StatusCode != http.StatusUnauthorized {
 			t.Errorf("%s %s: durum %d, beklenen 401 — uç korumasız",
-				uc.method, uc.path, res.StatusCode)
+				endpoint.method, endpoint.path, res.StatusCode)
 		}
 		_ = res.Body.Close()
 	}
@@ -329,7 +329,7 @@ func TestAnnotationEndpointsRequireASession(t *testing.T) {
 func TestSectionEndpointsRequireASession(t *testing.T) {
 	app := newTestApp(t)
 
-	uclar := []struct {
+	endpoints := []struct {
 		method string
 		path   string
 		body   string
@@ -375,28 +375,28 @@ func TestSectionEndpointsRequireASession(t *testing.T) {
 			""},
 	}
 
-	for _, uc := range uclar {
-		req := httptest.NewRequest(uc.method, uc.path,
-			strings.NewReader(uc.body))
-		if uc.body != "" {
+	for _, endpoint := range endpoints {
+		req := httptest.NewRequest(endpoint.method, endpoint.path,
+			strings.NewReader(endpoint.body))
+		if endpoint.body != "" {
 			req.Header.Set("Content-Type", "application/json")
 		}
 
 		res, err := app.Test(req)
 		if err != nil {
-			t.Fatalf("%s %s: istek koşulamadı: %v", uc.method, uc.path, err)
+			t.Fatalf("%s %s: istek koşulamadı: %v", endpoint.method, endpoint.path, err)
 		}
 
 		if res.StatusCode != http.StatusUnauthorized {
 			t.Errorf("%s %s: durum %d, beklenen 401 — uç korumasız",
-				uc.method, uc.path, res.StatusCode)
+				endpoint.method, endpoint.path, res.StatusCode)
 		}
 		_ = res.Body.Close()
 	}
 }
 
-// TestSectionRoutesAreRegistered, yedi bölüm ucunun gerçekten kayıtlı
-// olduğunu doğrular.
+// TestSectionIndexSetIsProvided, notes modülünün bölümü gerçekten
+// tanıdığını doğrular.
 //
 // Önceki test tek başına yeterli değil: kayıtlı OLMAYAN bir yol da 401
 // dönerdi, çünkü koruma rota eşleşmesinden önce koşuyor. Yani rotalar
@@ -421,13 +421,13 @@ func TestSectionIndexSetIsProvided(t *testing.T) {
 		t.Fatalf("notes kurulamadı: %v", err)
 	}
 
-	bulundu := false
+	found := false
 	for _, set := range m.Indexes {
 		if set.Collection == "sections" {
-			bulundu = true
+			found = true
 		}
 	}
-	if !bulundu {
+	if !found {
 		t.Error("sections koleksiyonu için index seti verilmedi")
 	}
 }

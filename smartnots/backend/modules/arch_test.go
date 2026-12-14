@@ -116,7 +116,7 @@ func TestLayerRules(t *testing.T) {
 	}
 }
 
-// smtpIzinliDosya, `net/smtp` import etmesine izin verilen TEK dosya.
+// smtpAllowedFile, `net/smtp` import etmesine izin verilen TEK dosya.
 const smtpAllowedFile = "identity/internal/infrastructure/verification_sender_smtp.go"
 
 // TestSMTPLivesInExactlyOneFile, ADR-0037'nin "tek hedef" sınırının
@@ -130,7 +130,7 @@ const smtpAllowedFile = "identity/internal/infrastructure/verification_sender_sm
 // `forbidOutboundNetwork` bunu yakalayamaz: o `net/http` ve `net/url` arıyor,
 // `net/smtp` ikisi de değil.
 func TestSMTPLivesInExactlyOneFile(t *testing.T) {
-	var ihlaller []string
+	var violations []string
 
 	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -152,7 +152,7 @@ func TestSMTPLivesInExactlyOneFile(t *testing.T) {
 		}
 
 		if filepath.ToSlash(path) != smtpAllowedFile {
-			ihlaller = append(ihlaller, filepath.ToSlash(path))
+			violations = append(violations, filepath.ToSlash(path))
 		}
 		return nil
 	})
@@ -160,11 +160,11 @@ func TestSMTPLivesInExactlyOneFile(t *testing.T) {
 		t.Fatalf("ağaç taranamadı: %v", err)
 	}
 
-	if len(ihlaller) > 0 {
+	if len(violations) > 0 {
 		t.Errorf("net/smtp yalnız %s içinde geçmeli; ihlal: %v\n"+
 			"ADR-0037 tek bir posta sunucusuna izin verdi ve o güvence "+
 			"gönderimin tek dosyada toplanmasına dayanıyor.",
-			smtpAllowedFile, ihlaller)
+			smtpAllowedFile, violations)
 	}
 
 	// Dosyanın KENDİSİ hâlâ orada mı: taşınırsa ya da adı değişirse test

@@ -10,32 +10,32 @@ import (
 	"smartnots/modules/identity/internal/infrastructure"
 )
 
-// saat, sınırlayıcıya verilen ileri sarılabilir saat. Gerçek süre
+// clock, sınırlayıcıya verilen ileri sarılabilir clock. Gerçek süre
 // beklenmiyor: "altmış saniye sonra tekrar deneyebiliyor muyum" sorusunu
 // cevaplamanın tek yolu altmış saniye beklemek olurdu.
-type saat struct {
+type clock struct {
 	mu  sync.Mutex
 	now time.Time
 }
 
-func newSaat() *saat {
-	return &saat{now: time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)}
+func newClock() *clock {
+	return &clock{now: time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)}
 }
 
-func (s *saat) Now() time.Time {
+func (s *clock) Now() time.Time {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.now
 }
 
-func (s *saat) advance(d time.Duration) {
+func (s *clock) advance(d time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.now = s.now.Add(d)
 }
 
 func TestLimiterRejectsWhenLimitIsExceeded(t *testing.T) {
-	c := newSaat()
+	c := newClock()
 	// "Dakikada beş": iki isteğin arası 12 saniye, bir anda en çok beş.
 	l := infrastructure.NewRateLimiter(
 		infrastructure.Limit{Every: 12 * time.Second, Burst: 5}, c.Now)
@@ -51,7 +51,7 @@ func TestLimiterRejectsWhenLimitIsExceeded(t *testing.T) {
 }
 
 func TestLimiterRecoversOverTime(t *testing.T) {
-	c := newSaat()
+	c := newClock()
 	l := infrastructure.NewRateLimiter(
 		infrastructure.Limit{Every: 60 * time.Second, Burst: 1}, c.Now)
 
@@ -72,7 +72,7 @@ func TestLimiterRecoversOverTime(t *testing.T) {
 
 func TestKeysAreIndependent(t *testing.T) {
 	// Bir adresin sınıra takılması başka bir adresi engellememeli.
-	c := newSaat()
+	c := newClock()
 	l := infrastructure.NewRateLimiter(
 		infrastructure.Limit{Every: 60 * time.Second, Burst: 1}, c.Now)
 
@@ -91,7 +91,7 @@ func TestIdleKeysAreSweptAway(t *testing.T) {
 	// Temizlik ŞART: her yeni adres yeni bir anahtar açıyor ve
 	// temizlenmezse yapı sınırsız büyür. Saldırgan rastgele adreslerle
 	// istek atarak belleği doldurabilirdi.
-	c := newSaat()
+	c := newClock()
 	l := infrastructure.NewRateLimiter(
 		infrastructure.Limit{Every: time.Second, Burst: 1}, c.Now)
 
@@ -113,7 +113,7 @@ func TestIdleKeysAreSweptAway(t *testing.T) {
 }
 
 func TestActiveKeysAreNotSwept(t *testing.T) {
-	c := newSaat()
+	c := newClock()
 	l := infrastructure.NewRateLimiter(
 		infrastructure.Limit{Every: time.Second, Burst: 100}, c.Now)
 
@@ -132,7 +132,7 @@ func TestActiveKeysAreNotSwept(t *testing.T) {
 func TestConcurrentCallsDoNotRace(t *testing.T) {
 	// Sınırlayıcı eşzamanlı isteklerden çağrılıyor; -race ile koşulduğunda
 	// bu test yarışı yakalar.
-	c := newSaat()
+	c := newClock()
 	l := infrastructure.NewRateLimiter(
 		infrastructure.Limit{Every: time.Millisecond, Burst: 1000}, c.Now)
 

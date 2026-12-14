@@ -410,9 +410,9 @@ func ErrFileEmpty() error {
 }
 
 // ErrFileTooLarge, dosya boyut sınırını aşıyor.
-func ErrFileTooLarge(sinirMB int64) error {
+func ErrFileTooLarge(limitMB int64) error {
 	return apperr.Invalid("file.too_large",
-		fmt.Sprintf("Dosya en fazla %d MB olabilir.", sinirMB))
+		fmt.Sprintf("Dosya en fazla %d MB olabilir.", limitMB))
 }
 
 // ErrFileStoreUnavailable, depo yapılandırılmamış.

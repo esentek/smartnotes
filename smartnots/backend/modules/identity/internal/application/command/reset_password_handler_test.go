@@ -148,16 +148,16 @@ func TestResetRequestDoesNotRevealWhetherTheAddressIsRegistered(t *testing.T) {
 
 	stored, err1 := e.requestReset.Handle(ctx,
 		&command.RequestPasswordResetRequest{Email: "kayitli@example.com"})
-	kayitsiz, err2 := e.requestReset.Handle(ctx,
+	unregistered, err2 := e.requestReset.Handle(ctx,
 		&command.RequestPasswordResetRequest{Email: "yok@example.com"})
 
 	if err1 != nil || err2 != nil {
 		t.Fatalf("beklenmeyen hata: %v / %v", err1, err2)
 	}
-	if (stored == nil) != (kayitsiz == nil) {
+	if (stored == nil) != (unregistered == nil) {
 		t.Error("yanıtlar ayrışıyor")
 	}
-	if stored.DevCode != "" || kayitsiz.DevCode != "" {
+	if stored.DevCode != "" || unregistered.DevCode != "" {
 		t.Error("gerçek gönderim kipinde kod yanıtta döndü")
 	}
 }

@@ -10,11 +10,11 @@ import "time"
 // Temizliğin çalıştığını doğrulayan test bunu kullanıyor.
 func LimiterSize(l *RateLimiter) int { return l.size() }
 
-// SMTPMesaji, göndericinin kuracağı postanın tamamını döner.
+// SMTPMessage, göndericinin kuracağı postanın tamamını döner.
 //
 // Gövdeyi sınamanın tek yolu bu: gerçek gönderim TLS ve kimlik doğrulama
 // gerektiriyor, mesajın içeriği ise onlardan bağımsız.
-func SMTPMesaji(g *SMTPVerificationSender, email, code string) string {
+func SMTPMessage(g *SMTPVerificationSender, email, code string) string {
 	return g.message(email, code)
 }
 
@@ -23,7 +23,7 @@ func SMTPMesaji(g *SMTPVerificationSender, email, code string) string {
 // Yalnız test için: gerçek yapıcı açılışta bağlanıyor ve o davranışın
 // kendisi ayrıca sınanıyor. Mesaj gövdesini sınamak için sunucuya ihtiyaç
 // yok.
-func NewSMTPSenderWithoutDialing(a SMTPAyarlari) *SMTPVerificationSender {
+func NewSMTPSenderWithoutDialing(a SMTPSettings) *SMTPVerificationSender {
 	return &SMTPVerificationSender{settings: a, timeout: smtpTimeout}
 }
 

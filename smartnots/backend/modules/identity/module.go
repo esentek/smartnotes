@@ -193,7 +193,7 @@ func newSender(opts Options) (application.VerificationSender, error) {
 		// Yapıcı BAĞLANTIYI DENİYOR: kurulamıyorsa burada hata dönüyor ve
 		// uygulama açılmıyor (ADR-0037).
 		return infrastructure.NewSMTPVerificationSender(
-			infrastructure.SMTPAyarlari{
+			infrastructure.SMTPSettings{
 				Host:     opts.SMTPHost,
 				Port:     opts.SMTPPort,
 				Username: opts.SMTPUsername,

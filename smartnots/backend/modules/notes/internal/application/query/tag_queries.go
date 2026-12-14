@@ -83,10 +83,10 @@ func (h *GetTagHandler) Handle(
 	// geçiyor: yoksa adresten gelen `"  ddd  "` hiçbir şey bulamazdı.
 	name := domain.NormalizeTag(req.Tag)
 
-	eslesmeler, err := h.tags.FindByTag(ctx, userID, name)
+	matches, err := h.tags.FindByTag(ctx, userID, name)
 	if err != nil {
 		return nil, err
 	}
-	out := application.ToTagMatchListResponse(name, eslesmeler)
+	out := application.ToTagMatchListResponse(name, matches)
 	return &out, nil
 }

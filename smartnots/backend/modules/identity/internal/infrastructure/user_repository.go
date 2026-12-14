@@ -119,7 +119,7 @@ func (r *UserRepository) FindByID(ctx context.Context, id string) (domain.User, 
 	return doc.toDomain(), nil
 }
 
-// UpdatePassword, hesabın şifre özütünü değiştirir.
+// UpdateDisplayName, hesabın şifre özütünü değiştirir.
 //
 // ÖZÜT GELİYOR, şifre değil: depo kullanıcının şifresini hiç görmüyor
 // (ADR-0027 kural 36).

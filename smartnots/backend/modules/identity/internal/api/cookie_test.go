@@ -15,8 +15,8 @@ func TestSessionCookiesCarryTheRequiredFlags(t *testing.T) {
 	//   HttpOnly  — JavaScript jetona erişemiyor (ADR-0027 kural 30)
 	//   Secure    — çerez şifresiz bağlantıdan gitmiyor
 	//   SameSite=Strict — CSRF bu bayrakla kapanıyor
-	ta := newApp(t, api.Limiters{})
-	cookies := ta.signUp(t, "omer@example.com", "gizlisifre123")
+	harness := newApp(t, api.Limiters{})
+	cookies := harness.signUp(t, "omer@example.com", "gizlisifre123")
 
 	if len(cookies) < 2 {
 		t.Fatalf("iki çerez beklenirken %d geldi", len(cookies))
@@ -42,26 +42,26 @@ func TestRefreshCookieIsScopedToTheRefreshPath(t *testing.T) {
 	// Yenileme çerezi yalnız yenileme ucunun yolunda gönderiliyor.
 	// Gönderilmeseydi her isteğin günlüğünde, her ara sunucuda, her hata
 	// raporunda on beş günlük bir jeton dolaşırdı (ADR-0029).
-	ta := newApp(t, api.Limiters{})
-	cookies := ta.signUp(t, "omer@example.com", "gizlisifre123")
+	harness := newApp(t, api.Limiters{})
+	cookies := harness.signUp(t, "omer@example.com", "gizlisifre123")
 
-	var erisim, yenileme *http.Cookie
+	var access, refresh *http.Cookie
 	for _, c := range cookies {
 		switch c.Path {
 		case "/":
-			erisim = c
+			access = c
 		case api.RefreshPath:
-			yenileme = c
+			refresh = c
 		}
 	}
 
-	if erisim == nil {
+	if access == nil {
 		t.Fatal("kök yoluna bağlı erişim çerezi yok")
 	}
-	if yenileme == nil {
+	if refresh == nil {
 		t.Fatalf("yenileme çerezi %q yoluna bağlı değil", api.RefreshPath)
 	}
-	if erisim.Name == yenileme.Name {
+	if access.Name == refresh.Name {
 		t.Error("iki çerez aynı adı taşıyor")
 	}
 }
@@ -70,40 +70,40 @@ func TestAccessCookieExpiresBeforeTheRefreshCookie(t *testing.T) {
 	// Erişim jetonu kısa ömürlü olmak ZORUNDA: iptal edilemiyor,
 	// dolayısıyla çalındığında geçerli kalacağı pencere bu süre kadar
 	// (ADR-0029).
-	ta := newApp(t, api.Limiters{})
-	cookies := ta.signUp(t, "omer@example.com", "gizlisifre123")
+	harness := newApp(t, api.Limiters{})
+	cookies := harness.signUp(t, "omer@example.com", "gizlisifre123")
 
-	var erisim, yenileme *http.Cookie
+	var access, refresh *http.Cookie
 	for _, c := range cookies {
 		if c.Path == "/" {
-			erisim = c
+			access = c
 		} else {
-			yenileme = c
+			refresh = c
 		}
 	}
-	if erisim == nil || yenileme == nil {
+	if access == nil || refresh == nil {
 		t.Fatal("çerezler bulunamadı")
 	}
-	if !erisim.Expires.Before(yenileme.Expires) {
+	if !access.Expires.Before(refresh.Expires) {
 		t.Errorf("erişim çerezi yenilemeden sonra sönüyor: %v / %v",
-			erisim.Expires, yenileme.Expires)
+			access.Expires, refresh.Expires)
 	}
 }
 
 func TestLogoutClearsBothCookies(t *testing.T) {
-	ta := newApp(t, api.Limiters{})
-	cookies := ta.signUp(t, "omer@example.com", "gizlisifre123")
+	harness := newApp(t, api.Limiters{})
+	cookies := harness.signUp(t, "omer@example.com", "gizlisifre123")
 
-	res := ta.do(t, http.MethodPost, "/api/v1/auth/logout", "", cookies...)
+	res := harness.do(t, http.MethodPost, "/api/v1/auth/logout", "", cookies...)
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("çıkış başarısız: %d %s", res.StatusCode, bodyOf(t, res))
 	}
 
-	bosaltilan := res.Cookies()
-	if len(bosaltilan) < 2 {
-		t.Fatalf("iki çerez boşaltılmalıydı, %d geldi", len(bosaltilan))
+	cleared := res.Cookies()
+	if len(cleared) < 2 {
+		t.Fatalf("iki çerez boşaltılmalıydı, %d geldi", len(cleared))
 	}
-	for _, c := range bosaltilan {
+	for _, c := range cleared {
 		if c.Value != "" {
 			t.Errorf("%s çerezi boşaltılmadı: %q", c.Name, c.Value)
 		}
@@ -116,7 +116,7 @@ func TestLogoutClearsBothCookies(t *testing.T) {
 	// silme isteği tarayıcıda başka bir çereze karşılık gelir ve asıl çerez
 	// yerinde kalır.
 	paths := map[string]bool{}
-	for _, c := range bosaltilan {
+	for _, c := range cleared {
 		paths[c.Path] = true
 	}
 	if !paths["/"] || !paths[api.RefreshPath] {
@@ -127,13 +127,13 @@ func TestLogoutClearsBothCookies(t *testing.T) {
 func TestNoEndpointReturnsATokenInTheBody(t *testing.T) {
 	// Jeton gövdeye düştüğü an JavaScript onu okuyabilir hâle gelir ve
 	// HttpOnly çerezin bütün kazancı kaybolur (ADR-0027 kural 30).
-	ta := newApp(t, api.Limiters{})
-	cookies := ta.signUp(t, "omer@example.com", "gizlisifre123")
+	harness := newApp(t, api.Limiters{})
+	cookies := harness.signUp(t, "omer@example.com", "gizlisifre123")
 
 	// Çerezlerdeki gerçek jeton değerleri.
-	var jetonlar []string
+	var tokens []string
 	for _, c := range cookies {
-		jetonlar = append(jetonlar, c.Value)
+		tokens = append(tokens, c.Value)
 	}
 
 	type req struct {
@@ -149,7 +149,7 @@ func TestNoEndpointReturnsATokenInTheBody(t *testing.T) {
 	}
 
 	for _, i := range requests {
-		res := ta.do(t, http.MethodPost, i.path, i.body, i.cookie...)
+		res := harness.do(t, http.MethodPost, i.path, i.body, i.cookie...)
 		body := bodyOf(t, res)
 
 		for _, field := range []string{
@@ -160,7 +160,7 @@ func TestNoEndpointReturnsATokenInTheBody(t *testing.T) {
 				t.Errorf("%s yanıtı %q alanını taşıyor: %s", i.path, field, body)
 			}
 		}
-		for _, j := range jetonlar {
+		for _, j := range tokens {
 			if j != "" && strings.Contains(body, j) {
 				t.Errorf("%s yanıtı gerçek bir jetonu gövdede taşıyor", i.path)
 			}
@@ -170,10 +170,10 @@ func TestNoEndpointReturnsATokenInTheBody(t *testing.T) {
 
 func TestCookieSecureFollowsConfiguration(t *testing.T) {
 	// Secure çerez yalnız HTTPS üzerinden gidiyor ve geliştirme
-	// http://localhost'ta koşuyor. Ayarın yapılandırmadan gelmesinin sebebi
+	// http://localhost'harness koşuyor. Ayarın yapılandırmadan gelmesinin sebebi
 	// bu; üretimde false olması pkg/config tarafından reddediliyor.
-	ta := newAppWithSecure(t, api.Limiters{}, false)
-	cookies := ta.signUp(t, "omer@example.com", "gizlisifre123")
+	harness := newAppWithSecure(t, api.Limiters{}, false)
+	cookies := harness.signUp(t, "omer@example.com", "gizlisifre123")
 
 	for _, c := range cookies {
 		if c.Secure {

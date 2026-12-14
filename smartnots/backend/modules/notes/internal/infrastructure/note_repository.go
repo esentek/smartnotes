@@ -96,7 +96,7 @@ func (d noteDocument) toDomain() domain.Note {
 	}
 }
 
-// govde, ham `body` alanını belgeye çevirir.
+// body, ham `body` alanını belgeye çevirir.
 //
 // Çözülemeyen değer BOŞ BELGEYE düşüyor, hata değil: tek bir bozuk
 // kayıt yüzünden listenin tamamının okunamaması, kullanıcının bütün
@@ -150,7 +150,7 @@ func NewNoteRepository(db *mongo.Database) *NoteRepository {
 	}
 }
 
-// aramaTazele, notun bütün arama satırlarını notun O ANKİ hâlinden
+// refreshSearch, notun bütün arama satırlarını notun O ANKİ hâlinden
 // yeniden yazar.
 //
 // NOTU YENİDEN OKUYOR ve bu bilinçli. Yedi ayrı yazma yolu var (gövde,
@@ -176,9 +176,9 @@ func (r *NoteRepository) refreshSearch(
 	return r.writeSearch(ctx, userID, id, n)
 }
 
-// aramaYaz, ELDEKİ nottan satırları yazar.
+// writeSearch, ELDEKİ nottan satırları yazar.
 //
-// `aramaTazele`'den ayrı: yeniden kurma betiği bütün notları tek
+// `refreshSearch`'ten ayrı: yeniden kurma betiği bütün notları tek
 // imleçten okuyor ve her not için yeniden okuma yapmasının anlamı yok.
 // İki çağıran da aynı gövdeyi kullanıyor, yani satırların nasıl
 // üretildiği tek yerde (design → karar 14).
@@ -279,7 +279,7 @@ func (r *NoteRepository) RebuildSearch(ctx context.Context) (int, error) {
 	return written, nil
 }
 
-// satirSayisi, bir nottan kaç satır doğduğunu söyler.
+// rowCount, bir nottan kaç satır doğduğunu söyler.
 //
 // Boş metinli satır YAZILMIYOR (SearchIndex.Put), bu yüzden sayım da
 // boşları atlıyor — yoksa çıktı koleksiyondaki gerçek sayıdan fazla
@@ -499,7 +499,7 @@ func (r *NoteRepository) UpdateBody(
 	return r.refreshSearch(ctx, userID, id)
 }
 
-// UpdateSourceURL, notun kaynak linkini değiştirir.
+// AddSource, notun kaynak linkini değiştirir.
 //
 // Boş dize geçerli bir değer: kullanıcı kaynağı tamamen kaldırabiliyor.
 // AddSource, nota kaynak ekler.
@@ -554,7 +554,7 @@ func (r *NoteRepository) RemoveSource(
 	return r.writeSources(ctx, userID, id, rest)
 }
 
-// kaynaklar, notun o anki kaynak listesi.
+// sources, notun o anki kaynak listesi.
 //
 // Eski tek alanlı `sourceUrl` burada listeye çevriliyor, yani
 // çağıranlar onu hiç görmüyor.
@@ -568,7 +568,7 @@ func (r *NoteRepository) sources(
 	return n.Sources, nil
 }
 
-// kaynaklariYaz, listeyi yazar ve ESKİ ALANI TEMİZLER.
+// writeSources, listeyi yazar ve ESKİ ALANI TEMİZLER.
 //
 // `$unset` aynı güncellemede: eski alan kalsaydı okuma tarafındaki
 // çevirici onu bir daha hiç kullanmayacak olsa da kayıtta iki ayrı
@@ -719,7 +719,7 @@ func (r *NoteRepository) AddAnnotation(
 		// İki sebep olabilir: not yok/başkasının, ya da sınır dolu.
 		// AYIRT ETMEK İÇİN okuyoruz — ama yalnız hata yolunda, yani
 		// mutlu yolda fazladan sorgu yok.
-		return "", r.addAnnotationNedeni(ctx, userID, noteID)
+		return "", r.addAnnotationReason(ctx, userID, noteID)
 	}
 
 	// Yalnız işaretli cümlesi olan, hiç halkası olmayan açıklama da
@@ -731,8 +731,8 @@ func (r *NoteRepository) AddAnnotation(
 	return a.ID, nil
 }
 
-// addAnnotationNedeni, eklemenin neden tutmadığını söyler.
-func (r *NoteRepository) addAnnotationNedeni(
+// addAnnotationReason, eklemenin neden tutmadığını söyler.
+func (r *NoteRepository) addAnnotationReason(
 	ctx context.Context, userID, noteID string,
 ) error {
 	n, err := r.FindByID(ctx, userID, noteID)
@@ -772,7 +772,7 @@ func (r *NoteRepository) addAnnotationNedeni(
 // yazılmıyor, yoksa araya giren bir gövde kaydının sonucu silinirdi
 // (07 design → karar 10).
 
-// aciklamaBul, notu okur ve açıklamayı bulur.
+// findAnnotation, notu okur ve açıklamayı bulur.
 func (r *NoteRepository) findAnnotation(
 	ctx context.Context, userID, noteID, annotationID string,
 ) (domain.Annotation, error) {
@@ -1041,7 +1041,7 @@ func NoteIndexes() mongodb.IndexSet {
 	}
 }
 
-// kimlikVer, kimliği olmayan kaynaklara kimlik üretir.
+// assignID, kimliği olmayan kaynaklara kimlik üretir.
 //
 // KİMLİK ÜRETİMİ BURADA, domain'de değil: domain hiçbir şey import
 // etmiyor ve kimliğin biçimi veritabanının seçimiyle geliyor
@@ -1085,10 +1085,10 @@ func (r *NoteRepository) SetFormTurn(
 		return "", err
 	}
 
-	filtre := bson.M{"_id": oid, "userId": userID, "annotations.id": annotationID}
+	filter := bson.M{"_id": oid, "userId": userID, "annotations.id": annotationID}
 
 	if current := domain.FormTurn(a); current != nil {
-		res, err := r.col.UpdateOne(ctx, filtre,
+		res, err := r.col.UpdateOne(ctx, filter,
 			bson.M{"$set": bson.M{
 				"annotations.$[a].turns.$[t].form": form,
 				"updatedAt":                        r.now().UTC(),
@@ -1121,7 +1121,7 @@ func (r *NoteRepository) SetFormTurn(
 		Form: &form,
 	}
 
-	res, err := r.col.UpdateOne(ctx, filtre,
+	res, err := r.col.UpdateOne(ctx, filter,
 		bson.M{
 			"$push": bson.M{"annotations.$[a].turns": t},
 			"$set":  bson.M{"updatedAt": r.now().UTC()},

@@ -13,10 +13,10 @@ func TestLogoutDeletesTheSessionRecord(t *testing.T) {
 	// Çıkış GERÇEK çıkış: tarayıcı durumunu temizlemekle yetinmiyoruz,
 	// sunucu tarafındaki kayıt siliniyor (ADR-0027 kural 11).
 	e := newEnv(true)
-	oturum := e.signUp(t, "omer@example.com", "gizlisifre123")
+	session := e.signUp(t, "omer@example.com", "gizlisifre123")
 
 	if _, err := e.logout.Handle(context.Background(),
-		&command.LogoutRequest{RefreshToken: oturum.RefreshToken}); err != nil {
+		&command.LogoutRequest{RefreshToken: session.RefreshToken}); err != nil {
 		t.Fatalf("çıkış başarısız: %v", err)
 	}
 
@@ -27,15 +27,15 @@ func TestLogoutDeletesTheSessionRecord(t *testing.T) {
 
 func TestRefreshFailsAfterLogout(t *testing.T) {
 	e := newEnv(true)
-	oturum := e.signUp(t, "omer@example.com", "gizlisifre123")
+	session := e.signUp(t, "omer@example.com", "gizlisifre123")
 
 	if _, err := e.logout.Handle(context.Background(),
-		&command.LogoutRequest{RefreshToken: oturum.RefreshToken}); err != nil {
+		&command.LogoutRequest{RefreshToken: session.RefreshToken}); err != nil {
 		t.Fatalf("çıkış başarısız: %v", err)
 	}
 
 	_, err := e.refresh.Handle(context.Background(),
-		&command.RefreshSessionRequest{RefreshToken: oturum.RefreshToken})
+		&command.RefreshSessionRequest{RefreshToken: session.RefreshToken})
 	wantCode(t, err, "auth.refresh_invalid")
 }
 
@@ -43,9 +43,9 @@ func TestLogoutLeavesOtherDevicesAlone(t *testing.T) {
 	// Çıkış yalnız O oturumu kapatıyor. Bütün oturumları düşüren tek şey
 	// jeton hırsızlığı tespiti (ADR-0029).
 	e := newEnv(true)
-	birinci := e.signUp(t, "omer@example.com", "gizlisifre123")
+	first := e.signUp(t, "omer@example.com", "gizlisifre123")
 
-	ikinci, err := e.login.Handle(context.Background(), &command.LoginRequest{
+	second, err := e.login.Handle(context.Background(), &command.LoginRequest{
 		Email: "omer@example.com", Password: "gizlisifre123",
 	})
 	if err != nil {
@@ -53,12 +53,12 @@ func TestLogoutLeavesOtherDevicesAlone(t *testing.T) {
 	}
 
 	if _, err := e.logout.Handle(context.Background(),
-		&command.LogoutRequest{RefreshToken: birinci.RefreshToken}); err != nil {
+		&command.LogoutRequest{RefreshToken: first.RefreshToken}); err != nil {
 		t.Fatalf("çıkış başarısız: %v", err)
 	}
 
 	if _, err := e.refresh.Handle(context.Background(),
-		&command.RefreshSessionRequest{RefreshToken: ikinci.RefreshToken}); err != nil {
+		&command.RefreshSessionRequest{RefreshToken: second.RefreshToken}); err != nil {
 		t.Errorf("diğer cihazın oturumu da düştü: %v", err)
 	}
 }
@@ -90,10 +90,10 @@ func TestLogoutWithUnknownTokenSucceeds(t *testing.T) {
 
 func TestLogoutResponseCarriesNoTokens(t *testing.T) {
 	e := newEnv(true)
-	oturum := e.signUp(t, "omer@example.com", "gizlisifre123")
+	session := e.signUp(t, "omer@example.com", "gizlisifre123")
 
 	resp, err := e.logout.Handle(context.Background(),
-		&command.LogoutRequest{RefreshToken: oturum.RefreshToken})
+		&command.LogoutRequest{RefreshToken: session.RefreshToken})
 	if err != nil {
 		t.Fatalf("çıkış başarısız: %v", err)
 	}

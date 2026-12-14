@@ -155,8 +155,8 @@ func (r *fakeSessionRepo) MarkUsed(_ context.Context, id string, at time.Time) e
 	if !ok {
 		return apperr.NotFound("session.not_found", "oturum bulunamadı")
 	}
-	kullanildi := at
-	s.UsedAt = &kullanildi
+	used := at
+	s.UsedAt = &used
 	r.sessions[id] = s
 	return nil
 }

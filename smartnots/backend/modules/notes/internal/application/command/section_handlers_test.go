@@ -15,23 +15,23 @@ import (
 
 const (
 	testNot = "not-1"
-	yabanci = "baska-not"
+	foreign = "baska-not"
 )
 
-// bolumOrtami, bölüm handler'larını ve sahte depoyu kurar.
+// sectionEnv, bölüm handler'larını ve sahte depoyu kurar.
 type sectionEnv struct {
 	store   *fakeSectionStore
 	create  *command.CreateSectionHandler
 	rename  *command.RenameSectionHandler
 	body    *command.UpdateSectionBodyHandler
 	reorder *command.ReorderSectionHandler
-	sil     *command.DeleteSectionHandler
+	remove  *command.DeleteSectionHandler
 }
 
 func setupSection() *sectionEnv {
 	s := newFakeSectionStore()
-	s.notEkle(testNot, kullanici)
-	s.notEkle(yabanci, digeri)
+	s.addNote(testNot, user)
+	s.addNote(foreign, theOther)
 
 	return &sectionEnv{
 		store:   s,
@@ -39,11 +39,11 @@ func setupSection() *sectionEnv {
 		rename:  command.NewRenameSectionHandler(s),
 		body:    command.NewUpdateSectionBodyHandler(s),
 		reorder: command.NewReorderSectionHandler(s),
-		sil:     command.NewDeleteSectionHandler(s),
+		remove:  command.NewDeleteSectionHandler(s),
 	}
 }
 
-// bolumKodu, hatanın uygulama kodunu DÖNDÜRÜR.
+// sectionCode, hatanın uygulama kodunu DÖNDÜRÜR.
 //
 // `wantCode` kodu bekleneni karşılaştırıyor; burada İKİ HATANIN kodu
 // birbiriyle karşılaştırılıyor, yani beklenen bir değer yok. Sınanan şey
@@ -63,7 +63,7 @@ func sectionCode(t *testing.T, err error) string {
 func TestCreateSectionAssignsOrderAndReturnsIt(t *testing.T) {
 	e := setupSection()
 
-	first, err := e.create.Handle(oturum(kullanici),
+	first, err := e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "Giriş"})
 	if err != nil {
 		t.Fatalf("eklenemedi: %v", err)
@@ -75,21 +75,21 @@ func TestCreateSectionAssignsOrderAndReturnsIt(t *testing.T) {
 		t.Fatal("kimlik dönmedi")
 	}
 
-	ikinci, err := e.create.Handle(oturum(kullanici),
+	second, err := e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "Aggregate"})
 	if err != nil {
 		t.Fatalf("eklenemedi: %v", err)
 	}
 	// SONA EKLENİYOR.
-	if ikinci.Order != 1 {
-		t.Fatalf("ikinci bölümün sırası %d, 1 beklenirdi", ikinci.Order)
+	if second.Order != 1 {
+		t.Fatalf("ikinci bölümün sırası %d, 1 beklenirdi", second.Order)
 	}
 }
 
 func TestCreateSectionTrimsTitle(t *testing.T) {
 	e := setupSection()
 
-	got, err := e.create.Handle(oturum(kullanici),
+	got, err := e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "  Giriş  "})
 	if err != nil {
 		t.Fatalf("eklenemedi: %v", err)
@@ -103,7 +103,7 @@ func TestCreateSectionRejectsEmptyTitle(t *testing.T) {
 	e := setupSection()
 
 	for _, name := range []string{"", "   ", "\t"} {
-		_, err := e.create.Handle(oturum(kullanici),
+		_, err := e.create.Handle(session(user),
 			&command.CreateSectionRequest{NoteID: testNot, Title: name})
 		if err == nil {
 			t.Fatalf("%q kabul edildi", name)
@@ -116,7 +116,7 @@ func TestCreateSectionStartsWithEmptyBody(t *testing.T) {
 	e := setupSection()
 
 	// İstek gövde ALANI TAŞIMIYOR; bölüm boş gövdeyle doğuyor.
-	got, err := e.create.Handle(oturum(kullanici),
+	got, err := e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "Giriş"})
 	if err != nil {
 		t.Fatalf("eklenemedi: %v", err)
@@ -147,8 +147,8 @@ func TestCreateSectionOnOtherAccountsNoteIsRejected(t *testing.T) {
 	e := setupSection()
 
 	// Not kimliği DOĞRU ama başka hesabın notu.
-	_, err := e.create.Handle(oturum(kullanici),
-		&command.CreateSectionRequest{NoteID: yabanci, Title: "sızma"})
+	_, err := e.create.Handle(session(user),
+		&command.CreateSectionRequest{NoteID: foreign, Title: "sızma"})
 	if err == nil {
 		t.Fatal("başka hesabın notuna bölüm eklendi")
 	}
@@ -158,32 +158,32 @@ func TestCreateSectionOnOtherAccountsNoteIsRejected(t *testing.T) {
 func TestMissingNoteAndForeignNoteAnswerTheSame(t *testing.T) {
 	e := setupSection()
 
-	_, errYok := e.create.Handle(oturum(kullanici),
+	_, errMissing := e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: "hic-olmayan", Title: "a"})
-	_, errYabanci := e.create.Handle(oturum(kullanici),
-		&command.CreateSectionRequest{NoteID: yabanci, Title: "a"})
+	_, errForeign := e.create.Handle(session(user),
+		&command.CreateSectionRequest{NoteID: foreign, Title: "a"})
 
-	if errYok == nil || errYabanci == nil {
+	if errMissing == nil || errForeign == nil {
 		t.Fatal("ikisi de reddedilmeliydi")
 	}
 	// İKİ DURUM AYIRT EDİLMİYOR: ayırt edilirse "o not var ama senin
 	// değil" bilgisi sızar (ADR-0012).
-	if sectionCode(t, errYok) != sectionCode(t, errYabanci) {
+	if sectionCode(t, errMissing) != sectionCode(t, errForeign) {
 		t.Fatalf("farklı cevap: %q / %q",
-			sectionCode(t, errYok), sectionCode(t, errYabanci))
+			sectionCode(t, errMissing), sectionCode(t, errForeign))
 	}
 }
 
 func TestSectionOfOtherAccountCannotBeRenamed(t *testing.T) {
 	e := setupSection()
 
-	got, err := e.create.Handle(oturum(kullanici),
+	got, err := e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "Giriş"})
 	if err != nil {
 		t.Fatalf("eklenemedi: %v", err)
 	}
 
-	_, err = e.rename.Handle(oturum(digeri), &command.RenameSectionRequest{
+	_, err = e.rename.Handle(session(theOther), &command.RenameSectionRequest{
 		NoteID: testNot, ID: got.ID, Title: "sızma"})
 	if err == nil {
 		t.Fatal("başka hesap adı değiştirdi")
@@ -193,9 +193,9 @@ func TestSectionOfOtherAccountCannotBeRenamed(t *testing.T) {
 
 func TestSectionCannotBeReachedThroughAnotherNote(t *testing.T) {
 	e := setupSection()
-	e.store.notEkle("not-2", kullanici)
+	e.store.addNote("not-2", user)
 
-	got, err := e.create.Handle(oturum(kullanici),
+	got, err := e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "Giriş"})
 	if err != nil {
 		t.Fatalf("eklenemedi: %v", err)
@@ -204,7 +204,7 @@ func TestSectionCannotBeReachedThroughAnotherNote(t *testing.T) {
 	// AYNI hesap, YANLIŞ not. Bölüm kimliği tek başına yetmiyor:
 	// `noteId` olmadan başka bir notun bölümü bu notun sayfası gibi
 	// açılabilirdi (ADR-0012).
-	_, err = e.rename.Handle(oturum(kullanici), &command.RenameSectionRequest{
+	_, err = e.rename.Handle(session(user), &command.RenameSectionRequest{
 		NoteID: "not-2", ID: got.ID, Title: "yeni"})
 	if err == nil {
 		t.Fatal("bölüme başka notun üzerinden erişildi")
@@ -216,22 +216,22 @@ func TestSectionCannotBeReachedThroughAnotherNote(t *testing.T) {
 func TestRenameSectionKeepsBodyAndOrder(t *testing.T) {
 	e := setupSection()
 
-	_, _ = e.create.Handle(oturum(kullanici),
+	_, _ = e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "bir"})
-	ikinci, _ := e.create.Handle(oturum(kullanici),
+	second, _ := e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "iki"})
 
-	if _, err := e.body.Handle(oturum(kullanici),
+	if _, err := e.body.Handle(session(user),
 		&command.UpdateSectionBodyRequest{
-			NoteID: testNot, ID: ikinci.ID,
+			NoteID: testNot, ID: second.ID,
 			Body: domain.DocumentFromText("duran metin"),
 		}); err != nil {
 		t.Fatalf("gövde yazılamadı: %v", err)
 	}
 
-	got, err := e.rename.Handle(oturum(kullanici),
+	got, err := e.rename.Handle(session(user),
 		&command.RenameSectionRequest{
-			NoteID: testNot, ID: ikinci.ID, Title: "yeni ad"})
+			NoteID: testNot, ID: second.ID, Title: "yeni ad"})
 	if err != nil {
 		t.Fatalf("ad değiştirilemedi: %v", err)
 	}
@@ -249,12 +249,12 @@ func TestRenameSectionKeepsBodyAndOrder(t *testing.T) {
 func TestUpdateSectionBodyPassesTheSameWhitelist(t *testing.T) {
 	e := setupSection()
 
-	got, _ := e.create.Handle(oturum(kullanici),
+	got, _ := e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "Giriş"})
 
 	// Tanınmayan düğüm ATILIYOR ama çocukları kurtuluyor ve istek
 	// HATA DÖNDÜRMÜYOR — notun gövdesiyle aynı davranış (ADR-0032).
-	kirli := domain.Document{
+	dirty := domain.Document{
 		Type: "doc",
 		Content: []domain.Node{{
 			Type: "uydurma",
@@ -265,9 +265,9 @@ func TestUpdateSectionBodyPassesTheSameWhitelist(t *testing.T) {
 		}},
 	}
 
-	saved, err := e.body.Handle(oturum(kullanici),
+	saved, err := e.body.Handle(session(user),
 		&command.UpdateSectionBodyRequest{
-			NoteID: testNot, ID: got.ID, Body: kirli})
+			NoteID: testNot, ID: got.ID, Body: dirty})
 	if err != nil {
 		t.Fatalf("tanınmayan düğüm hata döndürdü: %v", err)
 	}
@@ -279,7 +279,7 @@ func TestUpdateSectionBodyPassesTheSameWhitelist(t *testing.T) {
 func TestUpdateSectionBodyDropsOrphanAnnotations(t *testing.T) {
 	e := setupSection()
 
-	got, _ := e.create.Handle(oturum(kullanici),
+	got, _ := e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "Giriş"})
 
 	// Açıklamaları doğrudan depoya koyuyoruz: açıklama uçları ayrı
@@ -291,7 +291,7 @@ func TestUpdateSectionBodyDropsOrphanAnnotations(t *testing.T) {
 	}
 	e.store.rows[got.ID] = s
 
-	saved, err := e.body.Handle(oturum(kullanici),
+	saved, err := e.body.Handle(session(user),
 		&command.UpdateSectionBodyRequest{
 			NoteID: testNot, ID: got.ID,
 			Body:                 domain.DocumentFromText("yeni"),
@@ -311,16 +311,16 @@ func TestUpdateSectionBodyDropsOrphanAnnotations(t *testing.T) {
 func TestReorderReturnsTheWholeList(t *testing.T) {
 	e := setupSection()
 
-	_, _ = e.create.Handle(oturum(kullanici),
+	_, _ = e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "bir"})
-	_, _ = e.create.Handle(oturum(kullanici),
+	_, _ = e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "iki"})
-	ucuncu, _ := e.create.Handle(oturum(kullanici),
+	third, _ := e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "uc"})
 
-	rows, err := e.reorder.Handle(oturum(kullanici),
+	rows, err := e.reorder.Handle(session(user),
 		&command.ReorderSectionRequest{
-			NoteID: testNot, ID: ucuncu.ID, Order: 0})
+			NoteID: testNot, ID: third.ID, Order: 0})
 	if err != nil {
 		t.Fatalf("taşınamadı: %v", err)
 	}
@@ -345,15 +345,15 @@ func TestReorderReturnsTheWholeList(t *testing.T) {
 func TestReorderOutOfRangeIsRejectedByHandler(t *testing.T) {
 	e := setupSection()
 
-	got, _ := e.create.Handle(oturum(kullanici),
+	got, _ := e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "bir"})
 
-	for _, hedef := range []int{-1, 5} {
-		_, err := e.reorder.Handle(oturum(kullanici),
+	for _, target := range []int{-1, 5} {
+		_, err := e.reorder.Handle(session(user),
 			&command.ReorderSectionRequest{
-				NoteID: testNot, ID: got.ID, Order: hedef})
+				NoteID: testNot, ID: got.ID, Order: target})
 		if err == nil {
-			t.Fatalf("%d hedefi kabul edildi", hedef)
+			t.Fatalf("%d hedefi kabul edildi", target)
 		}
 		wantCode(t, err, "section.order_invalid")
 	}
@@ -362,20 +362,20 @@ func TestReorderOutOfRangeIsRejectedByHandler(t *testing.T) {
 func TestDeleteSectionClosesTheGap(t *testing.T) {
 	e := setupSection()
 
-	_, _ = e.create.Handle(oturum(kullanici),
+	_, _ = e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "bir"})
-	ikinci, _ := e.create.Handle(oturum(kullanici),
+	second, _ := e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "iki"})
-	_, _ = e.create.Handle(oturum(kullanici),
+	_, _ = e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "uc"})
 
-	if _, err := e.sil.Handle(oturum(kullanici),
+	if _, err := e.remove.Handle(session(user),
 		&command.DeleteSectionRequest{
-			NoteID: testNot, ID: ikinci.ID}); err != nil {
+			NoteID: testNot, ID: second.ID}); err != nil {
 		t.Fatalf("silinemedi: %v", err)
 	}
 
-	rest := e.store.notunkiler(kullanici, testNot)
+	rest := e.store.noteMatches(user, testNot)
 	if len(rest) != 2 {
 		t.Fatalf("%d bölüm kaldı", len(rest))
 	}
@@ -389,9 +389,9 @@ func TestDeleteSectionClosesTheGap(t *testing.T) {
 func TestDeleteSectionWorksWhenFull(t *testing.T) {
 	e := setupSection()
 
-	got, _ := e.create.Handle(oturum(kullanici),
+	got, _ := e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "dolu"})
-	if _, err := e.body.Handle(oturum(kullanici),
+	if _, err := e.body.Handle(session(user),
 		&command.UpdateSectionBodyRequest{
 			NoteID: testNot, ID: got.ID,
 			Body: domain.DocumentFromText("içinde metin var"),
@@ -401,7 +401,7 @@ func TestDeleteSectionWorksWhenFull(t *testing.T) {
 
 	// Konu başlığının "içi boşsa silinir" kuralı buraya TAŞINMIYOR
 	// (10 design → karar 6).
-	if _, err := e.sil.Handle(oturum(kullanici),
+	if _, err := e.remove.Handle(session(user),
 		&command.DeleteSectionRequest{
 			NoteID: testNot, ID: got.ID}); err != nil {
 		t.Fatalf("dolu bölüm silinemedi: %v", err)
@@ -412,14 +412,14 @@ func TestSectionCountLimitIsEnforced(t *testing.T) {
 	e := setupSection()
 
 	for i := 0; i < domain.MaxSectionsPerNote; i++ {
-		if _, err := e.create.Handle(oturum(kullanici),
+		if _, err := e.create.Handle(session(user),
 			&command.CreateSectionRequest{
 				NoteID: testNot, Title: "bolum"}); err != nil {
 			t.Fatalf("%d. bölüm eklenemedi: %v", i, err)
 		}
 	}
 
-	_, err := e.create.Handle(oturum(kullanici),
+	_, err := e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "fazla"})
 	if err == nil {
 		t.Fatal("sınır aşıldı")
@@ -432,12 +432,12 @@ func TestRepositoryErrorsSurface(t *testing.T) {
 
 	// Depo hatası YUTULMUYOR: sarılmadan yukarı çıkıyor, yoksa
 	// "bulunamadı" ile "yazma başarısız" ayırt edilemezdi.
-	bozuk := errors.New("veritabanı düştü")
-	e.store.failWith("Create", bozuk)
+	broken := errors.New("veritabanı düştü")
+	e.store.failWith("Create", broken)
 
-	_, err := e.create.Handle(oturum(kullanici),
+	_, err := e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "Giriş"})
-	if !errors.Is(err, bozuk) {
+	if !errors.Is(err, broken) {
 		t.Fatalf("depo hatası yutuldu: %v", err)
 	}
 }
@@ -454,41 +454,41 @@ func TestDeleteNoteHandlerAlsoDeletesSections(t *testing.T) {
 	// Bu test üretim yolunu çağırıyor: handler'ın kendisini.
 	e := setupSection()
 
-	_, err := e.create.Handle(oturum(kullanici),
+	_, err := e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "Giriş"})
 	if err != nil {
 		t.Fatalf("bölüm eklenemedi: %v", err)
 	}
-	if len(e.store.notunkiler(kullanici, testNot)) != 1 {
+	if len(e.store.noteMatches(user, testNot)) != 1 {
 		t.Fatal("test kurgusu: bölüm yazılmadı")
 	}
 
 	notes := newFakeNoteStore()
 	notes.rows[testNot] = domain.Note{
-		ID: testNot, UserID: kullanici, TopicID: "t1", Title: "Deneme 1",
+		ID: testNot, UserID: user, TopicID: "t1", Title: "Deneme 1",
 	}
 
-	sil := command.NewDeleteNoteHandler(notes, e.store)
-	if _, err := sil.Handle(oturum(kullanici),
+	remove := command.NewDeleteNoteHandler(notes, e.store)
+	if _, err := remove.Handle(session(user),
 		&command.DeleteNoteRequest{ID: testNot}); err != nil {
 		t.Fatalf("not silinemedi: %v", err)
 	}
 
-	if n := len(e.store.notunkiler(kullanici, testNot)); n != 0 {
+	if n := len(e.store.noteMatches(user, testNot)); n != 0 {
 		t.Fatalf("%d bölüm kaldı — not silindi ama bölümleri gitmedi", n)
 	}
 }
 
 func TestDeleteNoteDoesNotTouchOtherNotesSections(t *testing.T) {
 	e := setupSection()
-	e.store.notEkle("not-2", kullanici)
+	e.store.addNote("not-2", user)
 
-	if _, err := e.create.Handle(oturum(kullanici),
+	if _, err := e.create.Handle(session(user),
 		&command.CreateSectionRequest{
 			NoteID: testNot, Title: "silinecek"}); err != nil {
 		t.Fatalf("eklenemedi: %v", err)
 	}
-	if _, err := e.create.Handle(oturum(kullanici),
+	if _, err := e.create.Handle(session(user),
 		&command.CreateSectionRequest{
 			NoteID: "not-2", Title: "duracak"}); err != nil {
 		t.Fatalf("eklenemedi: %v", err)
@@ -496,23 +496,23 @@ func TestDeleteNoteDoesNotTouchOtherNotesSections(t *testing.T) {
 
 	notes := newFakeNoteStore()
 	notes.rows[testNot] = domain.Note{
-		ID: testNot, UserID: kullanici, TopicID: "t1", Title: "Deneme 1",
+		ID: testNot, UserID: user, TopicID: "t1", Title: "Deneme 1",
 	}
 
-	sil := command.NewDeleteNoteHandler(notes, e.store)
-	if _, err := sil.Handle(oturum(kullanici),
+	remove := command.NewDeleteNoteHandler(notes, e.store)
+	if _, err := remove.Handle(session(user),
 		&command.DeleteNoteRequest{ID: testNot}); err != nil {
 		t.Fatalf("not silinemedi: %v", err)
 	}
 
-	if n := len(e.store.notunkiler(kullanici, "not-2")); n != 1 {
+	if n := len(e.store.noteMatches(user, "not-2")); n != 1 {
 		t.Fatalf("başka notun bölümü silindi: %d kaldı", n)
 	}
 }
 
 // --- Silinen bölümün bağları sökülüyor (ADR-0036) ---
 
-// refliGovde, verilen bölüme referans veren bir gövde üretir.
+// bodyWithRef, verilen bölüme referans veren bir gövde üretir.
 func bodyWithRef(text, sectionID string) domain.Document {
 	return domain.Document{
 		Type: "doc",
@@ -537,44 +537,44 @@ func TestDeletingASectionStripsReferencesToIt(t *testing.T) {
 	// belgede duruyordu. Doğrusu işareti SÖKMEK.
 	e := setupSection()
 
-	hedefB, err := e.create.Handle(oturum(kullanici),
+	targetB, err := e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "Hedef"})
 	if err != nil {
 		t.Fatalf("eklenemedi: %v", err)
 	}
-	baglayan, err := e.create.Handle(oturum(kullanici),
+	linking, err := e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "Bağlayan"})
 	if err != nil {
 		t.Fatalf("eklenemedi: %v", err)
 	}
 
-	if _, err := e.body.Handle(oturum(kullanici),
+	if _, err := e.body.Handle(session(user),
 		&command.UpdateSectionBodyRequest{
-			NoteID: testNot, ID: baglayan.ID,
-			Body: bodyWithRef("bir önceki bölümde", hedefB.ID),
+			NoteID: testNot, ID: linking.ID,
+			Body: bodyWithRef("bir önceki bölümde", targetB.ID),
 		}); err != nil {
 		t.Fatalf("gövde yazılamadı: %v", err)
 	}
 
 	// Kurgu doğru mu: referans gerçekten duruyor.
-	once := e.store.rows[baglayan.ID]
-	if n := domain.CountSectionRefs(once.Body, hedefB.ID); n != 1 {
+	once := e.store.rows[linking.ID]
+	if n := domain.CountSectionRefs(once.Body, targetB.ID); n != 1 {
 		t.Fatalf("test kurgusu: %d referans", n)
 	}
 
-	if _, err := e.sil.Handle(oturum(kullanici),
+	if _, err := e.remove.Handle(session(user),
 		&command.DeleteSectionRequest{
-			NoteID: testNot, ID: hedefB.ID}); err != nil {
+			NoteID: testNot, ID: targetB.ID}); err != nil {
 		t.Fatalf("silinemedi: %v", err)
 	}
 
-	sonra := e.store.rows[baglayan.ID]
-	if n := domain.CountSectionRefs(sonra.Body, hedefB.ID); n != 0 {
+	after := e.store.rows[linking.ID]
+	if n := domain.CountSectionRefs(after.Body, targetB.ID); n != 0 {
 		t.Fatalf("%d referans kaldı — silinen bölüme bağ duruyor", n)
 	}
 
 	// METİN YERİNDE: sökülen şey yalnız işaret.
-	if domain.PlainText(sonra.Body) == "" {
+	if domain.PlainText(after.Body) == "" {
 		t.Fatal("metin de silindi")
 	}
 }
@@ -583,29 +583,29 @@ func TestDeletingASectionKeepsReferencesToOtherSections(t *testing.T) {
 	// Bir bölümü silmek BÜTÜN referansları götürmemeli.
 	e := setupSection()
 
-	silinecek, _ := e.create.Handle(oturum(kullanici),
+	doomed, _ := e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "Silinecek"})
-	duracak, _ := e.create.Handle(oturum(kullanici),
+	kept, _ := e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "Duracak"})
-	baglayan, _ := e.create.Handle(oturum(kullanici),
+	linking, _ := e.create.Handle(session(user),
 		&command.CreateSectionRequest{NoteID: testNot, Title: "Bağlayan"})
 
-	if _, err := e.body.Handle(oturum(kullanici),
+	if _, err := e.body.Handle(session(user),
 		&command.UpdateSectionBodyRequest{
-			NoteID: testNot, ID: baglayan.ID,
-			Body: bodyWithRef("duracak olana", duracak.ID),
+			NoteID: testNot, ID: linking.ID,
+			Body: bodyWithRef("duracak olana", kept.ID),
 		}); err != nil {
 		t.Fatalf("gövde yazılamadı: %v", err)
 	}
 
-	if _, err := e.sil.Handle(oturum(kullanici),
+	if _, err := e.remove.Handle(session(user),
 		&command.DeleteSectionRequest{
-			NoteID: testNot, ID: silinecek.ID}); err != nil {
+			NoteID: testNot, ID: doomed.ID}); err != nil {
 		t.Fatalf("silinemedi: %v", err)
 	}
 
-	sonra := e.store.rows[baglayan.ID]
-	if n := domain.CountSectionRefs(sonra.Body, duracak.ID); n != 1 {
+	after := e.store.rows[linking.ID]
+	if n := domain.CountSectionRefs(after.Body, kept.ID); n != 1 {
 		t.Fatalf("duran bölümün referansı gitti: %d", n)
 	}
 }

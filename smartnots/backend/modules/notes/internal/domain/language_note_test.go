@@ -12,8 +12,8 @@ import (
 	"smartnots/modules/notes/internal/domain"
 )
 
-// cumleFormu, cümle şemasında geçerli bir dil notu.
-func cumleFormu() domain.Form {
+// sentenceForm, cümle şemasında geçerli bir dil notu.
+func sentenceForm() domain.Form {
 	return domain.Form{
 		SchemaID:    domain.SchemaSentence,
 		Text:        "aggregate is a cluster of domain objects",
@@ -22,7 +22,7 @@ func cumleFormu() domain.Form {
 	}
 }
 
-// kelimeFormu, kelime şemasında geçerli bir dil notu.
+// wordForm, kelime şemasında geçerli bir dil notu.
 func wordForm() domain.Form {
 	return domain.Form{
 		SchemaID:            domain.SchemaWord,
@@ -36,7 +36,7 @@ func wordForm() domain.Form {
 	}
 }
 
-// kayit, kuyruğa tek bir soru-cevap.
+// entry, kuyruğa tek bir soru-cevap.
 func entry(title, question, answer string) domain.Entry {
 	return domain.Entry{Title: title, Question: question, Answer: answer}
 }
@@ -44,7 +44,7 @@ func entry(title, question, answer string) domain.Entry {
 // --- Şema ---
 
 func TestValidateFormRejectsUnknownSchema(t *testing.T) {
-	f := cumleFormu()
+	f := sentenceForm()
 	f.SchemaID = "uydurma"
 
 	if _, err := domain.ValidateForm(f); !errors.Is(err, domain.ErrSchemaInvalid) {
@@ -53,7 +53,7 @@ func TestValidateFormRejectsUnknownSchema(t *testing.T) {
 }
 
 func TestValidateFormAcceptsBothSchemas(t *testing.T) {
-	for _, f := range []domain.Form{cumleFormu(), wordForm()} {
+	for _, f := range []domain.Form{sentenceForm(), wordForm()} {
 		got, err := domain.ValidateForm(f)
 		if err != nil {
 			t.Fatalf("%s reddedildi: %v", f.SchemaID, err)
@@ -70,7 +70,7 @@ func TestValidateFormDropsFieldsFromOtherSchema(t *testing.T) {
 	// Yapıştırılan çıktı dil modelinden geliyor; fazladan bir alan
 	// yüzünden bütün kaydı reddetmek kullanıcının çalışmasını
 	// kaybettirirdi (ADR-0032'deki ilkenin aynısı).
-	f := cumleFormu()
+	f := sentenceForm()
 	f.Sense = "kelime şemasının alanı"
 	f.Words = []domain.WordSense{{Word: "cluster", Sense: "küme"}}
 
@@ -88,7 +88,7 @@ func TestValidateFormDropsFieldsFromOtherSchema(t *testing.T) {
 }
 
 func TestValidateFormAcceptsMissingHeadField(t *testing.T) {
-	f := cumleFormu()
+	f := sentenceForm()
 	f.Meaning = ""
 
 	got, err := domain.ValidateForm(f)
@@ -144,7 +144,7 @@ func TestValidateFormDropsWordWithoutName(t *testing.T) {
 // --- Kuyruk ---
 
 func TestValidateFormKeepsEntriesInOrder(t *testing.T) {
-	f := cumleFormu()
+	f := sentenceForm()
 	f.Entries = []domain.Entry{
 		entry("of edatı", "neden of alıyor", "çünkü ..."),
 		entry("is a yapısı", "is a nedir", "çünkü ..."),
@@ -166,7 +166,7 @@ func TestValidateFormKeepsEntriesInOrder(t *testing.T) {
 }
 
 func TestValidateFormDropsHalfEntry(t *testing.T) {
-	f := cumleFormu()
+	f := sentenceForm()
 	f.Entries = []domain.Entry{
 		entry("", "soru var cevap yok", ""),
 		entry("", "", "cevap var soru yok"),
@@ -183,7 +183,7 @@ func TestValidateFormDropsHalfEntry(t *testing.T) {
 }
 
 func TestValidateFormAcceptsFormWithoutEntries(t *testing.T) {
-	got, err := domain.ValidateForm(cumleFormu())
+	got, err := domain.ValidateForm(sentenceForm())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func TestValidateFormAcceptsFormWithoutEntries(t *testing.T) {
 // --- Gruplar ---
 
 func TestValidateFormKeepsGroups(t *testing.T) {
-	f := cumleFormu()
+	f := sentenceForm()
 	f.Entries = []domain.Entry{
 		entry("", "neden of alıyor", "..."),
 		entry("", "nasıl çevrilmiş", "..."),
@@ -221,7 +221,7 @@ func TestValidateFormDropsGroupedQuestionThatNoLongerExists(t *testing.T) {
 	// Tazelemenin asıl sınavı: dil modeli bir kaydı atlarsa o soru
 	// gruptan DÜŞER. İndekse bağlı olsaydı yerine başka bir kayıt
 	// geçer ve YANLIŞ grupta görünürdü.
-	f := cumleFormu()
+	f := sentenceForm()
 	f.Entries = []domain.Entry{entry("", "duran soru", "...")}
 	f.Groups = []domain.EntryGroup{
 		{Title: "Gramer", Questions: []string{"duran soru", "kaybolan soru"}},
@@ -240,7 +240,7 @@ func TestValidateFormDropsGroupedQuestionThatNoLongerExists(t *testing.T) {
 }
 
 func TestValidateFormPutsEntryInAtMostOneGroup(t *testing.T) {
-	f := cumleFormu()
+	f := sentenceForm()
 	f.Entries = []domain.Entry{entry("", "tek soru", "...")}
 	f.Groups = []domain.EntryGroup{
 		{Title: "Birinci", Questions: []string{"tek soru"}},
@@ -260,7 +260,7 @@ func TestValidateFormPutsEntryInAtMostOneGroup(t *testing.T) {
 }
 
 func TestValidateFormDropsEmptyGroup(t *testing.T) {
-	f := cumleFormu()
+	f := sentenceForm()
 	f.Entries = []domain.Entry{entry("", "duran soru", "...")}
 	f.Groups = []domain.EntryGroup{
 		{Title: "Boş kalan", Questions: []string{"olmayan soru"}},
@@ -280,14 +280,14 @@ func TestValidateFormDropsEmptyGroup(t *testing.T) {
 
 func TestSchemaFieldsDefaultOrder(t *testing.T) {
 	got := domain.SchemaFields(domain.SchemaSentence)
-	istenen := []string{domain.FieldText, domain.FieldTranslation, domain.FieldMeaning}
+	requested := []string{domain.FieldText, domain.FieldTranslation, domain.FieldMeaning}
 
-	if len(got) != len(istenen) {
+	if len(got) != len(requested) {
 		t.Fatalf("alan sayısı: %d", len(got))
 	}
-	for i := range istenen {
-		if got[i] != istenen[i] {
-			t.Errorf("%d. alan %q, beklenen %q", i, got[i], istenen[i])
+	for i := range requested {
+		if got[i] != requested[i] {
+			t.Errorf("%d. alan %q, beklenen %q", i, got[i], requested[i])
 		}
 	}
 }
@@ -305,11 +305,11 @@ func TestNormalizeFieldOrderKeepsUserOrder(t *testing.T) {
 }
 
 func TestNormalizeFieldOrderFallsBackToDefault(t *testing.T) {
-	for name, verilen := range map[string][]string{
+	for name, given := range map[string][]string{
 		"boş":        nil,
 		"tanınmayan": {"uydurma", "başka"},
 	} {
-		got := domain.NormalizeFieldOrder(domain.SchemaSentence, verilen)
+		got := domain.NormalizeFieldOrder(domain.SchemaSentence, given)
 		if len(got) != 3 || got[0] != domain.FieldText {
 			t.Errorf("%s: varsayılana düşmedi: %v", name, got)
 		}
@@ -331,7 +331,7 @@ func TestNormalizeFieldOrderDropsUnknownField(t *testing.T) {
 }
 
 func TestValidateFormStoresFieldOrder(t *testing.T) {
-	f := cumleFormu()
+	f := sentenceForm()
 	f.FieldOrder = []string{domain.FieldMeaning, domain.FieldText}
 
 	got, err := domain.ValidateForm(f)
@@ -357,11 +357,11 @@ func TestNormalizePartOrderKeepsUserOrder(t *testing.T) {
 }
 
 func TestNormalizePartOrderFallsBackToDefault(t *testing.T) {
-	for name, verilen := range map[string][]string{
+	for name, given := range map[string][]string{
 		"boş":        nil,
 		"tanınmayan": {"bölüm", "uydurma"},
 	} {
-		got := domain.NormalizePartOrder(verilen)
+		got := domain.NormalizePartOrder(given)
 		if len(got) != 3 || got[0] != domain.PartTags {
 			t.Errorf("%s: varsayılana düşmedi: %v", name, got)
 		}
@@ -373,7 +373,7 @@ func TestNormalizePartOrderFallsBackToDefault(t *testing.T) {
 func TestValidateFormAcceptsLongerThanFreeTurnLimit(t *testing.T) {
 	// Serbest halka sınırını aşıyor ama dil notu sınırının altında:
 	// kümülatif kuyruk tam burada yaşıyor.
-	f := cumleFormu()
+	f := sentenceForm()
 	f.Entries = []domain.Entry{
 		entry("uzun", "soru", strings.Repeat("a", domain.MaxTurnRunes+500)),
 	}
@@ -384,7 +384,7 @@ func TestValidateFormAcceptsLongerThanFreeTurnLimit(t *testing.T) {
 }
 
 func TestValidateFormRejectsOverFormLimit(t *testing.T) {
-	f := cumleFormu()
+	f := sentenceForm()
 	f.Entries = []domain.Entry{
 		entry("", "soru", strings.Repeat("a", domain.MaxFormTurnRunes+1)),
 	}
@@ -396,7 +396,7 @@ func TestValidateFormRejectsOverFormLimit(t *testing.T) {
 
 func TestValidateFormCountsRunesNotBytes(t *testing.T) {
 	// Türkçe harfler çok baytlı: bayt sayılsaydı sınır erken dolardı.
-	f := cumleFormu()
+	f := sentenceForm()
 	f.Entries = []domain.Entry{
 		entry("", "soru", strings.Repeat("ğ", domain.MaxFormTurnRunes-200)),
 	}
@@ -409,10 +409,10 @@ func TestValidateFormCountsRunesNotBytes(t *testing.T) {
 // --- Halka olarak doğrulama ---
 
 func TestValidateTurnAcceptsFormTurn(t *testing.T) {
-	f := cumleFormu()
-	tur := domain.Turn{ID: "a", Seq: 1, Kind: domain.TurnKindForm, Form: &f}
+	f := sentenceForm()
+	turn := domain.Turn{ID: "a", Seq: 1, Kind: domain.TurnKindForm, Form: &f}
 
-	got, err := domain.ValidateTurn(tur)
+	got, err := domain.ValidateTurn(turn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -432,7 +432,7 @@ func TestValidateTurnAcceptsFormTurn(t *testing.T) {
 func TestAnnotationSearchTextIncludesFormFields(t *testing.T) {
 	// `PlainText` dil notunu boş görür; aranabilir metin onun alanlarını
 	// ayrıca gezmezse içerik SESSİZCE aranamaz olurdu.
-	f := cumleFormu()
+	f := sentenceForm()
 	f.Entries = []domain.Entry{entry("of edatı", "neden of alıyor", "ilgi kurar")}
 
 	a := domain.Annotation{
@@ -444,14 +444,14 @@ func TestAnnotationSearchTextIncludesFormFields(t *testing.T) {
 	}
 
 	text := domain.AnnotationSearchText(a)
-	for _, aranan := range []string{
+	for _, wanted := range []string{
 		"alan nesnelerinin", // baş
 		"ilgi kurar",        // kaydın cevabı
 		"neden of alıyor",   // kaydın sorusu
 		"of edatı",          // kaydın başlığı
 	} {
-		if !strings.Contains(text, aranan) {
-			t.Errorf("aranabilir metinde yok: %q", aranan)
+		if !strings.Contains(text, wanted) {
+			t.Errorf("aranabilir metinde yok: %q", wanted)
 		}
 	}
 }
@@ -459,7 +459,7 @@ func TestAnnotationSearchTextIncludesFormFields(t *testing.T) {
 // --- Dil notunu bulma ---
 
 func TestFormTurnFindsTheSingleFormTurn(t *testing.T) {
-	f := cumleFormu()
+	f := sentenceForm()
 	a := domain.Annotation{
 		ID: id1,
 		Turns: []domain.Turn{
@@ -488,7 +488,7 @@ func TestFormTurnReturnsNilWhenThereIsNone(t *testing.T) {
 // --- Kullanıcının verdiği ad ---
 
 func TestValidateFormKeepsLabel(t *testing.T) {
-	f := cumleFormu()
+	f := sentenceForm()
 	f.Label = "  \"cluster of\" kalıbı  "
 
 	got, err := domain.ValidateForm(f)
@@ -501,7 +501,7 @@ func TestValidateFormKeepsLabel(t *testing.T) {
 }
 
 func TestValidateFormRejectsTooLongLabel(t *testing.T) {
-	f := cumleFormu()
+	f := sentenceForm()
 	f.Label = strings.Repeat("a", domain.MaxFormLabelRunes+1)
 
 	if _, err := domain.ValidateForm(f); !errors.Is(err, domain.ErrFormLabelTooLong) {
@@ -512,7 +512,7 @@ func TestValidateFormRejectsTooLongLabel(t *testing.T) {
 func TestFormLabelIsSearchable(t *testing.T) {
 	// Ad kullanıcının kendi yazdığı metin; aranabilir olmazsa kendi
 	// verdiği adla kendi notunu bulamazdı.
-	f := cumleFormu()
+	f := sentenceForm()
 	f.Label = "cluster kalıbı"
 
 	a := domain.Annotation{
@@ -529,7 +529,7 @@ func TestFormLabelIsSearchable(t *testing.T) {
 }
 
 func TestValidateFormAcceptsEmptyLabel(t *testing.T) {
-	got, err := domain.ValidateForm(cumleFormu())
+	got, err := domain.ValidateForm(sentenceForm())
 	if err != nil {
 		t.Fatal(err)
 	}

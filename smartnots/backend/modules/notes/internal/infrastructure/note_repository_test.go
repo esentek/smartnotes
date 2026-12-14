@@ -19,7 +19,7 @@ import (
 	"smartnots/pkg/mongodb"
 )
 
-// notDepo, temiz bir not deposu döner ve not index'lerini kurar.
+// noteStore, temiz bir not deposu döner ve not index'lerini kurar.
 func noteStore(t *testing.T) (
 	*infrastructure.NoteRepository, *infrastructure.TopicRepository,
 ) {
@@ -27,24 +27,24 @@ func noteStore(t *testing.T) (
 
 	topics, _ := store(t)
 
-	if _, err := mongodb.EnsureIndexes(context.Background(), paylasilanDB,
+	if _, err := mongodb.EnsureIndexes(context.Background(), sharedDB,
 		[]mongodb.IndexSet{infrastructure.NoteIndexes()}); err != nil {
 		t.Fatalf("not index'leri kurulamadı: %v", err)
 	}
-	return infrastructure.NewNoteRepository(paylasilanDB), topics
+	return infrastructure.NewNoteRepository(sharedDB), topics
 }
 
-// notKoleksiyonu, ham kayda bakmak için koleksiyonun kendisi.
+// noteCollection, ham kayda bakmak için koleksiyonun kendisi.
 //
 // Depo artık dize yazmıyor; eski biçimi sınamanın tek yolu kaydı elle o
 // hâle getirmek.
-func notKoleksiyonu(t *testing.T) *mongo.Collection {
+func noteCollection(t *testing.T) *mongo.Collection {
 	t.Helper()
-	return paylasilanDB.Collection("notes")
+	return sharedDB.Collection("notes")
 }
 
-// notEkle, teste not yazar ve kimliğini döner.
-func notEkle(
+// addNote, teste not yazar ve kimliğini döner.
+func addNote(
 	t *testing.T,
 	r *infrastructure.NoteRepository,
 	userID, topicID, title string,
@@ -64,7 +64,7 @@ func notEkle(
 func TestNoteRoundTrip(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	title := ekle(t, topics, "u1", "", "Yazılım")
+	title := add(t, topics, "u1", "", "Yazılım")
 
 	id, err := notes.Create(ctx, domain.Note{
 		UserID:  "u1",
@@ -96,19 +96,19 @@ func TestSameTitleTwiceIsAllowedInTheDatabase(t *testing.T) {
 	// Konu başlığında tekil index var, notta YOK. Yanlışlıkla eklenseydi
 	// ikinci yazma burada patlardı.
 	notes, topics := noteStore(t)
-	title := ekle(t, topics, "u1", "", "Yazılım")
+	title := add(t, topics, "u1", "", "Yazılım")
 
-	notEkle(t, notes, "u1", title, "Aynı ad", domain.StatusToRead)
-	notEkle(t, notes, "u1", title, "Aynı ad", domain.StatusToRead)
+	addNote(t, notes, "u1", title, "Aynı ad", domain.StatusToRead)
+	addNote(t, notes, "u1", title, "Aynı ad", domain.StatusToRead)
 }
 
 func TestListIsSortedByMostRecentlyUpdated(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	title := ekle(t, topics, "u1", "", "Yazılım")
+	title := add(t, topics, "u1", "", "Yazılım")
 
-	first := notEkle(t, notes, "u1", title, "İlk", domain.StatusToRead)
-	notEkle(t, notes, "u1", title, "İkinci", domain.StatusToRead)
+	first := addNote(t, notes, "u1", title, "İlk", domain.StatusToRead)
+	addNote(t, notes, "u1", title, "İkinci", domain.StatusToRead)
 
 	// İlk nota dokunuluyor; updatedAt tazeleniyor ve başa gelmeli.
 	updated := domain.DocumentFromText("yeni gövde")
@@ -129,10 +129,10 @@ func TestReadingDoesNotTouchUpdatedAt(t *testing.T) {
 	// Okuma sırayı bozsaydı kullanıcı baktığı notu bir daha bulamazdı.
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	title := ekle(t, topics, "u1", "", "Yazılım")
+	title := add(t, topics, "u1", "", "Yazılım")
 
-	first := notEkle(t, notes, "u1", title, "İlk", domain.StatusToRead)
-	notEkle(t, notes, "u1", title, "İkinci", domain.StatusToRead)
+	first := addNote(t, notes, "u1", title, "İlk", domain.StatusToRead)
+	addNote(t, notes, "u1", title, "İkinci", domain.StatusToRead)
 
 	if _, err := notes.FindByID(ctx, "u1", first); err != nil {
 		t.Fatalf("okunamadı: %v", err)
@@ -150,14 +150,14 @@ func TestReadingDoesNotTouchUpdatedAt(t *testing.T) {
 func TestListFiltersByStatusAndTopic(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	ust := ekle(t, topics, "u1", "", "Yazılım")
-	alt := ekle(t, topics, "u1", ust, "Mimari", ust)
+	parent := add(t, topics, "u1", "", "Yazılım")
+	alt := add(t, topics, "u1", parent, "Mimari", parent)
 
-	notEkle(t, notes, "u1", ust, "Üst-okunacak", domain.StatusToRead)
-	notEkle(t, notes, "u1", ust, "Üst-okunmuş", domain.StatusRead)
-	notEkle(t, notes, "u1", alt, "Alt-okunacak", domain.StatusToRead)
+	addNote(t, notes, "u1", parent, "Üst-okunacak", domain.StatusToRead)
+	addNote(t, notes, "u1", parent, "Üst-okunmuş", domain.StatusRead)
+	addNote(t, notes, "u1", alt, "Alt-okunacak", domain.StatusToRead)
 
-	rows, err := notes.ListByTopicAndStatus(ctx, "u1", ust, domain.StatusToRead)
+	rows, err := notes.ListByTopicAndStatus(ctx, "u1", parent, domain.StatusToRead)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
@@ -171,9 +171,9 @@ func TestNotesAreIsolatedPerAccount(t *testing.T) {
 	// taşıması. Taşısaydı bu test başkasının notunu okurdu.
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	baskasininBasligi := ekle(t, topics, "u2", "", "Spor")
-	othersNote := notEkle(
-		t, notes, "u2", baskasininBasligi, "Gizli", domain.StatusToRead,
+	someoneElsesTopic := add(t, topics, "u2", "", "Spor")
+	othersNote := addNote(
+		t, notes, "u2", someoneElsesTopic, "Gizli", domain.StatusToRead,
 	)
 
 	if _, err := notes.FindByID(ctx, "u1", othersNote); err == nil {
@@ -187,7 +187,7 @@ func TestNotesAreIsolatedPerAccount(t *testing.T) {
 	}
 
 	rows, err := notes.ListByTopicAndStatus(
-		ctx, "u1", baskasininBasligi, domain.StatusToRead)
+		ctx, "u1", someoneElsesTopic, domain.StatusToRead)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
@@ -201,11 +201,11 @@ func TestMoveKeepsStatusInTheDatabase(t *testing.T) {
 	// güncellenseydi bu test kırılırdı.
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	source := ekle(t, topics, "u1", "", "Yazılım")
-	hedef := ekle(t, topics, "u1", "", "Spor")
-	id := notEkle(t, notes, "u1", source, "Not", domain.StatusToReread)
+	source := add(t, topics, "u1", "", "Yazılım")
+	target := add(t, topics, "u1", "", "Spor")
+	id := addNote(t, notes, "u1", source, "Not", domain.StatusToReread)
 
-	if err := notes.UpdateTopic(ctx, "u1", id, hedef); err != nil {
+	if err := notes.UpdateTopic(ctx, "u1", id, target); err != nil {
 		t.Fatalf("taşınamadı: %v", err)
 	}
 
@@ -213,8 +213,8 @@ func TestMoveKeepsStatusInTheDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
-	if got.TopicID != hedef {
-		t.Errorf("başlık %q, beklenen %q", got.TopicID, hedef)
+	if got.TopicID != target {
+		t.Errorf("başlık %q, beklenen %q", got.TopicID, target)
 	}
 	if got.Status != domain.StatusToReread {
 		t.Errorf("taşıma statüyü değiştirdi: %q", got.Status)
@@ -224,33 +224,33 @@ func TestMoveKeepsStatusInTheDatabase(t *testing.T) {
 func TestCountsAreGroupedInOneQuery(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	a := ekle(t, topics, "u1", "", "Yazılım")
-	b := ekle(t, topics, "u1", "", "Spor")
+	a := add(t, topics, "u1", "", "Yazılım")
+	b := add(t, topics, "u1", "", "Spor")
 
-	notEkle(t, notes, "u1", a, "1", domain.StatusToRead)
-	notEkle(t, notes, "u1", a, "2", domain.StatusToRead)
-	notEkle(t, notes, "u1", a, "3", domain.StatusRead)
-	notEkle(t, notes, "u1", b, "4", domain.StatusToRead)
-	notEkle(t, notes, "u2", b, "başkasının", domain.StatusToRead)
+	addNote(t, notes, "u1", a, "1", domain.StatusToRead)
+	addNote(t, notes, "u1", a, "2", domain.StatusToRead)
+	addNote(t, notes, "u1", a, "3", domain.StatusRead)
+	addNote(t, notes, "u1", b, "4", domain.StatusToRead)
+	addNote(t, notes, "u2", b, "başkasının", domain.StatusToRead)
 
 	rows, err := notes.CountByUser(ctx, "u1")
 	if err != nil {
 		t.Fatalf("sayılamadı: %v", err)
 	}
 
-	bulunan := map[string]int{}
+	found := map[string]int{}
 	for _, c := range rows {
-		bulunan[c.TopicID+"/"+string(c.Status)] = c.Count
+		found[c.TopicID+"/"+string(c.Status)] = c.Count
 	}
 
-	if bulunan[a+"/to-read"] != 2 {
-		t.Errorf("a/to-read: %v", bulunan)
+	if found[a+"/to-read"] != 2 {
+		t.Errorf("a/to-read: %v", found)
 	}
-	if bulunan[a+"/read"] != 1 {
-		t.Errorf("a/read: %v", bulunan)
+	if found[a+"/read"] != 1 {
+		t.Errorf("a/read: %v", found)
 	}
-	if bulunan[b+"/to-read"] != 1 {
-		t.Errorf("b/to-read: %v — başka hesabın notu sayıldı mı?", bulunan)
+	if found[b+"/to-read"] != 1 {
+		t.Errorf("b/to-read: %v — başka hesabın notu sayıldı mı?", found)
 	}
 }
 
@@ -282,7 +282,7 @@ func TestNoteIndexesAreCreated(t *testing.T) {
 	notes, _ := noteStore(t)
 	_ = notes
 
-	cur, err := paylasilanDB.Collection(infrastructure.NotesCollection).
+	cur, err := sharedDB.Collection(infrastructure.NotesCollection).
 		Indexes().List(context.Background())
 	if err != nil {
 		t.Fatalf("index'ler okunamadı: %v", err)
@@ -294,16 +294,16 @@ func TestNoteIndexesAreCreated(t *testing.T) {
 		t.Fatalf("index'ler çözülemedi: %v", err)
 	}
 
-	bulunan := map[string]bool{}
+	found := map[string]bool{}
 	for _, row := range rows {
 		if name, ok := row["name"].(string); ok {
-			bulunan[name] = true
+			found[name] = true
 		}
 	}
 
 	for _, name := range []string{"user_topic_status_updated", "user_topic"} {
-		if !bulunan[name] {
-			t.Errorf("%q index'i kurulmadı: %v", name, bulunan)
+		if !found[name] {
+			t.Errorf("%q index'i kurulmadı: %v", name, found)
 		}
 	}
 }
@@ -317,9 +317,9 @@ func TestTopicWithARealNoteCannotBeDeleted(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
 	_, count := storeCounter(t)
-	title := ekle(t, topics, "u1", "", "Yazılım")
+	title := add(t, topics, "u1", "", "Yazılım")
 
-	notEkle(t, notes, "u1", title, "Not", domain.StatusToRead)
+	addNote(t, notes, "u1", title, "Not", domain.StatusToRead)
 
 	n, err := count.CountByTopic(ctx, "u1", title)
 	if err != nil {
@@ -330,15 +330,15 @@ func TestTopicWithARealNoteCannotBeDeleted(t *testing.T) {
 	}
 }
 
-// depoSayac, not sayacını döner. Koleksiyonu DÜŞÜRMÜYOR: çağıran zaten
+// storeCounter, not sayacını döner. Koleksiyonu DÜŞÜRMÜYOR: çağıran zaten
 // notDepo ile temiz bir ortam kurmuş oluyor.
 func storeCounter(t *testing.T) (
 	*infrastructure.TopicRepository, *infrastructure.NoteCounter,
 ) {
 	t.Helper()
 
-	return infrastructure.NewTopicRepository(paylasilanDB),
-		infrastructure.NewNoteCounter(paylasilanDB)
+	return infrastructure.NewTopicRepository(sharedDB),
+		infrastructure.NewNoteCounter(sharedDB)
 }
 
 func noteTitles(ns []domain.Note) []string {
@@ -354,24 +354,24 @@ var _ application.NoteRepository = (*infrastructure.NoteRepository)(nil)
 func TestSourcesAreAddedAndRemoved(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	title := ekle(t, topics, "u1", "", "Yazılım")
-	id := notEkle(t, notes, "u1", title, "Not", domain.StatusToRead)
+	title := add(t, topics, "u1", "", "Yazılım")
+	id := addNote(t, notes, "u1", title, "Not", domain.StatusToRead)
 
-	bir, err := notes.AddSource(ctx, "u1", id,
+	one, err := notes.AddSource(ctx, "u1", id,
 		domain.Source{URL: "https://a.example/1", Label: "Birinci"})
 	if err != nil {
 		t.Fatalf("eklenemedi: %v", err)
 	}
-	if bir.ID == "" {
+	if one.ID == "" {
 		t.Fatal("kimlik verilmedi")
 	}
 
-	iki, err := notes.AddSource(ctx, "u1", id,
+	two, err := notes.AddSource(ctx, "u1", id,
 		domain.Source{URL: "https://b.example/2"})
 	if err != nil {
 		t.Fatalf("ikincisi eklenemedi: %v", err)
 	}
-	if iki.ID == bir.ID {
+	if two.ID == one.ID {
 		t.Error("iki kaynağa aynı kimlik verildi")
 	}
 
@@ -383,7 +383,7 @@ func TestSourcesAreAddedAndRemoved(t *testing.T) {
 		t.Fatalf("%d kaynak, beklenen 2", len(got.Sources))
 	}
 
-	if err := notes.RemoveSource(ctx, "u1", id, bir.ID); err != nil {
+	if err := notes.RemoveSource(ctx, "u1", id, one.ID); err != nil {
 		t.Fatalf("silinemedi: %v", err)
 	}
 
@@ -391,7 +391,7 @@ func TestSourcesAreAddedAndRemoved(t *testing.T) {
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
-	if len(got.Sources) != 1 || got.Sources[0].ID != iki.ID {
+	if len(got.Sources) != 1 || got.Sources[0].ID != two.ID {
 		t.Errorf("yanlış kaynak silindi: %+v", got.Sources)
 	}
 }
@@ -405,8 +405,8 @@ func TestRemovingAnUnknownSourceIsRefused(t *testing.T) {
 	// başına zıplardı.
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	title := ekle(t, topics, "u1", "", "Yazılım")
-	id := notEkle(t, notes, "u1", title, "Not", domain.StatusToRead)
+	title := add(t, topics, "u1", "", "Yazılım")
+	id := addNote(t, notes, "u1", title, "Not", domain.StatusToRead)
 
 	src, err := notes.AddSource(ctx, "u1", id,
 		domain.Source{URL: "https://a.example/1"})
@@ -436,15 +436,15 @@ func TestLegacySourceURLBecomesTheFirstSource(t *testing.T) {
 	// (07 design → karar 18).
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	title := ekle(t, topics, "u1", "", "Yazılım")
-	id := notEkle(t, notes, "u1", title, "Not", domain.StatusToRead)
+	title := add(t, topics, "u1", "", "Yazılım")
+	id := addNote(t, notes, "u1", title, "Not", domain.StatusToRead)
 
 	// Eski biçim doğrudan koleksiyona yazılıyor.
 	oid, err := bson.ObjectIDFromHex(id)
 	if err != nil {
 		t.Fatalf("kimlik çözülemedi: %v", err)
 	}
-	_, err = notKoleksiyonu(t).UpdateOne(ctx,
+	_, err = noteCollection(t).UpdateOne(ctx,
 		bson.M{"_id": oid},
 		bson.M{
 			"$set":   bson.M{"sourceUrl": "https://eski.example/a"},
@@ -472,13 +472,13 @@ func TestLegacySourceURLBecomesTheFirstSource(t *testing.T) {
 		t.Fatalf("eklenemedi: %v", err)
 	}
 
-	var ham bson.M
-	err = notKoleksiyonu(t).
-		FindOne(ctx, bson.M{"_id": oid}).Decode(&ham)
+	var raw bson.M
+	err = noteCollection(t).
+		FindOne(ctx, bson.M{"_id": oid}).Decode(&raw)
 	if err != nil {
 		t.Fatalf("ham kayıt okunamadı: %v", err)
 	}
-	if _, duruyor := ham["sourceUrl"]; duruyor {
+	if _, stays := raw["sourceUrl"]; stays {
 		t.Error("eski alan temizlenmedi")
 	}
 
@@ -494,8 +494,8 @@ func TestLegacySourceURLBecomesTheFirstSource(t *testing.T) {
 func TestSourceOfAnotherAccountIsNotWritten(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	title := ekle(t, topics, "u1", "", "Yazılım")
-	id := notEkle(t, notes, "u1", title, "Not", domain.StatusToRead)
+	title := add(t, topics, "u1", "", "Yazılım")
+	id := addNote(t, notes, "u1", title, "Not", domain.StatusToRead)
 
 	_, err := notes.AddSource(ctx, "u2", id,
 		domain.Source{URL: "https://saldirgan.example/x"})
@@ -517,15 +517,15 @@ func TestLegacyStringBodyIsReadAsADocument(t *testing.T) {
 	// notların gövdesi kullanıcı için kaybolmuş görünür.
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	title := ekle(t, topics, "u1", "", "Yazılım")
-	id := notEkle(t, notes, "u1", title, "Eski not", domain.StatusToRead)
+	title := add(t, topics, "u1", "", "Yazılım")
+	id := addNote(t, notes, "u1", title, "Eski not", domain.StatusToRead)
 
 	// Kaydı ELLE eski biçime çeviriyoruz: depo artık dize yazmıyor.
 	oid, err := bson.ObjectIDFromHex(id)
 	if err != nil {
 		t.Fatalf("kimlik çözülemedi: %v", err)
 	}
-	col := notKoleksiyonu(t)
+	col := noteCollection(t)
 	if _, err := col.UpdateOne(ctx,
 		bson.M{"_id": oid},
 		bson.M{"$set": bson.M{"body": "eski düz metin\nikinci satır"}},
@@ -552,8 +552,8 @@ func TestWritingAlwaysStoresADocument(t *testing.T) {
 	// dokunduğunda o not dönüşüyor ve zamanla dize kalmıyor.
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	title := ekle(t, topics, "u1", "", "Yazılım")
-	id := notEkle(t, notes, "u1", title, "Not", domain.StatusToRead)
+	title := add(t, topics, "u1", "", "Yazılım")
+	id := addNote(t, notes, "u1", title, "Not", domain.StatusToRead)
 
 	if err := notes.UpdateBody(ctx, "u1", id,
 		domain.DocumentFromText("yeni"), nil); err != nil {
@@ -561,11 +561,11 @@ func TestWritingAlwaysStoresADocument(t *testing.T) {
 	}
 
 	oid, _ := bson.ObjectIDFromHex(id)
-	var ham bson.M
-	if err := notKoleksiyonu(t).FindOne(ctx, bson.M{"_id": oid}).Decode(&ham); err != nil {
+	var raw bson.M
+	if err := noteCollection(t).FindOne(ctx, bson.M{"_id": oid}).Decode(&raw); err != nil {
 		t.Fatalf("ham okunamadı: %v", err)
 	}
-	if _, dize := ham["body"].(string); dize {
+	if _, str := raw["body"].(string); str {
 		t.Error("gövde dize olarak yazıldı")
 	}
 }
@@ -573,8 +573,8 @@ func TestWritingAlwaysStoresADocument(t *testing.T) {
 func TestFormattingSurvivesTheRoundTrip(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	title := ekle(t, topics, "u1", "", "Yazılım")
-	id := notEkle(t, notes, "u1", title, "Not", domain.StatusToRead)
+	title := add(t, topics, "u1", "", "Yazılım")
+	id := addNote(t, notes, "u1", title, "Not", domain.StatusToRead)
 
 	body := domain.Document{Type: "doc", Content: []domain.Node{{
 		Type: "paragraph",
@@ -615,9 +615,9 @@ func TestFormattingSurvivesTheRoundTrip(t *testing.T) {
 // bilgi taşımaması (`updatedAt` her yazmada değişiyor, sayı hep 1) ve
 // boş diziye konumsal yazmanın hata vermesi.
 
-// aciklamaliNot, açıklaması olan bir not kurar; notun ve açıklamanın
+// annotatedNote, açıklaması olan bir not kurar; notun ve açıklamanın
 // kimliğini döner.
-func aciklamaliNot(
+func annotatedNote(
 	t *testing.T,
 	notes *infrastructure.NoteRepository,
 	topics *infrastructure.TopicRepository,
@@ -626,8 +626,8 @@ func aciklamaliNot(
 	t.Helper()
 	ctx := context.Background()
 
-	title := ekle(t, topics, userID, "", "Yazılım-"+userID)
-	noteID = notEkle(t, notes, userID, title, "Not", domain.StatusToRead)
+	title := add(t, topics, userID, "", "Yazılım-"+userID)
+	noteID = addNote(t, notes, userID, title, "Not", domain.StatusToRead)
 
 	annotationID, err := notes.AddAnnotation(ctx, userID, noteID, "Aggregate")
 	if err != nil {
@@ -636,7 +636,7 @@ func aciklamaliNot(
 	return noteID, annotationID
 }
 
-// halkaEkle, teste halka yazar ve kimliğini döner.
+// addTurn, teste halka yazar ve kimliğini döner.
 func addTurn(
 	t *testing.T,
 	notes *infrastructure.NoteRepository,
@@ -656,7 +656,7 @@ func TestAnnotationRoundTrip(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
 
-	id, anotID := aciklamaliNot(t, notes, topics, "u-anot-1")
+	id, anotID := annotatedNote(t, notes, topics, "u-anot-1")
 
 	// Kimliği DEPO üretiyor ve biçimi domain'in beklediği biçim olmak
 	// zorunda: gövdedeki işaret aynı kimliği taşıyacak ve beyaz liste
@@ -684,7 +684,7 @@ func TestAnnotationOnAnotherAccountsNoteIsNotFound(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
 
-	id, _ := aciklamaliNot(t, notes, topics, "u-anot-2")
+	id, _ := annotatedNote(t, notes, topics, "u-anot-2")
 
 	// SAHİPLİK: filtre `userId` taşımasa başka hesabın notuna açıklama
 	// eklenebilirdi (ADR-0012).
@@ -704,7 +704,7 @@ func TestAnnotationOnAnotherAccountsNoteIsNotFound(t *testing.T) {
 func TestTurnLifecycle(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	id, anotID := aciklamaliNot(t, notes, topics, "u-anot-3")
+	id, anotID := annotatedNote(t, notes, topics, "u-anot-3")
 
 	t1 := addTurn(t, notes, "u-anot-3", id, anotID, "birinci")
 	t2 := addTurn(t, notes, "u-anot-3", id, anotID, "ikinci")
@@ -761,7 +761,7 @@ func TestTurnLifecycle(t *testing.T) {
 func TestTurnOnUnknownAnnotationIsNotFound(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	id, _ := aciklamaliNot(t, notes, topics, "u-anot-4")
+	id, _ := annotatedNote(t, notes, topics, "u-anot-4")
 
 	_, err := notes.AddTurn(ctx, "u-anot-4", id, "6756a1b2c3d4e5f607182999",
 		domain.DocumentFromText("x"))
@@ -771,7 +771,7 @@ func TestTurnOnUnknownAnnotationIsNotFound(t *testing.T) {
 func TestUnknownTurnIsNotFound(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	id, anotID := aciklamaliNot(t, notes, topics, "u-anot-5")
+	id, anotID := annotatedNote(t, notes, topics, "u-anot-5")
 
 	// Halka HİÇ YOKKEN de doğru hata dönüyor. İlk yazımda burası
 	// patlıyordu: boş diziye konumsal yazma "the path must exist"
@@ -791,7 +791,7 @@ func TestUnknownTurnIsNotFound(t *testing.T) {
 func TestTurnOnAnotherAccountsNoteIsNotFound(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	id, anotID := aciklamaliNot(t, notes, topics, "u-anot-6")
+	id, anotID := annotatedNote(t, notes, topics, "u-anot-6")
 	turnID := addTurn(t, notes, "u-anot-6", id, anotID, "benim")
 
 	// Üç işlemin ÜÇÜ de sahipliği kontrol ediyor. Biri atlanırsa
@@ -816,7 +816,7 @@ func TestTurnOnAnotherAccountsNoteIsNotFound(t *testing.T) {
 func TestTurnLimitIsEnforced(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	id, anotID := aciklamaliNot(t, notes, topics, "u-anot-7")
+	id, anotID := annotatedNote(t, notes, topics, "u-anot-7")
 
 	for i := 0; i < domain.MaxTurnsPerAnnotation; i++ {
 		addTurn(t, notes, "u-anot-7", id, anotID, "halka "+strconv.Itoa(i))
@@ -835,7 +835,7 @@ func TestTurnLimitIsEnforced(t *testing.T) {
 func TestBodySavePullsRemovedAnnotationsOnly(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	id, anotID1 := aciklamaliNot(t, notes, topics, "u-anot-8")
+	id, anotID1 := annotatedNote(t, notes, topics, "u-anot-8")
 
 	anotID2, err := notes.AddAnnotation(ctx, "u-anot-8", id, "CQRS")
 	if err != nil {
@@ -868,8 +868,8 @@ func TestBodySavePullsRemovedAnnotationsOnly(t *testing.T) {
 func TestAnnotationLimitIsEnforced(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	title := ekle(t, topics, "u-anot-9", "", "Yazılım")
-	id := notEkle(t, notes, "u-anot-9", title, "Not", domain.StatusToRead)
+	title := add(t, topics, "u-anot-9", "", "Yazılım")
+	id := addNote(t, notes, "u-anot-9", title, "Not", domain.StatusToRead)
 
 	// Sınır SUNUCUDA, `$expr` ile aynı sorgunun içinde. Önce okuyup
 	// sonra yazan bir kontrol, araya giren ikinci bir eklemeyle
@@ -886,14 +886,14 @@ func TestAnnotationLimitIsEnforced(t *testing.T) {
 
 // --- Etiket (08) ---
 
-// etiketKurgu, bir not ve ona bağlı bir açıklama açar.
+// tagFixture, bir not ve ona bağlı bir açıklama açar.
 func tagFixture(t *testing.T) (*infrastructure.NoteRepository, string, string) {
 	t.Helper()
 
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	title := ekle(t, topics, "u1", "", "Yazılım")
-	id := notEkle(t, notes, "u1", title, "Not", domain.StatusToRead)
+	title := add(t, topics, "u1", "", "Yazılım")
+	id := addNote(t, notes, "u1", title, "Not", domain.StatusToRead)
 
 	aid, err := notes.AddAnnotation(ctx, "u1", id, "Aggregate bir sınırdır")
 	if err != nil {
@@ -902,7 +902,7 @@ func tagFixture(t *testing.T) (*infrastructure.NoteRepository, string, string) {
 	return notes, id, aid
 }
 
-// aciklamaEtiketleri, kayıttaki etiketleri okur.
+// annotationTags, kayıttaki etiketleri okur.
 func annotationTags(
 	t *testing.T, notes *infrastructure.NoteRepository, id, aid string,
 ) []string {
@@ -1056,11 +1056,11 @@ func TestRemovingATagOfAnotherAccountIsRefused(t *testing.T) {
 func TestRemovingATagLeavesTheSameTagInOtherNotes(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	title := ekle(t, topics, "u1", "", "Yazılım")
+	title := add(t, topics, "u1", "", "Yazılım")
 
 	// İKİ NOT, ikisinde de birer açıklama ve ikisinde de AYNI etiket.
-	id1 := notEkle(t, notes, "u1", title, "Birinci", domain.StatusToRead)
-	id2 := notEkle(t, notes, "u1", title, "İkinci", domain.StatusToRead)
+	id1 := addNote(t, notes, "u1", title, "Birinci", domain.StatusToRead)
+	id2 := addNote(t, notes, "u1", title, "İkinci", domain.StatusToRead)
 
 	aid1, err := notes.AddAnnotation(ctx, "u1", id1, "Aggregate bir sınırdır")
 	if err != nil {

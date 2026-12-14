@@ -132,7 +132,7 @@ func Conflict(code, message string) *Error {
 	return newError(KindConflict, code, message)
 }
 
-// Unknown, beklenmeyen bir hatayı apperr'e sarar. İstemciye tek tip 500 döner.
+// Unavailable, beklenmeyen bir hatayı apperr'e sarar. İstemciye tek tip 500 döner.
 // Unavailable, sunucunun o işi şu an yapamadığı hata: eksik ayar,
 // yapılandırılmamış kaynak. İstemci 503 görüyor ve mesaj okunuyor.
 func Unavailable(code, message string) *Error {

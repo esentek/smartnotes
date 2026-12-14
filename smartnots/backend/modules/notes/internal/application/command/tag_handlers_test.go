@@ -11,23 +11,23 @@ import (
 	"smartnots/modules/notes/internal/domain"
 )
 
-// etiketOrtam, bir not ve ona bağlı bir açıklama kurar.
-func tagEnv(t *testing.T) (*notOrtam, string, string) {
+// tagEnv, bir not ve ona bağlı bir açıklama kurar.
+func tagEnv(t *testing.T) (*noteEnv, string, string) {
 	t.Helper()
 
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
-	id := e.not(t, kullanici, title, "Not", domain.StatusToRead)
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
+	id := e.not(t, user, title, "Not", domain.StatusToRead)
 
 	aid, err := e.notes.AddAnnotation(
-		oturum(kullanici), kullanici, id, "Aggregate bir tutarlılık sınırıdır")
+		session(user), user, id, "Aggregate bir tutarlılık sınırıdır")
 	if err != nil {
 		t.Fatalf("test kurgusu: açıklama açılamadı: %v", err)
 	}
 	return e, id, aid
 }
 
-// etiketleri, bir açıklamanın etiketlerini döndürür.
+// tagsOf, bir açıklamanın etiketlerini döndürür.
 func tagsOf(t *testing.T, n *application.NoteResponse, aid string) []string {
 	t.Helper()
 
@@ -43,7 +43,7 @@ func tagsOf(t *testing.T, n *application.NoteResponse, aid string) []string {
 func TestTagIsAttachedToTheAnnotation(t *testing.T) {
 	e, id, aid := tagEnv(t)
 
-	got, err := e.addTag.Handle(oturum(kullanici), &command.AddTagRequest{
+	got, err := e.addTag.Handle(session(user), &command.AddTagRequest{
 		ID: id, AnnotationID: aid, Tag: "  aggregate  ",
 	})
 	if err != nil {
@@ -60,14 +60,14 @@ func TestSecondTagJoinsTheFirst(t *testing.T) {
 	e, id, aid := tagEnv(t)
 
 	for _, name := range []string{"aggregate", "ddd"} {
-		if _, err := e.addTag.Handle(oturum(kullanici), &command.AddTagRequest{
+		if _, err := e.addTag.Handle(session(user), &command.AddTagRequest{
 			ID: id, AnnotationID: aid, Tag: name,
 		}); err != nil {
 			t.Fatalf("%q takılamadı: %v", name, err)
 		}
 	}
 
-	got, err := e.addTag.Handle(oturum(kullanici), &command.AddTagRequest{
+	got, err := e.addTag.Handle(session(user), &command.AddTagRequest{
 		ID: id, AnnotationID: aid, Tag: "tutarlılık",
 	})
 	if err != nil {
@@ -85,14 +85,14 @@ func TestSameTagIsNotAttachedTwice(t *testing.T) {
 	e, id, aid := tagEnv(t)
 
 	for i := 0; i < 3; i++ {
-		if _, err := e.addTag.Handle(oturum(kullanici), &command.AddTagRequest{
+		if _, err := e.addTag.Handle(session(user), &command.AddTagRequest{
 			ID: id, AnnotationID: aid, Tag: "aggregate",
 		}); err != nil {
 			t.Fatalf("%d. deneme hata verdi: %v", i+1, err)
 		}
 	}
 
-	got, _ := e.addTag.Handle(oturum(kullanici), &command.AddTagRequest{
+	got, _ := e.addTag.Handle(session(user), &command.AddTagRequest{
 		ID: id, AnnotationID: aid, Tag: "ddd",
 	})
 	if len(tagsOf(t, got, aid)) != 2 {
@@ -104,14 +104,14 @@ func TestTagLimitIsEnforced(t *testing.T) {
 	e, id, aid := tagEnv(t)
 
 	for i := 0; i < domain.MaxTagsPerAnnotation; i++ {
-		if _, err := e.addTag.Handle(oturum(kullanici), &command.AddTagRequest{
+		if _, err := e.addTag.Handle(session(user), &command.AddTagRequest{
 			ID: id, AnnotationID: aid, Tag: "etiket-" + itoa(i),
 		}); err != nil {
 			t.Fatalf("%d. etiket takılamadı: %v", i, err)
 		}
 	}
 
-	_, err := e.addTag.Handle(oturum(kullanici), &command.AddTagRequest{
+	_, err := e.addTag.Handle(session(user), &command.AddTagRequest{
 		ID: id, AnnotationID: aid, Tag: "bir-fazla",
 	})
 	wantCode(t, err, "annotation.too_many_tags")
@@ -120,9 +120,9 @@ func TestTagLimitIsEnforced(t *testing.T) {
 func TestEmptyTagIsRefused(t *testing.T) {
 	e, id, aid := tagEnv(t)
 
-	for _, kotu := range []string{"", "   ", "\t\n"} {
-		_, err := e.addTag.Handle(oturum(kullanici), &command.AddTagRequest{
-			ID: id, AnnotationID: aid, Tag: kotu,
+	for _, bad := range []string{"", "   ", "\t\n"} {
+		_, err := e.addTag.Handle(session(user), &command.AddTagRequest{
+			ID: id, AnnotationID: aid, Tag: bad,
 		})
 		wantCode(t, err, "annotation.tag_invalid")
 	}
@@ -131,7 +131,7 @@ func TestEmptyTagIsRefused(t *testing.T) {
 func TestTooLongTagIsRefused(t *testing.T) {
 	e, id, aid := tagEnv(t)
 
-	_, err := e.addTag.Handle(oturum(kullanici), &command.AddTagRequest{
+	_, err := e.addTag.Handle(session(user), &command.AddTagRequest{
 		ID: id, AnnotationID: aid,
 		Tag: strings.Repeat("a", domain.MaxTagRunes+1),
 	})
@@ -148,14 +148,14 @@ func TestCaseIsKeptAsWritten(t *testing.T) {
 	e, id, aid := tagEnv(t)
 
 	for _, name := range []string{"Aggregate", "aggregate"} {
-		if _, err := e.addTag.Handle(oturum(kullanici), &command.AddTagRequest{
+		if _, err := e.addTag.Handle(session(user), &command.AddTagRequest{
 			ID: id, AnnotationID: aid, Tag: name,
 		}); err != nil {
 			t.Fatalf("%q takılamadı: %v", name, err)
 		}
 	}
 
-	got, _ := e.addTag.Handle(oturum(kullanici), &command.AddTagRequest{
+	got, _ := e.addTag.Handle(session(user), &command.AddTagRequest{
 		ID: id, AnnotationID: aid, Tag: "DDD",
 	})
 
@@ -169,14 +169,14 @@ func TestTagIsRemoved(t *testing.T) {
 	e, id, aid := tagEnv(t)
 
 	for _, name := range []string{"aggregate", "ddd"} {
-		if _, err := e.addTag.Handle(oturum(kullanici), &command.AddTagRequest{
+		if _, err := e.addTag.Handle(session(user), &command.AddTagRequest{
 			ID: id, AnnotationID: aid, Tag: name,
 		}); err != nil {
 			t.Fatalf("takılamadı: %v", err)
 		}
 	}
 
-	got, err := e.rmTag.Handle(oturum(kullanici), &command.RemoveTagRequest{
+	got, err := e.rmTag.Handle(session(user), &command.RemoveTagRequest{
 		ID: id, AnnotationID: aid, Tag: "aggregate",
 	})
 	if err != nil {
@@ -193,22 +193,22 @@ func TestRemovingATagOfAnotherAnnotationDoesNotTouchThisOne(t *testing.T) {
 	// Etiket paylaşılan bir kayıt değil, her açıklamada ayrı duran bir ad.
 	e, id, aid := tagEnv(t)
 
-	ikinci, err := e.notes.AddAnnotation(
-		oturum(kullanici), kullanici, id, "ikinci cümle")
+	second, err := e.notes.AddAnnotation(
+		session(user), user, id, "ikinci cümle")
 	if err != nil {
 		t.Fatalf("test kurgusu: %v", err)
 	}
 
-	for _, a := range []string{aid, ikinci} {
-		if _, err := e.addTag.Handle(oturum(kullanici), &command.AddTagRequest{
+	for _, a := range []string{aid, second} {
+		if _, err := e.addTag.Handle(session(user), &command.AddTagRequest{
 			ID: id, AnnotationID: a, Tag: "aggregate",
 		}); err != nil {
 			t.Fatalf("takılamadı: %v", err)
 		}
 	}
 
-	got, err := e.rmTag.Handle(oturum(kullanici), &command.RemoveTagRequest{
-		ID: id, AnnotationID: ikinci, Tag: "aggregate",
+	got, err := e.rmTag.Handle(session(user), &command.RemoveTagRequest{
+		ID: id, AnnotationID: second, Tag: "aggregate",
 	})
 	if err != nil {
 		t.Fatalf("çıkarılamadı: %v", err)
@@ -217,7 +217,7 @@ func TestRemovingATagOfAnotherAnnotationDoesNotTouchThisOne(t *testing.T) {
 	if len(tagsOf(t, got, aid)) != 1 {
 		t.Error("birinci açıklamanın etiketi de gitti")
 	}
-	if len(tagsOf(t, got, ikinci)) != 0 {
+	if len(tagsOf(t, got, second)) != 0 {
 		t.Error("ikinci açıklamanın etiketi gitmedi")
 	}
 }
@@ -226,7 +226,7 @@ func TestTagOnAnotherAccountsNoteIsNotFound(t *testing.T) {
 	// Cevap kaydın varlığını SÖYLEMİYOR (ADR-0012).
 	e, id, aid := tagEnv(t)
 
-	_, err := e.addTag.Handle(oturum(digeri), &command.AddTagRequest{
+	_, err := e.addTag.Handle(session(theOther), &command.AddTagRequest{
 		ID: id, AnnotationID: aid, Tag: "aggregate",
 	})
 	wantCode(t, err, "note.not_found")
@@ -235,7 +235,7 @@ func TestTagOnAnotherAccountsNoteIsNotFound(t *testing.T) {
 func TestTagOnAnUnknownAnnotationIsNotFound(t *testing.T) {
 	e, id, _ := tagEnv(t)
 
-	_, err := e.addTag.Handle(oturum(kullanici), &command.AddTagRequest{
+	_, err := e.addTag.Handle(session(user), &command.AddTagRequest{
 		ID: id, AnnotationID: "6512a1b2c3d4e5f6a7b8c9d0", Tag: "aggregate",
 	})
 	wantCode(t, err, "annotation.not_found")
@@ -251,14 +251,14 @@ func TestTagOnAnUnknownAnnotationIsNotFound(t *testing.T) {
 func TestATagOnlyAnnotationSurvivesABodySave(t *testing.T) {
 	e, id, aid := tagEnv(t)
 
-	if _, err := e.addTag.Handle(oturum(kullanici), &command.AddTagRequest{
+	if _, err := e.addTag.Handle(session(user), &command.AddTagRequest{
 		ID: id, AnnotationID: aid, Tag: "aggregate",
 	}); err != nil {
 		t.Fatalf("takılamadı: %v", err)
 	}
 
 	// Gövde, o açıklamanın işaretiyle birlikte kaydediliyor.
-	got, err := e.body.Handle(oturum(kullanici), &command.UpdateBodyRequest{
+	got, err := e.body.Handle(session(user), &command.UpdateBodyRequest{
 		ID:   id,
 		Body: docOf(domain.Node{Type: "text", Text: "cümle", Marks: []domain.Mark{markOf(aid)}}),
 	})

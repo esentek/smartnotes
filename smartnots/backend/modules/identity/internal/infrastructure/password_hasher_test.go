@@ -137,9 +137,9 @@ func TestBrokenHashDoesNotMatch(t *testing.T) {
 	// kaydın özütünün bozuk olduğu bilgisi sızardı.
 	h := newHasher(t)
 
-	for _, bozuk := range []string{"", "ozut-degil", "$2a$bozuk"} {
-		if h.Compare(bozuk, "gizli-sifre-123") {
-			t.Errorf("bozuk özüt eşleşti: %q", bozuk)
+	for _, broken := range []string{"", "ozut-degil", "$2a$bozuk"} {
+		if h.Compare(broken, "gizli-sifre-123") {
+			t.Errorf("bozuk özüt eşleşti: %q", broken)
 		}
 	}
 }

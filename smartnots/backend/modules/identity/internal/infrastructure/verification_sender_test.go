@@ -54,23 +54,23 @@ func TestDevSenderWithoutCodeIsRefused(t *testing.T) {
 func TestSMTPSenderRefusesIncompleteSettings(t *testing.T) {
 	// Eksik ayar AÇILIŞTA patlıyor, ilk kullanıcı kod isterken değil
 	// (ADR-0037).
-	tam := infrastructure.SMTPAyarlari{
+	exact := infrastructure.SMTPSettings{
 		Host: "127.0.0.1", Port: 25, Username: "u", Password: "p",
 		From: "a@b.test",
 	}
 
-	for name, boz := range map[string]func(*infrastructure.SMTPAyarlari){
-		"host yok":      func(a *infrastructure.SMTPAyarlari) { a.Host = "" },
-		"from yok":      func(a *infrastructure.SMTPAyarlari) { a.From = "" },
-		"kullanici yok": func(a *infrastructure.SMTPAyarlari) { a.Username = "" },
-		"sifre yok":     func(a *infrastructure.SMTPAyarlari) { a.Password = "" },
-		"port sifir":    func(a *infrastructure.SMTPAyarlari) { a.Port = 0 },
-		"port buyuk":    func(a *infrastructure.SMTPAyarlari) { a.Port = 70000 },
+	for name, corrupt := range map[string]func(*infrastructure.SMTPSettings){
+		"host yok":      func(a *infrastructure.SMTPSettings) { a.Host = "" },
+		"from yok":      func(a *infrastructure.SMTPSettings) { a.From = "" },
+		"kullanici yok": func(a *infrastructure.SMTPSettings) { a.Username = "" },
+		"sifre yok":     func(a *infrastructure.SMTPSettings) { a.Password = "" },
+		"port sifir":    func(a *infrastructure.SMTPSettings) { a.Port = 0 },
+		"port buyuk":    func(a *infrastructure.SMTPSettings) { a.Port = 70000 },
 	} {
-		ayar := tam
-		boz(&ayar)
+		settings := exact
+		corrupt(&settings)
 
-		g, err := infrastructure.NewSMTPVerificationSender(ayar)
+		g, err := infrastructure.NewSMTPVerificationSender(settings)
 		if err == nil {
 			t.Errorf("%s: gönderici kuruldu", name)
 		}
@@ -87,11 +87,11 @@ func TestSMTPSenderRefusesWhenServerIsUnreachable(t *testing.T) {
 	// Bağlantı yapıcıda deneniyor: kurulamıyorsa uygulama açılmıyor.
 	// Alternatifi şuydu — uygulama açılır, kullanıcı kod ister, kod hiç
 	// gelmez ve kimse sebebini bilmez (ADR-0037).
-	liman := closedPort(t)
+	port := closedPort(t)
 
 	g, err := infrastructure.NewSMTPVerificationSender(
-		infrastructure.SMTPAyarlari{
-			Host: "127.0.0.1", Port: liman,
+		infrastructure.SMTPSettings{
+			Host: "127.0.0.1", Port: port,
 			Username: "kullanici", Password: "gizli-sifre",
 			From: "a@b.test",
 		})
@@ -110,19 +110,19 @@ func TestSMTPErrorDoesNotLeakCredentials(t *testing.T) {
 	// Kimlik bilgisi sızarsa gönderim hakkı başkasının eline geçer
 	// (ADR-0027 kural 22). `net/smtp` hataları sunucunun yanıtını taşıyor
 	// ve o yanıt kullanıcı adını içerebiliyor — bu yüzden sarmalanmıyor.
-	liman := closedPort(t)
+	port := closedPort(t)
 
 	_, err := infrastructure.NewSMTPVerificationSender(
-		infrastructure.SMTPAyarlari{
-			Host: "127.0.0.1", Port: liman,
+		infrastructure.SMTPSettings{
+			Host: "127.0.0.1", Port: port,
 			Username: "gizli-kullanici", Password: "cok-gizli-sifre",
 			From: "a@b.test",
 		})
 	if err == nil {
 		t.Fatal("hata beklenmişti")
 	}
-	for _, sir := range []string{"gizli-kullanici", "cok-gizli-sifre"} {
-		if strings.Contains(err.Error(), sir) {
+	for _, secret := range []string{"gizli-kullanici", "cok-gizli-sifre"} {
+		if strings.Contains(err.Error(), secret) {
 			t.Errorf("kimlik bilgisi hataya yazıldı: %v", err)
 		}
 	}
@@ -132,12 +132,12 @@ func TestSMTPSenderRefusesServerWithoutSTARTTLS(t *testing.T) {
 	// Şifresiz bağlantıda kimlik bilgisi ve kod düz metin olarak ağdan
 	// geçer. Şifresiz göndermektense hiç göndermemek doğru (ADR-0027).
 	addr := fakeServer(t, false)
-	host, limanMetni, _ := net.SplitHostPort(addr)
-	liman, _ := strconv.Atoi(limanMetni)
+	host, portText, _ := net.SplitHostPort(addr)
+	port, _ := strconv.Atoi(portText)
 
 	_, err := infrastructure.NewSMTPVerificationSender(
-		infrastructure.SMTPAyarlari{
-			Host: host, Port: liman,
+		infrastructure.SMTPSettings{
+			Host: host, Port: port,
 			Username: "u", Password: "p", From: "a@b.test",
 		})
 	if err == nil {
@@ -150,19 +150,19 @@ func TestSMTPSenderRefusesServerWithoutSTARTTLS(t *testing.T) {
 
 func TestSMTPMessageCarriesTheCode(t *testing.T) {
 	g := infrastructure.NewSMTPSenderWithoutDialing(
-		infrastructure.SMTPAyarlari{From: "defter@ornek.test"})
+		infrastructure.SMTPSettings{From: "defter@ornek.test"})
 
-	message := infrastructure.SMTPMesaji(g, "kisi@ornek.test", "483920")
+	message := infrastructure.SMTPMessage(g, "kisi@ornek.test", "483920")
 
-	for _, aranan := range []string{
+	for _, wanted := range []string{
 		"From: defter@ornek.test",
 		"To: kisi@ornek.test",
 		"charset=UTF-8",
 		"483920",
 		"on dakika",
 	} {
-		if !strings.Contains(message, aranan) {
-			t.Errorf("mesajda yok: %q", aranan)
+		if !strings.Contains(message, wanted) {
+			t.Errorf("mesajda yok: %q", wanted)
 		}
 	}
 
@@ -197,25 +197,25 @@ func TestSMTPGivesUpOnASilentServer(t *testing.T) {
 		}
 	}()
 
-	host, limanMetni, _ := net.SplitHostPort(l.Addr().String())
-	liman, _ := strconv.Atoi(limanMetni)
+	host, portText, _ := net.SplitHostPort(l.Addr().String())
+	port, _ := strconv.Atoi(portText)
 
 	g := infrastructure.NewSMTPSenderWithoutDialing(
-		infrastructure.SMTPAyarlari{
-			Host: host, Port: liman,
+		infrastructure.SMTPSettings{
+			Host: host, Port: port,
 			Username: "u", Password: "p", From: "a@b.test",
 		})
 	infrastructure.SetSMTPTimeout(g, 200*time.Millisecond)
 
-	basladi := time.Now()
-	err = g.Dogrula()
-	gecen := time.Since(basladi)
+	started := time.Now()
+	err = g.Verify()
+	elapsed := time.Since(started)
 
 	if err == nil {
 		t.Fatal("sessiz sunucuda hata beklenmişti")
 	}
-	if gecen > 3*time.Second {
-		t.Errorf("zaman aşımı işlemedi: %v bekledi", gecen)
+	if elapsed > 3*time.Second {
+		t.Errorf("zaman aşımı işlemedi: %v bekledi", elapsed)
 	}
 }
 
@@ -228,7 +228,7 @@ func TestSMTPSenderNeverReturnsTheCodeInTheResponse(t *testing.T) {
 	// kullanılıyor: önemli olan BAŞARILI yolda bile devCode'un
 	// doldurulmaması ve bunun tek kaynağı `Send`'in son satırı.
 	g := infrastructure.NewSMTPSenderWithoutDialing(
-		infrastructure.SMTPAyarlari{
+		infrastructure.SMTPSettings{
 			Host: "127.0.0.1", Port: closedPort(t),
 			Username: "u", Password: "p", From: "a@b.test",
 		})
@@ -242,7 +242,7 @@ func TestSMTPSenderNeverReturnsTheCodeInTheResponse(t *testing.T) {
 	}
 }
 
-// kapaliLiman, hiçbir şeyin dinlemediği bir liman numarası döner.
+// closedPort, hiçbir şeyin dinlemediği bir liman numarası döner.
 func closedPort(t *testing.T) int {
 	t.Helper()
 
@@ -250,12 +250,12 @@ func closedPort(t *testing.T) int {
 	if err != nil {
 		t.Fatalf("liman alınamadı: %v", err)
 	}
-	liman := l.Addr().(*net.TCPAddr).Port
+	port := l.Addr().(*net.TCPAddr).Port
 	_ = l.Close()
-	return liman
+	return port
 }
 
-// sahteSunucu, en küçük SMTP sunucusu: selamlıyor, yeteneklerini sayıyor.
+// fakeServer, en küçük SMTP sunucusu: selamlıyor, yeteneklerini sayıyor.
 //
 // TLS KURMUYOR. Amacı yalnız "STARTTLS yoksa ne oluyor" sorusunu
 // cevaplamak; gerçek gönderim yolu TLS gerektiriyor ve o 8.4'te gerçek

@@ -14,7 +14,7 @@ import (
 	"smartnots/modules/notes/internal/domain"
 )
 
-// dilNotuGovdesi, uca gönderilen istek gövdesi.
+// languageNoteBody, uca gönderilen istek gövdesi.
 //
 // İÇ İÇE JSON ELLE KURULMUYOR. `pasted` alanı bir JSON metni TAŞIYOR,
 // yani dizgenin içinde ikinci bir JSON var. Elle tırnak kaçırmak tek
@@ -23,23 +23,23 @@ import (
 func languageNoteBody(t *testing.T, entries ...map[string]string) string {
 	t.Helper()
 
-	ic := map[string]any{
+	inner := map[string]any{
 		"text":        "aggregate is a cluster of domain objects",
 		"translation": "alan nesnelerinin bir kümesidir",
 		"meaning":     "Bir sınır içinde tutulan nesneler bütünü.",
 	}
 	if len(entries) > 0 {
-		ic["entries"] = entries
+		inner["entries"] = entries
 	}
 
-	icJSON, err := json.Marshal(ic)
+	innerJSON, err := json.Marshal(inner)
 	if err != nil {
 		t.Fatalf("test kurgusu: iç JSON kurulamadı: %v", err)
 	}
 
 	body, err := json.Marshal(map[string]string{
 		"schemaId": domain.SchemaSentence,
-		"pasted":   "İşte açıklaması, altında JSON:\n\n```json\n" + string(icJSON) + "\n```",
+		"pasted":   "İşte açıklaması, altında JSON:\n\n```json\n" + string(innerJSON) + "\n```",
 	})
 	if err != nil {
 		t.Fatalf("test kurgusu: istek gövdesi kurulamadı: %v", err)
@@ -47,12 +47,12 @@ func languageNoteBody(t *testing.T, entries ...map[string]string) string {
 	return string(body)
 }
 
-// kayit, `pasted` içindeki tek bir soru-cevap kaydı.
+// entry, `pasted` içindeki tek bir soru-cevap kaydı.
 func entry(title, question, answer string) map[string]string {
 	return map[string]string{"title": title, "question": question, "answer": answer}
 }
 
-// aciklamaAc, uçtan bir açıklama açıp kimliğini döner.
+// openAnnotation, uçtan bir açıklama açıp kimliğini döner.
 func openAnnotation(t *testing.T, app *fiber.App, noteID string) string {
 	t.Helper()
 
@@ -72,7 +72,7 @@ func openAnnotation(t *testing.T, app *fiber.App, noteID string) string {
 	return id
 }
 
-// dilNotuAlani, yanıttaki ilk açıklamanın dil notunu döner.
+// languageNoteField, yanıttaki ilk açıklamanın dil notunu döner.
 func languageNoteField(t *testing.T, body map[string]any) map[string]any {
 	t.Helper()
 
@@ -99,9 +99,9 @@ func languageNoteField(t *testing.T, body map[string]any) map[string]any {
 }
 
 func TestLanguageNoteRouteStoresAndReturnsTheForm(t *testing.T) {
-	app, topics, notes := notUygulama(t)
+	app, topics, notes := noteApp(t)
 	title := openTopic(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
+	id := notes.add(user, title, "Not", domain.StatusToRead)
 	anotID := openAnnotation(t, app, id)
 
 	path := "/api/v1/notes/" + id + "/annotations/" + anotID + "/form"
@@ -139,9 +139,9 @@ func TestLanguageNoteRouteStoresAndReturnsTheForm(t *testing.T) {
 }
 
 func TestUnrecognizedPasteReturns400WithTheRightCode(t *testing.T) {
-	app, topics, notes := notUygulama(t)
+	app, topics, notes := noteApp(t)
 	title := openTopic(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
+	id := notes.add(user, title, "Not", domain.StatusToRead)
 	anotID := openAnnotation(t, app, id)
 
 	code, body := req(t, app, http.MethodPut,
@@ -157,9 +157,9 @@ func TestUnrecognizedPasteReturns400WithTheRightCode(t *testing.T) {
 }
 
 func TestLayoutAndPartOrderRoutesAreRegistered(t *testing.T) {
-	app, topics, notes := notUygulama(t)
+	app, topics, notes := noteApp(t)
 	title := openTopic(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
+	id := notes.add(user, title, "Not", domain.StatusToRead)
 	anotID := openAnnotation(t, app, id)
 
 	base := "/api/v1/notes/" + id + "/annotations/" + anotID
@@ -182,9 +182,9 @@ func TestLayoutAndPartOrderRoutesAreRegistered(t *testing.T) {
 	if len(order) == 0 || order[0] != domain.FieldMeaning {
 		t.Errorf("alan sırası yazılmadı: %v", order)
 	}
-	gruplar, _ := form["groups"].([]any)
-	if len(gruplar) != 1 {
-		t.Errorf("gruplar yazılmadı: %v", gruplar)
+	groups, _ := form["groups"].([]any)
+	if len(groups) != 1 {
+		t.Errorf("gruplar yazılmadı: %v", groups)
 	}
 
 	// İpliğin parça sırası.

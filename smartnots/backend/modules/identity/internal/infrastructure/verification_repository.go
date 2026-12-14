@@ -107,8 +107,8 @@ func (r *VerificationRepository) Find(
 	ctx context.Context, email, purpose string,
 ) (domain.Verification, error) {
 	var doc verificationDocument
-	filtre := bson.M{"_id": verificationID(email, purpose)}
-	if err := r.col.FindOne(ctx, filtre).Decode(&doc); err != nil {
+	filter := bson.M{"_id": verificationID(email, purpose)}
+	if err := r.col.FindOne(ctx, filter).Decode(&doc); err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
 			return domain.Verification{}, errVerificationNotFound()
 		}
@@ -144,8 +144,8 @@ func (r *VerificationRepository) IncrementAttempts(
 func (r *VerificationRepository) Delete(
 	ctx context.Context, email, purpose string,
 ) error {
-	filtre := bson.M{"_id": verificationID(email, purpose)}
-	if _, err := r.col.DeleteOne(ctx, filtre); err != nil {
+	filter := bson.M{"_id": verificationID(email, purpose)}
+	if _, err := r.col.DeleteOne(ctx, filter); err != nil {
 		return apperr.Unknown(fmt.Errorf("doğrulama kaydı silinemedi: %w", err))
 	}
 	return nil

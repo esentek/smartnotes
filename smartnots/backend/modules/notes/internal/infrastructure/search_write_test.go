@@ -16,7 +16,7 @@ import (
 	"smartnots/pkg/mongodb"
 )
 
-// aramaliNotDepo, not deposunu ve TEMİZ bir arama koleksiyonunu kurar.
+// searchableNoteStore, not deposunu ve TEMİZ bir arama koleksiyonunu kurar.
 //
 // Arama index'leri de kuruluyor: `$text` sorgusu dizin olmadan hiç
 // çalışmıyor, dolayısıyla dizinsiz bir testte bütün aramalar hata
@@ -29,11 +29,11 @@ func searchableNoteStore(t *testing.T) (
 	notes, topics := noteStore(t)
 
 	ctx := context.Background()
-	if err := paylasilanDB.Collection(infrastructure.SearchCollection).
+	if err := sharedDB.Collection(infrastructure.SearchCollection).
 		Drop(ctx); err != nil {
 		t.Fatalf("arama koleksiyonu düşürülemedi: %v", err)
 	}
-	if _, err := mongodb.EnsureIndexes(ctx, paylasilanDB,
+	if _, err := mongodb.EnsureIndexes(ctx, sharedDB,
 		[]mongodb.IndexSet{infrastructure.SearchIndexes()}); err != nil {
 		t.Fatalf("arama index'leri kurulamadı: %v", err)
 	}
@@ -41,14 +41,14 @@ func searchableNoteStore(t *testing.T) (
 	return notes, topics
 }
 
-// ara, bir türde arama yapar ve eşleşen notların kimliklerini döner.
+// search, bir türde arama yapar ve eşleşen notların kimliklerini döner.
 //
 // Gerçek arama sorgusu grup 4'te geliyor; bu test SATIRLARIN yazıldığını
 // sınıyor, dolayısıyla en az sorguyu kendisi kuruyor.
-func ara(t *testing.T, userID string, kind domain.SearchKind, query string) []string {
+func search(t *testing.T, userID string, kind domain.SearchKind, query string) []string {
 	t.Helper()
 
-	cur, err := paylasilanDB.Collection(infrastructure.SearchCollection).
+	cur, err := sharedDB.Collection(infrastructure.SearchCollection).
 		Find(context.Background(), bson.M{
 			"userId": userID,
 			"kind":   string(kind),
@@ -77,11 +77,11 @@ func ara(t *testing.T, userID string, kind domain.SearchKind, query string) []st
 	return out
 }
 
-// bulundu, aramanın verilen notu getirdiğini doğrular.
-func bulundu(t *testing.T, userID string, kind domain.SearchKind, query, noteID string) {
+// found, aramanın verilen notu getirdiğini doğrular.
+func found(t *testing.T, userID string, kind domain.SearchKind, query, noteID string) {
 	t.Helper()
 
-	for _, id := range ara(t, userID, kind, query) {
+	for _, id := range search(t, userID, kind, query) {
 		if id == noteID {
 			return
 		}
@@ -89,11 +89,11 @@ func bulundu(t *testing.T, userID string, kind domain.SearchKind, query, noteID 
 	t.Errorf("%q (%s) notu bulmalıydı", query, kind)
 }
 
-// bulunmadi, aramanın verilen notu GETİRMEDİĞİNİ doğrular.
-func bulunmadi(t *testing.T, userID string, kind domain.SearchKind, query, noteID string) {
+// notFound, aramanın verilen notu GETİRMEDİĞİNİ doğrular.
+func notFound(t *testing.T, userID string, kind domain.SearchKind, query, noteID string) {
 	t.Helper()
 
-	for _, id := range ara(t, userID, kind, query) {
+	for _, id := range search(t, userID, kind, query) {
 		if id == noteID {
 			t.Errorf("%q (%s) notu bulmamalıydı", query, kind)
 			return
@@ -109,15 +109,15 @@ func TestSavedBodyBecomesSearchable(t *testing.T) {
 	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 
-	title := ekle(t, topics, kullanici, "", "Mimari")
-	id := notEkle(t, notes, kullanici, title, "Not", domain.StatusToRead)
+	title := add(t, topics, user, "", "Mimari")
+	id := addNote(t, notes, user, title, "Not", domain.StatusToRead)
 
 	body := domain.DocumentFromText("Aggregate tek transaction içinde kaydedilir")
-	if err := notes.UpdateBody(ctx, kullanici, id, body, nil); err != nil {
+	if err := notes.UpdateBody(ctx, user, id, body, nil); err != nil {
 		t.Fatalf("gövde yazılamadı: %v", err)
 	}
 
-	bulundu(t, kullanici, domain.SearchKindBody, "transaction", id)
+	found(t, user, domain.SearchKindBody, "transaction", id)
 }
 
 // TestNewNoteTitleIsSearchableImmediately, notun oluşturulduğu anda
@@ -125,11 +125,11 @@ func TestSavedBodyBecomesSearchable(t *testing.T) {
 func TestNewNoteTitleIsSearchableImmediately(t *testing.T) {
 	notes, topics := searchableNoteStore(t)
 
-	title := ekle(t, topics, kullanici, "", "Mimari")
-	id := notEkle(t, notes, kullanici, title,
+	title := add(t, topics, user, "", "Mimari")
+	id := addNote(t, notes, user, title,
 		"Olay Kaynaklı Sistemler", domain.StatusToRead)
 
-	bulundu(t, kullanici, domain.SearchKindTitle, "kaynaklı", id)
+	found(t, user, domain.SearchKindTitle, "kaynaklı", id)
 }
 
 // --- 2.2 · silinen kelime ---------------------------------------------
@@ -143,22 +143,22 @@ func TestWordRemovedFromBodyIsNoLongerFound(t *testing.T) {
 	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 
-	title := ekle(t, topics, kullanici, "", "Mimari")
-	id := notEkle(t, notes, kullanici, title, "Not", domain.StatusToRead)
+	title := add(t, topics, user, "", "Mimari")
+	id := addNote(t, notes, user, title, "Not", domain.StatusToRead)
 
 	first := domain.DocumentFromText("Aggregate ve transaction birlikte")
-	if err := notes.UpdateBody(ctx, kullanici, id, first, nil); err != nil {
+	if err := notes.UpdateBody(ctx, user, id, first, nil); err != nil {
 		t.Fatalf("ilk gövde yazılamadı: %v", err)
 	}
-	bulundu(t, kullanici, domain.SearchKindBody, "transaction", id)
+	found(t, user, domain.SearchKindBody, "transaction", id)
 
-	ikinci := domain.DocumentFromText("Aggregate tek başına")
-	if err := notes.UpdateBody(ctx, kullanici, id, ikinci, nil); err != nil {
+	second := domain.DocumentFromText("Aggregate tek başına")
+	if err := notes.UpdateBody(ctx, user, id, second, nil); err != nil {
 		t.Fatalf("ikinci gövde yazılamadı: %v", err)
 	}
 
-	bulunmadi(t, kullanici, domain.SearchKindBody, "transaction", id)
-	bulundu(t, kullanici, domain.SearchKindBody, "Aggregate", id)
+	notFound(t, user, domain.SearchKindBody, "transaction", id)
+	found(t, user, domain.SearchKindBody, "Aggregate", id)
 }
 
 // TestEmptiedBodyLeavesNoRow, gövdesi temizlenen notun arama satırının
@@ -167,21 +167,21 @@ func TestEmptiedBodyLeavesNoRow(t *testing.T) {
 	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 
-	title := ekle(t, topics, kullanici, "", "Mimari")
-	id := notEkle(t, notes, kullanici, title, "Not", domain.StatusToRead)
+	title := add(t, topics, user, "", "Mimari")
+	id := addNote(t, notes, user, title, "Not", domain.StatusToRead)
 
-	if err := notes.UpdateBody(ctx, kullanici, id,
+	if err := notes.UpdateBody(ctx, user, id,
 		domain.DocumentFromText("silinecek metin"), nil); err != nil {
 		t.Fatalf("gövde yazılamadı: %v", err)
 	}
-	if err := notes.UpdateBody(ctx, kullanici, id,
+	if err := notes.UpdateBody(ctx, user, id,
 		domain.EmptyDocument(), nil); err != nil {
 		t.Fatalf("gövde temizlenemedi: %v", err)
 	}
 
-	count, err := paylasilanDB.Collection(infrastructure.SearchCollection).
+	count, err := sharedDB.Collection(infrastructure.SearchCollection).
 		CountDocuments(ctx, bson.M{
-			"userId": kullanici,
+			"userId": user,
 			"noteId": id,
 			"kind":   string(domain.SearchKindBody),
 		})
@@ -201,18 +201,18 @@ func TestRenamingANoteUpdatesItsTitleRow(t *testing.T) {
 	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 
-	title := ekle(t, topics, kullanici, "", "Mimari")
-	id := notEkle(t, notes, kullanici, title,
+	title := add(t, topics, user, "", "Mimari")
+	id := addNote(t, notes, user, title,
 		"Aggregate Tasarımı", domain.StatusToRead)
-	bulundu(t, kullanici, domain.SearchKindTitle, "Tasarımı", id)
+	found(t, user, domain.SearchKindTitle, "Tasarımı", id)
 
-	if err := notes.UpdateTitle(ctx, kullanici, id,
+	if err := notes.UpdateTitle(ctx, user, id,
 		"Olay Kaynaklı Sistemler"); err != nil {
 		t.Fatalf("ad değiştirilemedi: %v", err)
 	}
 
-	bulunmadi(t, kullanici, domain.SearchKindTitle, "Tasarımı", id)
-	bulundu(t, kullanici, domain.SearchKindTitle, "Sistemler", id)
+	notFound(t, user, domain.SearchKindTitle, "Tasarımı", id)
+	found(t, user, domain.SearchKindTitle, "Sistemler", id)
 }
 
 // --- 2.4 · açıklama ---------------------------------------------------
@@ -225,9 +225,9 @@ func TestRenamingANoteUpdatesItsTitleRow(t *testing.T) {
 func TestMarkedSentenceAloneIsSearchable(t *testing.T) {
 	notes, topics := searchableNoteStore(t)
 
-	id, _ := aciklamaliNot(t, notes, topics, kullanici)
+	id, _ := annotatedNote(t, notes, topics, user)
 
-	bulundu(t, kullanici, domain.SearchKindAnnotation, "Aggregate", id)
+	found(t, user, domain.SearchKindAnnotation, "Aggregate", id)
 }
 
 // TestTurnTextIsSearchable, kullanıcının yazdığı halkanın metninin
@@ -235,13 +235,13 @@ func TestMarkedSentenceAloneIsSearchable(t *testing.T) {
 func TestTurnTextIsSearchable(t *testing.T) {
 	notes, topics := searchableNoteStore(t)
 
-	id, aid := aciklamaliNot(t, notes, topics, kullanici)
-	addTurn(t, notes, kullanici, id, aid, "burası yanlış, aslında tersi")
+	id, aid := annotatedNote(t, notes, topics, user)
+	addTurn(t, notes, user, id, aid, "burası yanlış, aslında tersi")
 
-	bulundu(t, kullanici, domain.SearchKindAnnotation, "aslında", id)
+	found(t, user, domain.SearchKindAnnotation, "aslında", id)
 	// İşaretli cümle ve halka AYNI satırda: aynı açıklama iki kez
 	// sonuç olmasın.
-	bulundu(t, kullanici, domain.SearchKindAnnotation, "Aggregate", id)
+	found(t, user, domain.SearchKindAnnotation, "Aggregate", id)
 }
 
 // TestUpdatedTurnTextIsSearchable, halka düzeltilince satırın da
@@ -250,16 +250,16 @@ func TestUpdatedTurnTextIsSearchable(t *testing.T) {
 	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 
-	id, aid := aciklamaliNot(t, notes, topics, kullanici)
-	tid := addTurn(t, notes, kullanici, id, aid, "ilk yazdığım")
+	id, aid := annotatedNote(t, notes, topics, user)
+	tid := addTurn(t, notes, user, id, aid, "ilk yazdığım")
 
-	if err := notes.UpdateTurn(ctx, kullanici, id, aid, tid,
+	if err := notes.UpdateTurn(ctx, user, id, aid, tid,
 		domain.DocumentFromText("düzeltilmiş hâli")); err != nil {
 		t.Fatalf("halka güncellenemedi: %v", err)
 	}
 
-	bulunmadi(t, kullanici, domain.SearchKindAnnotation, "yazdığım", id)
-	bulundu(t, kullanici, domain.SearchKindAnnotation, "düzeltilmiş", id)
+	notFound(t, user, domain.SearchKindAnnotation, "yazdığım", id)
+	found(t, user, domain.SearchKindAnnotation, "düzeltilmiş", id)
 }
 
 // TestDeletedTurnTextIsNoLongerFound, silinen halkanın metninin
@@ -268,15 +268,15 @@ func TestDeletedTurnTextIsNoLongerFound(t *testing.T) {
 	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 
-	id, aid := aciklamaliNot(t, notes, topics, kullanici)
-	tid := addTurn(t, notes, kullanici, id, aid, "gidecek metin")
+	id, aid := annotatedNote(t, notes, topics, user)
+	tid := addTurn(t, notes, user, id, aid, "gidecek metin")
 
-	if err := notes.DeleteTurn(ctx, kullanici, id, aid, tid); err != nil {
+	if err := notes.DeleteTurn(ctx, user, id, aid, tid); err != nil {
 		t.Fatalf("halka silinemedi: %v", err)
 	}
 
-	bulunmadi(t, kullanici, domain.SearchKindAnnotation, "gidecek", id)
-	bulundu(t, kullanici, domain.SearchKindAnnotation, "Aggregate", id)
+	notFound(t, user, domain.SearchKindAnnotation, "gidecek", id)
+	found(t, user, domain.SearchKindAnnotation, "Aggregate", id)
 }
 
 // TestUnmarkedAnnotationRowIsPruned, işareti gövdeden kalkan
@@ -289,17 +289,17 @@ func TestUnmarkedAnnotationRowIsPruned(t *testing.T) {
 	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 
-	id, aid := aciklamaliNot(t, notes, topics, kullanici)
-	addTurn(t, notes, kullanici, id, aid, "kalkacak açıklamanın yorumu")
-	bulundu(t, kullanici, domain.SearchKindAnnotation, "kalkacak", id)
+	id, aid := annotatedNote(t, notes, topics, user)
+	addTurn(t, notes, user, id, aid, "kalkacak açıklamanın yorumu")
+	found(t, user, domain.SearchKindAnnotation, "kalkacak", id)
 
-	if err := notes.UpdateBody(ctx, kullanici, id,
+	if err := notes.UpdateBody(ctx, user, id,
 		domain.DocumentFromText("gövde"), []string{aid}); err != nil {
 		t.Fatalf("açıklama kaldırılamadı: %v", err)
 	}
 
-	bulunmadi(t, kullanici, domain.SearchKindAnnotation, "kalkacak", id)
-	bulunmadi(t, kullanici, domain.SearchKindAnnotation, "Aggregate", id)
+	notFound(t, user, domain.SearchKindAnnotation, "kalkacak", id)
+	notFound(t, user, domain.SearchKindAnnotation, "Aggregate", id)
 }
 
 // --- 2.5 · not silme --------------------------------------------------
@@ -310,19 +310,19 @@ func TestDeletingANoteRemovesItsSearchRows(t *testing.T) {
 	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 
-	id, aid := aciklamaliNot(t, notes, topics, kullanici)
-	addTurn(t, notes, kullanici, id, aid, "silinecek notun yorumu")
-	if err := notes.UpdateBody(ctx, kullanici, id,
+	id, aid := annotatedNote(t, notes, topics, user)
+	addTurn(t, notes, user, id, aid, "silinecek notun yorumu")
+	if err := notes.UpdateBody(ctx, user, id,
 		domain.DocumentFromText("silinecek notun gövdesi"), nil); err != nil {
 		t.Fatalf("gövde yazılamadı: %v", err)
 	}
 
-	if err := notes.Delete(ctx, kullanici, id); err != nil {
+	if err := notes.Delete(ctx, user, id); err != nil {
 		t.Fatalf("not silinemedi: %v", err)
 	}
 
-	count, err := paylasilanDB.Collection(infrastructure.SearchCollection).
-		CountDocuments(ctx, bson.M{"userId": kullanici, "noteId": id})
+	count, err := sharedDB.Collection(infrastructure.SearchCollection).
+		CountDocuments(ctx, bson.M{"userId": user, "noteId": id})
 	if err != nil {
 		t.Fatalf("satırlar sayılamadı: %v", err)
 	}
@@ -330,9 +330,9 @@ func TestDeletingANoteRemovesItsSearchRows(t *testing.T) {
 		t.Errorf("silinen notun %d satırı kalmış", count)
 	}
 
-	bulunmadi(t, kullanici, domain.SearchKindBody, "gövdesi", id)
-	bulunmadi(t, kullanici, domain.SearchKindAnnotation, "yorumu", id)
-	bulunmadi(t, kullanici, domain.SearchKindTitle, "Not", id)
+	notFound(t, user, domain.SearchKindBody, "gövdesi", id)
+	notFound(t, user, domain.SearchKindAnnotation, "yorumu", id)
+	notFound(t, user, domain.SearchKindTitle, "Not", id)
 }
 
 // --- 2.6 · biçim yüzünden bölünmüş söz dizisi -------------------------
@@ -348,8 +348,8 @@ func TestPhraseSplitByFormattingIsFound(t *testing.T) {
 	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 
-	title := ekle(t, topics, kullanici, "", "Mimari")
-	id := notEkle(t, notes, kullanici, title, "Not", domain.StatusToRead)
+	title := add(t, topics, user, "", "Mimari")
+	id := addNote(t, notes, user, title, "Not", domain.StatusToRead)
 
 	// "Aggregate tek " + **transaction** + " içinde kaydedilir"
 	body := domain.Document{Type: "doc", Content: []domain.Node{{
@@ -365,7 +365,7 @@ func TestPhraseSplitByFormattingIsFound(t *testing.T) {
 		},
 	}}}
 
-	if err := notes.UpdateBody(ctx, kullanici, id, body, nil); err != nil {
+	if err := notes.UpdateBody(ctx, user, id, body, nil); err != nil {
 		t.Fatalf("gövde yazılamadı: %v", err)
 	}
 
@@ -373,7 +373,7 @@ func TestPhraseSplitByFormattingIsFound(t *testing.T) {
 	for _, query := range []string{
 		"Aggregate", "transaction", "kaydedilir", "\"transaction içinde\"",
 	} {
-		bulundu(t, kullanici, domain.SearchKindBody, query, id)
+		found(t, user, domain.SearchKindBody, query, id)
 	}
 }
 
@@ -387,8 +387,8 @@ func TestFormattingBetweenWordsDoesNotJoinThem(t *testing.T) {
 	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 
-	title := ekle(t, topics, kullanici, "", "Mimari")
-	id := notEkle(t, notes, kullanici, title, "Not", domain.StatusToRead)
+	title := add(t, topics, user, "", "Mimari")
+	id := addNote(t, notes, user, title, "Not", domain.StatusToRead)
 
 	body := domain.Document{Type: "doc", Content: []domain.Node{
 		{Type: "paragraph", Content: []domain.Node{
@@ -399,10 +399,10 @@ func TestFormattingBetweenWordsDoesNotJoinThem(t *testing.T) {
 		}},
 	}}
 
-	if err := notes.UpdateBody(ctx, kullanici, id, body, nil); err != nil {
+	if err := notes.UpdateBody(ctx, user, id, body, nil); err != nil {
 		t.Fatalf("gövde yazılamadı: %v", err)
 	}
 
-	bulundu(t, kullanici, domain.SearchKindBody, "birinci", id)
-	bulundu(t, kullanici, domain.SearchKindBody, "ikinci", id)
+	found(t, user, domain.SearchKindBody, "birinci", id)
+	found(t, user, domain.SearchKindBody, "ikinci", id)
 }

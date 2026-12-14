@@ -75,7 +75,7 @@ func (d sectionDocument) toDomain() domain.Section {
 	}
 }
 
-// govde, ham `body` alanını belgeye çevirir.
+// body, ham `body` alanını belgeye çevirir.
 //
 // Çözülemeyen değer BOŞ BELGEYE düşüyor, hata değil — `noteDocument`
 // ile aynı gerekçe.
@@ -125,7 +125,7 @@ func NewSectionRepository(db *mongo.Database) *SectionRepository {
 	}
 }
 
-// aramaTazele, bölümün bütün arama satırlarını bölümün O ANKİ hâlinden
+// refreshSearch, bölümün bütün arama satırlarını bölümün O ANKİ hâlinden
 // yeniden yazar.
 //
 // BÖLÜMÜ YENİDEN OKUYOR, `NoteRepository.aramaTazele` ile aynı gerekçe:
@@ -180,12 +180,12 @@ func (r *SectionRepository) refreshSearch(
 		ctx, userID, noteID, sectionID, remaining)
 }
 
-// notSahibiMi, notun var olduğunu ve bu kullanıcıya ait olduğunu
+// ownsNote, notun var olduğunu ve bu kullanıcıya ait olduğunu
 // doğrular.
 //
 // Filtre KULLANICIYI DA taşıyor. Yalnız `_id` ile sorgulanırsa başka
 // hesabın notuna bölüm eklenebilirdi (ADR-0012).
-func (r *SectionRepository) notSahibiMi(
+func (r *SectionRepository) ownsNote(
 	ctx context.Context, userID, noteID string,
 ) error {
 	oid, err := bson.ObjectIDFromHex(noteID)
@@ -222,7 +222,7 @@ func (r *SectionRepository) notSahibiMi(
 func (r *SectionRepository) Create(
 	ctx context.Context, userID, noteID string, s domain.Section,
 ) (string, error) {
-	if err := r.notSahibiMi(ctx, userID, noteID); err != nil {
+	if err := r.ownsNote(ctx, userID, noteID); err != nil {
 		return "", err
 	}
 
@@ -573,7 +573,7 @@ func (r *SectionRepository) DeleteByNote(
 // set, tek alanlı güncellemelerin ortak gövdesi.
 func (r *SectionRepository) set(
 	ctx context.Context, userID, noteID, id string,
-	fields bson.M, ne string,
+	fields bson.M, what string,
 ) error {
 	oid, err := bson.ObjectIDFromHex(id)
 	if err != nil {
@@ -585,7 +585,7 @@ func (r *SectionRepository) set(
 		bson.M{"$set": fields},
 	)
 	if err != nil {
-		return apperr.Unknown(fmt.Errorf("%s güncellenemedi: %w", ne, err))
+		return apperr.Unknown(fmt.Errorf("%s güncellenemedi: %w", what, err))
 	}
 	if res.MatchedCount == 0 {
 		return application.ErrSectionNotFound()
@@ -771,7 +771,7 @@ func (r *SectionRepository) StripRefs(
 	return nil
 }
 
-// notuOku, notun gövdesini ve adını döner.
+// readNote, notun gövdesini ve adını döner.
 //
 // `NoteRepository`'ye gitmiyor: bu adaptör zaten `notlar`
 // koleksiyonunu tutuyor (sahiplik yoklaması için) ve ikinci bir depo

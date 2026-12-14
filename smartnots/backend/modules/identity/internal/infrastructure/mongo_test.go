@@ -23,12 +23,12 @@ import (
 // olmak zorunda: index davranışı ve TTL temizleyicisi sürüme bağlı.
 const mongoImage = "mongo:8"
 
-// paylasilanDB, bütün depo testlerinin kullandığı veritabanı.
+// sharedDB, bütün depo testlerinin kullandığı veritabanı.
 //
 // Konteyner TEST PAKETİ BAŞINA BİR KEZ kalkıyor, test başına değil: her test
 // için ayrı konteyner kaldırmak paketi dakikalarca sürdürürdü. Testler
 // birbirinden koleksiyonları temizleyerek yalıtılıyor.
-var paylasilanDB *mongo.Database
+var sharedDB *mongo.Database
 
 // TestMain, konteyneri kaldırır ve testler bitince indirir.
 //
@@ -38,14 +38,14 @@ var paylasilanDB *mongo.Database
 func TestMain(m *testing.M) {
 	disableReaper()
 
-	container, uri := mongoKaldir()
+	container, uri := mongoTeardown()
 
 	if uri != "" {
 		client, err := mongo.Connect(options.Client().ApplyURI(uri))
 		if err != nil {
-			uyar("veritabanına bağlanılamadı", err)
+			warn("veritabanına bağlanılamadı", err)
 		} else {
-			paylasilanDB = client.Database("smartnots_test")
+			sharedDB = client.Database("smartnots_test")
 			defer func() {
 				ctx, cancel := context.WithTimeout(
 					context.Background(), 10*time.Second)
@@ -79,57 +79,57 @@ func TestMain(m *testing.M) {
 // kullanımda okuyor; bu yüzden burada, her şeyden önce ayarlanıyor.
 func disableReaper() {
 	if err := os.Setenv("TESTCONTAINERS_RYUK_DISABLED", "true"); err != nil {
-		uyar("temizleyici devre dışı bırakılamadı", err)
+		warn("temizleyici devre dışı bırakılamadı", err)
 	}
 }
 
-// mongoKaldir, MongoDB konteynerini kaldırır.
-func mongoKaldir() (testcontainers.Container, string) {
+// mongoTeardown, MongoDB konteynerini kaldırır.
+func mongoTeardown() (testcontainers.Container, string) {
 	ctx := context.Background()
 
 	container, err := tcmongo.Run(ctx, mongoImage)
 	if err != nil {
-		uyar("konteyner kaldırılamadı", err)
+		warn("konteyner kaldırılamadı", err)
 		return nil, ""
 	}
 
 	uri, err := container.ConnectionString(ctx)
 	if err != nil {
-		uyar("bağlantı dizgisi okunamadı", err)
+		warn("bağlantı dizgisi okunamadı", err)
 		_ = testcontainers.TerminateContainer(container)
 		return nil, ""
 	}
 	return container, uri
 }
 
-// uyar, depo testlerinin neden atlandığını stderr'e yazar. Sessiz atlama
+// warn, depo testlerinin neden atlandığını stderr'e yazar. Sessiz atlama
 // kötü: testler koşmadığı hâlde "ok" görünür.
-func uyar(message string, err error) {
+func warn(message string, err error) {
 	fmt.Fprintf(os.Stderr, "depo testleri: %s: %v\n", message, err)
 }
 
-// veritabani, testin kullanacağı temiz veritabanını döner.
+// database, testin kullanacağı temiz veritabanını döner.
 //
 // Her test koleksiyonları DÜŞÜRÜYOR: index'ler de gidiyor ve yeniden
 // kuruluyor, yani "index gerçekten kuruluyor mu" sorusu her testte yeniden
 // sorulmuş oluyor.
-func veritabani(t *testing.T) *mongo.Database {
+func database(t *testing.T) *mongo.Database {
 	t.Helper()
-	if paylasilanDB == nil {
+	if sharedDB == nil {
 		t.Skip("Docker yok — depo testleri atlandı")
 	}
 
 	ctx := context.Background()
 	for _, name := range []string{"users", "sessions", "email_verifications"} {
-		if err := paylasilanDB.Collection(name).Drop(ctx); err != nil {
+		if err := sharedDB.Collection(name).Drop(ctx); err != nil {
 			t.Fatalf("%q düşürülemedi: %v", name, err)
 		}
 	}
-	return paylasilanDB
+	return sharedDB
 }
 
-// indexleriKur, verilen setleri kurar ve kurulan sayısını döner.
-func indexleriKur(t *testing.T, db *mongo.Database, sets ...mongodb.IndexSet) int {
+// ensureIndexes, verilen setleri kurar ve kurulan sayısını döner.
+func ensureIndexes(t *testing.T, db *mongo.Database, sets ...mongodb.IndexSet) int {
 	t.Helper()
 	n, err := mongodb.EnsureIndexes(context.Background(), db, sets)
 	if err != nil {

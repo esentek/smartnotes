@@ -122,16 +122,16 @@ func ValidFileID(s string) bool {
 	return true
 }
 
-// fileSrcOneki, gövdedeki resim adresinin değişmeyen başı.
+// fileSrcPrefix, gövdedeki resim adresinin değişmeyen başı.
 //
 // `pkg/httpserver.APIBasePath` ile aynı olmak zorunda ama ORADAN
 // okunmuyor: domain hiçbir şey import etmiyor. Bir test aynılığı
 // sınıyor.
-const fileSrcOneki = "/api/v1/files/"
+const fileSrcPrefix = "/api/v1/files/"
 
 // FileSrc, dosyanın gövdeye yazılan adresi.
 func FileSrc(id string) string {
-	return fileSrcOneki + id
+	return fileSrcPrefix + id
 }
 
 // FileIDFromSrc, adresin içindeki kimliği çıkarır.
@@ -142,14 +142,14 @@ func FileSrc(id string) string {
 // eder ve her not açılışında o siteye istek giderdi (ADR-0020,
 // 07 design → karar 16).
 func FileIDFromSrc(src string) string {
-	if len(src) != len(fileSrcOneki)+FileIDLength {
+	if len(src) != len(fileSrcPrefix)+FileIDLength {
 		return ""
 	}
-	if src[:len(fileSrcOneki)] != fileSrcOneki {
+	if src[:len(fileSrcPrefix)] != fileSrcPrefix {
 		return ""
 	}
 
-	id := src[len(fileSrcOneki):]
+	id := src[len(fileSrcPrefix):]
 	if !ValidFileID(id) {
 		return ""
 	}

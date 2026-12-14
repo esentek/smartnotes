@@ -14,7 +14,7 @@ import (
 	"smartnots/modules/notes/internal/domain"
 )
 
-// aciklamaBul, notun bir açıklamasını döner.
+// findAnnotation, notun bir açıklamasını döner.
 func findAnnotation(n domain.Note, annotationID string) (domain.Annotation, bool) {
 	for _, a := range n.Annotations {
 		if a.ID == annotationID {
@@ -24,7 +24,7 @@ func findAnnotation(n domain.Note, annotationID string) (domain.Annotation, bool
 	return domain.Annotation{}, false
 }
 
-// duzeniTasi, tazelemede kullanıcının verdiği düzeni yeni forma taşır.
+// carryLayout, tazelemede kullanıcının verdiği düzeni yeni forma taşır.
 //
 // TAZELEME KULLANICININ EMEĞİNİ SİLMEMELİ. Dil modeli her turda bütün
 // alanları yeniden üretiyor; alan sırası ve kayıt grupları ise

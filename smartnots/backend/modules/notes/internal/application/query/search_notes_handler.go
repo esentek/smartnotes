@@ -87,17 +87,17 @@ func (h *SearchNotesHandler) Handle(
 	return &out, nil
 }
 
-// limitVer, istenen limiti sınırların içine çeker.
+// resolveLimit, istenen limiti sınırların içine çeker.
 //
 // Sıfır ve negatif değer "verilmedi" sayılıyor: istemci alanı hiç
 // göndermediğinde Go'da sıfır geliyor ve bunu hata saymak her çağrıda
 // limit yazmayı zorunlu kılardı.
-func resolveLimit(istenen int) int {
-	if istenen <= 0 {
+func resolveLimit(requested int) int {
+	if requested <= 0 {
 		return DefaultSearchLimit
 	}
-	if istenen > MaxSearchLimit {
+	if requested > MaxSearchLimit {
 		return MaxSearchLimit
 	}
-	return istenen
+	return requested
 }

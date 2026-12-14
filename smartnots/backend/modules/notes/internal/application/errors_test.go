@@ -126,9 +126,9 @@ func TestDomainErrorsAreTranslated(t *testing.T) {
 // yok. Mesaj farklı çünkü kullanıcıya hangisi olduğu söylenmeli.
 func TestEmptyAndTooLongNameGiveDifferentMessages(t *testing.T) {
 	empty, _ := apperr.From(application.FromDomainError(domain.ErrNameEmpty))
-	uzun, _ := apperr.From(application.FromDomainError(domain.ErrNameTooLong))
+	long, _ := apperr.From(application.FromDomainError(domain.ErrNameTooLong))
 
-	if empty.Message == uzun.Message {
+	if empty.Message == long.Message {
 		t.Errorf("iki ad hatası aynı mesajı veriyor: %q", empty.Message)
 	}
 }
@@ -136,9 +136,9 @@ func TestEmptyAndTooLongNameGiveDifferentMessages(t *testing.T) {
 // TestUnknownDomainErrorPassesThrough, tanınmayan bir hatanın olduğu gibi
 // döndüğünü doğrular. Sarılsaydı hatanın nereden geldiği kaybolurdu.
 func TestUnknownDomainErrorPassesThrough(t *testing.T) {
-	ozel := errors.New("başka bir şey")
+	custom := errors.New("başka bir şey")
 
-	if got := application.FromDomainError(ozel); !errors.Is(got, ozel) {
+	if got := application.FromDomainError(custom); !errors.Is(got, custom) {
 		t.Errorf("tanınmayan hata değişti: %v", got)
 	}
 }

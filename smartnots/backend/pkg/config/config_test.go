@@ -546,12 +546,12 @@ func TestSMTPModeRequiresItsSettings(t *testing.T) {
 	t.Setenv("AUTH_VERIFICATION_MODE", "smtp")
 
 	err := mustErr(t, "")
-	for _, aranan := range []string{
+	for _, wanted := range []string{
 		"auth.smtp_host", "auth.smtp_from",
 		"AUTH_SMTP_USERNAME", "AUTH_SMTP_PASSWORD",
 	} {
-		if !strings.Contains(err.Error(), aranan) {
-			t.Errorf("hata %s'den söz etmiyor: %v", aranan, err)
+		if !strings.Contains(err.Error(), wanted) {
+			t.Errorf("hata %s'den söz etmiyor: %v", wanted, err)
 		}
 	}
 }
@@ -567,8 +567,8 @@ func TestSMTPCredentialsAreNotWrittenToTheError(t *testing.T) {
 	// FROM eksik: hata bundan doğuyor.
 
 	err := mustErr(t, "")
-	for _, sir := range []string{"gizli-kullanici", "gizli-sifre"} {
-		if strings.Contains(err.Error(), sir) {
+	for _, secret := range []string{"gizli-kullanici", "gizli-sifre"} {
+		if strings.Contains(err.Error(), secret) {
 			t.Errorf("kimlik bilgisi hata mesajına yazıldı: %v", err)
 		}
 	}

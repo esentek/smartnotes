@@ -12,11 +12,11 @@ import (
 	"smartnots/modules/notes/internal/application"
 )
 
-// uzunMetin, sınırı aşan bir metin üretir; aranan kelime istenen
+// longText, sınırı aşan bir metin üretir; aranan kelime istenen
 // konumda duruyor.
-func longText(oncesi int, word string) string {
+func longText(before int, word string) string {
 	var b strings.Builder
-	for i := 0; i < oncesi; i++ {
+	for i := 0; i < before; i++ {
 		b.WriteString("dolgu ")
 	}
 	b.WriteString(word)

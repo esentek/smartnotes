@@ -13,12 +13,12 @@ import (
 	"smartnots/modules/notes/internal/infrastructure"
 )
 
-// satirSay, arama koleksiyonundaki satır sayısını döner.
-func countRows(t *testing.T, filtre bson.M) int64 {
+// countRows, arama koleksiyonundaki satır sayısını döner.
+func countRows(t *testing.T, filter bson.M) int64 {
 	t.Helper()
 
-	count, err := paylasilanDB.Collection(infrastructure.SearchCollection).
-		CountDocuments(context.Background(), filtre)
+	count, err := sharedDB.Collection(infrastructure.SearchCollection).
+		CountDocuments(context.Background(), filter)
 	if err != nil {
 		t.Fatalf("satırlar sayılamadı: %v", err)
 	}
@@ -52,8 +52,8 @@ func TestRebuildMakesOldNotesSearchable(t *testing.T) {
 	notes, _ := searchableNoteStore(t)
 	ctx := context.Background()
 
-	res, err := notKoleksiyonu(t).InsertOne(ctx, bson.M{
-		"userId":  kullanici,
+	res, err := noteCollection(t).InsertOne(ctx, bson.M{
+		"userId":  user,
 		"topicId": "eski-baslik",
 		"title":   "Eski Aggregate Notu",
 		"status":  string(domain.StatusToRead),
@@ -69,7 +69,7 @@ func TestRebuildMakesOldNotesSearchable(t *testing.T) {
 	id := res.InsertedID.(bson.ObjectID).Hex()
 
 	// Komuttan ÖNCE aranamıyor.
-	bulunmadi(t, kullanici, domain.SearchKindBody, "transaction", id)
+	notFound(t, user, domain.SearchKindBody, "transaction", id)
 
 	written, err := notes.RebuildSearch(ctx)
 	if err != nil {
@@ -80,8 +80,8 @@ func TestRebuildMakesOldNotesSearchable(t *testing.T) {
 	}
 
 	// Komuttan SONRA aranabiliyor.
-	bulundu(t, kullanici, domain.SearchKindBody, "transaction", id)
-	bulundu(t, kullanici, domain.SearchKindTitle, "Aggregate", id)
+	found(t, user, domain.SearchKindBody, "transaction", id)
+	found(t, user, domain.SearchKindTitle, "Aggregate", id)
 }
 
 // TestRebuildIsIdempotent, komutun iki kez koştuğunda aynı sonucu
@@ -93,9 +93,9 @@ func TestRebuildIsIdempotent(t *testing.T) {
 	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 
-	id, aid := aciklamaliNot(t, notes, topics, kullanici)
-	addTurn(t, notes, kullanici, id, aid, "bir yorum")
-	if err := notes.UpdateBody(ctx, kullanici, id,
+	id, aid := annotatedNote(t, notes, topics, user)
+	addTurn(t, notes, user, id, aid, "bir yorum")
+	if err := notes.UpdateBody(ctx, user, id,
 		domain.DocumentFromText("gövde metni"), nil); err != nil {
 		t.Fatalf("gövde yazılamadı: %v", err)
 	}
@@ -106,14 +106,14 @@ func TestRebuildIsIdempotent(t *testing.T) {
 	}
 	firstCount := countRows(t, bson.M{})
 
-	ikinci, err := notes.RebuildSearch(ctx)
+	second, err := notes.RebuildSearch(ctx)
 	if err != nil {
 		t.Fatalf("ikinci koşu: %v", err)
 	}
 	secondCount := countRows(t, bson.M{})
 
-	if first != ikinci {
-		t.Errorf("iki koşu farklı sayı verdi: %d ve %d", first, ikinci)
+	if first != second {
+		t.Errorf("iki koşu farklı sayı verdi: %d ve %d", first, second)
 	}
 	if firstCount != secondCount {
 		t.Errorf("koleksiyondaki satır sayısı değişti: %d -> %d",
@@ -125,8 +125,8 @@ func TestRebuildIsIdempotent(t *testing.T) {
 	}
 
 	// Aranabilirlik ikinci koşudan sonra da duruyor.
-	bulundu(t, kullanici, domain.SearchKindBody, "gövde", id)
-	bulundu(t, kullanici, domain.SearchKindAnnotation, "yorum", id)
+	found(t, user, domain.SearchKindBody, "gövde", id)
+	found(t, user, domain.SearchKindAnnotation, "yorum", id)
 }
 
 // TestRebuildRemovesOrphanRows, notu olmayan satırların silindiğini
@@ -138,13 +138,13 @@ func TestRebuildRemovesOrphanRows(t *testing.T) {
 	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 
-	title := ekle(t, topics, kullanici, "", "Mimari")
-	notEkle(t, notes, kullanici, title, "Gerçek Not", domain.StatusToRead)
+	title := add(t, topics, user, "", "Mimari")
+	addNote(t, notes, user, title, "Gerçek Not", domain.StatusToRead)
 
 	// Artık var olmayan bir nota ait satır.
-	if _, err := paylasilanDB.Collection(infrastructure.SearchCollection).
+	if _, err := sharedDB.Collection(infrastructure.SearchCollection).
 		InsertOne(ctx, bson.M{
-			"userId": kullanici,
+			"userId": user,
 			"kind":   string(domain.SearchKindBody),
 			"noteId": "6666f00df00df00df00df00d",
 			"text":   "hayalet metin",
@@ -170,20 +170,20 @@ func TestRebuildCoversEveryAccount(t *testing.T) {
 	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 
-	b1 := ekle(t, topics, kullanici, "", "Mimari")
-	id1 := notEkle(t, notes, kullanici, b1, "Birinci Hesap", domain.StatusToRead)
+	b1 := add(t, topics, user, "", "Mimari")
+	id1 := addNote(t, notes, user, b1, "Birinci Hesap", domain.StatusToRead)
 
-	b2 := ekle(t, topics, digeri, "", "Mimari")
-	id2 := notEkle(t, notes, digeri, b2, "İkinci Hesap", domain.StatusToRead)
+	b2 := add(t, topics, theOther, "", "Mimari")
+	id2 := addNote(t, notes, theOther, b2, "İkinci Hesap", domain.StatusToRead)
 
 	if _, err := notes.RebuildSearch(ctx); err != nil {
 		t.Fatalf("yeniden kurulamadı: %v", err)
 	}
 
-	bulundu(t, kullanici, domain.SearchKindTitle, "Birinci", id1)
-	bulundu(t, digeri, domain.SearchKindTitle, "İkinci", id2)
+	found(t, user, domain.SearchKindTitle, "Birinci", id1)
+	found(t, theOther, domain.SearchKindTitle, "İkinci", id2)
 
 	// Hesaplar birbirini GÖRMÜYOR: satırlar hesap kimliğini taşıyor.
-	bulunmadi(t, kullanici, domain.SearchKindTitle, "İkinci", id2)
-	bulunmadi(t, digeri, domain.SearchKindTitle, "Birinci", id1)
+	notFound(t, user, domain.SearchKindTitle, "İkinci", id2)
+	notFound(t, theOther, domain.SearchKindTitle, "Birinci", id1)
 }

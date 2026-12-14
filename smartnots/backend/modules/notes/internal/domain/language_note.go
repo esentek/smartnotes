@@ -177,7 +177,7 @@ func SchemaFields(schemaID string) []string {
 // derdi olmuyor.
 //
 // Sıra verilmemişse ya da hiçbir adı tanınmıyorsa varsayılana düşülüyor.
-func NormalizeFieldOrder(schemaID string, verilen []string) []string {
+func NormalizeFieldOrder(schemaID string, given []string) []string {
 	fields := SchemaFields(schemaID)
 	if len(fields) == 0 {
 		return nil
@@ -190,7 +190,7 @@ func NormalizeFieldOrder(schemaID string, verilen []string) []string {
 
 	order := make([]string, 0, len(fields))
 	placed := make(map[string]bool, len(fields))
-	for _, a := range verilen {
+	for _, a := range given {
 		if valid[a] && !placed[a] {
 			order = append(order, a)
 			placed[a] = true
@@ -357,8 +357,8 @@ func ValidateForm(f Form) (Form, error) {
 //  1. Kuyrukta karşılığı olmayan soru metni gruptan DÜŞER.
 //  2. Bir kayıt en fazla bir grupta bulunur; ikinci grup onu almaz.
 //  3. Hiç kaydı kalmayan grup atılır — boş başlık gösterilmez.
-func normalizeGroups(entries []Entry, gruplar []EntryGroup) []EntryGroup {
-	if len(gruplar) == 0 {
+func normalizeGroups(entries []Entry, groups []EntryGroup) []EntryGroup {
+	if len(groups) == 0 {
 		return nil
 	}
 
@@ -373,7 +373,7 @@ func normalizeGroups(entries []Entry, gruplar []EntryGroup) []EntryGroup {
 	taken := map[string]bool{}
 	var clean []EntryGroup
 
-	for _, g := range gruplar {
+	for _, g := range groups {
 		title := strings.TrimSpace(g.Title)
 		if title == "" {
 			continue

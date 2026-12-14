@@ -14,12 +14,12 @@ import (
 
 func newUserRepo(t *testing.T) *infrastructure.UserRepository {
 	t.Helper()
-	db := veritabani(t)
-	indexleriKur(t, db, infrastructure.UserIndexes())
+	db := database(t)
+	ensureIndexes(t, db, infrastructure.UserIndexes())
 	return infrastructure.NewUserRepository(db)
 }
 
-func ornekKullanici(email string) domain.User {
+func sampleUser(email string) domain.User {
 	return domain.User{
 		Email:        email,
 		DisplayName:  "Ömer",
@@ -32,7 +32,7 @@ func TestUserRoundTrip(t *testing.T) {
 	r := newUserRepo(t)
 	ctx := context.Background()
 
-	id, err := r.Create(ctx, ornekKullanici("omer@example.com"))
+	id, err := r.Create(ctx, sampleUser("omer@example.com"))
 	if err != nil {
 		t.Fatalf("kullanıcı yazılamadı: %v", err)
 	}
@@ -67,11 +67,11 @@ func TestUniqueEmailIndexRejectsTheSecondRecord(t *testing.T) {
 	r := newUserRepo(t)
 	ctx := context.Background()
 
-	if _, err := r.Create(ctx, ornekKullanici("omer@example.com")); err != nil {
+	if _, err := r.Create(ctx, sampleUser("omer@example.com")); err != nil {
 		t.Fatalf("birinci kayıt: %v", err)
 	}
 
-	_, err := r.Create(ctx, ornekKullanici("omer@example.com"))
+	_, err := r.Create(ctx, sampleUser("omer@example.com"))
 	if err == nil {
 		t.Fatal("aynı adrese ikinci hesap açıldı")
 	}
@@ -85,8 +85,8 @@ func TestUniqueEmailIndexRejectsTheSecondRecord(t *testing.T) {
 }
 
 func TestUserIndexIsActuallyCreated(t *testing.T) {
-	db := veritabani(t)
-	n := indexleriKur(t, db, infrastructure.UserIndexes())
+	db := database(t)
+	n := ensureIndexes(t, db, infrastructure.UserIndexes())
 
 	// EnsureIndexes'in boş geçmediğinin kanıtı.
 	if n == 0 {
@@ -106,16 +106,16 @@ func TestUserIndexIsActuallyCreated(t *testing.T) {
 		t.Fatalf("index listesi çözülemedi: %v", err)
 	}
 
-	var bulundu bool
+	var found bool
 	for _, k := range entries {
 		if k.Name == "email_unique" {
-			bulundu = true
+			found = true
 			if !k.Unique {
 				t.Error("email index'i tekil değil")
 			}
 		}
 	}
-	if !bulundu {
+	if !found {
 		t.Errorf("email_unique index'i kurulmadı: %+v", entries)
 	}
 }
@@ -148,12 +148,12 @@ func TestDifferentEmailsCoexist(t *testing.T) {
 	ctx := context.Background()
 
 	for _, email := range []string{"a@example.com", "b@example.com"} {
-		if _, err := r.Create(ctx, ornekKullanici(email)); err != nil {
+		if _, err := r.Create(ctx, sampleUser(email)); err != nil {
 			t.Fatalf("%q yazılamadı: %v", email, err)
 		}
 	}
 
-	n, err := paylasilanDB.Collection(infrastructure.UsersCollection).
+	n, err := sharedDB.Collection(infrastructure.UsersCollection).
 		CountDocuments(ctx, map[string]any{})
 	if err != nil {
 		t.Fatalf("sayılamadı: %v", err)

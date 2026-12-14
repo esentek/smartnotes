@@ -24,7 +24,7 @@ import (
 // sınırın grep'lenebilir bir yerde durması gerekiyor. Bir test bu dosyanın
 // tekliğini sınıyor; `net/smtp` başka bir dosyada geçerse kırmızıya düşer.
 
-// smtpZamanAsimi, bağlantı ve gönderim için üst sınır.
+// smtpTimeout, bağlantı ve gönderim için üst sınır.
 //
 // SABİT, yapılandırmadan gelmiyor: kurulum başına değişen bir değer değil ve
 // ayar listesini uzatmanın karşılığı yok. Sınır OLMAK ZORUNDA — yanıt
@@ -43,12 +43,12 @@ var (
 	ErrSMTPConfig = errors.New("posta ayarları eksik")
 )
 
-// SMTPAyarlari, göndericinin ihtiyaç duyduğu her şey.
+// SMTPSettings, göndericinin ihtiyaç duyduğu her şey.
 //
 // HEPSİ YAPILANDIRMADAN gelir. İstekten gelen hiçbir değer buraya girmez;
 // ADR-0037'nin "hedefi kullanıcı girdisi belirlemez" sınırı bu yüzden tip
 // düzeyinde duruyor — `Send` yalnız alıcıyı ve kodu alıyor, sunucuyu değil.
-type SMTPAyarlari struct {
+type SMTPSettings struct {
 	Host     string
 	Port     int
 	Username string
@@ -58,7 +58,7 @@ type SMTPAyarlari struct {
 
 // SMTPVerificationSender, doğrulama kodunu gerçek e-posta ile gönderir.
 type SMTPVerificationSender struct {
-	settings SMTPAyarlari
+	settings SMTPSettings
 	addr     string
 	auth     smtp.Auth
 
@@ -66,7 +66,7 @@ type SMTPVerificationSender struct {
 	//
 	// Alan olmasının tek sebebi TEST: gerçek sınır on saniye ve onu
 	// bekleyen bir test paketin süresini on saniye uzatırdı. Üretimde
-	// her zaman `smtpZamanAsimi`.
+	// her zaman `smtpTimeout`.
 	timeout time.Duration
 }
 
@@ -77,7 +77,7 @@ type SMTPVerificationSender struct {
 // sunucudadır ama belirtisi kullanıcıdadır ve kimse sebebini bilmez.
 // Açılışta patlamak hatayı onu düzeltebilecek kişinin önüne koyuyor
 // (ADR-0016, ADR-0037).
-func NewSMTPVerificationSender(a SMTPAyarlari) (*SMTPVerificationSender, error) {
+func NewSMTPVerificationSender(a SMTPSettings) (*SMTPVerificationSender, error) {
 	if strings.TrimSpace(a.Host) == "" ||
 		strings.TrimSpace(a.From) == "" ||
 		strings.TrimSpace(a.Username) == "" ||
@@ -95,23 +95,23 @@ func NewSMTPVerificationSender(a SMTPAyarlari) (*SMTPVerificationSender, error) 
 		timeout:  smtpTimeout,
 	}
 
-	if err := g.Dogrula(); err != nil {
+	if err := g.Verify(); err != nil {
 		return nil, err
 	}
 	return g, nil
 }
 
-// Dogrula, sunucuya bağlanıp kimlik doğrular ve bağlantıyı kapatır.
+// Verify, sunucuya bağlanıp kimlik doğrular ve bağlantıyı kapatır.
 //
 // Posta GÖNDERMİYOR: açılışta kimseye mesaj gitmemeli.
-func (g *SMTPVerificationSender) Dogrula() error {
-	istemci, err := g.baglan()
+func (g *SMTPVerificationSender) Verify() error {
+	client, err := g.dial()
 	if err != nil {
 		return err
 	}
-	defer func() { _ = istemci.Close() }()
+	defer func() { _ = client.Close() }()
 
-	return istemci.Quit()
+	return client.Quit()
 }
 
 // Send, kodu e-posta ile gönderir.
@@ -126,81 +126,81 @@ func (g *SMTPVerificationSender) Send(
 		return "", "", err
 	}
 
-	istemci, err := g.baglan()
+	client, err := g.dial()
 	if err != nil {
 		return "", "", err
 	}
-	defer func() { _ = istemci.Close() }()
+	defer func() { _ = client.Close() }()
 
-	if err := istemci.Mail(g.settings.From); err != nil {
+	if err := client.Mail(g.settings.From); err != nil {
 		return "", "", withoutDetails(ErrSMTPSend, err)
 	}
-	if err := istemci.Rcpt(email); err != nil {
+	if err := client.Rcpt(email); err != nil {
 		return "", "", withoutDetails(ErrSMTPSend, err)
 	}
 
-	yazici, err := istemci.Data()
+	writer, err := client.Data()
 	if err != nil {
 		return "", "", withoutDetails(ErrSMTPSend, err)
 	}
-	if _, err := yazici.Write([]byte(g.message(email, code))); err != nil {
-		_ = yazici.Close()
+	if _, err := writer.Write([]byte(g.message(email, code))); err != nil {
+		_ = writer.Close()
 		return "", "", withoutDetails(ErrSMTPSend, err)
 	}
-	if err := yazici.Close(); err != nil {
+	if err := writer.Close(); err != nil {
 		return "", "", withoutDetails(ErrSMTPSend, err)
 	}
 
-	_ = istemci.Quit()
+	_ = client.Quit()
 
 	// effective = code: kullanıcının gireceği kod, gönderilenin aynısı.
 	return code, "", nil
 }
 
-// baglan, sunucuya bağlanır, TLS kurar ve kimlik doğrular.
-func (g *SMTPVerificationSender) baglan() (*smtp.Client, error) {
-	baglanti, err := net.DialTimeout("tcp", g.addr, g.timeout)
+// dial, sunucuya bağlanır, TLS kurar ve kimlik doğrular.
+func (g *SMTPVerificationSender) dial() (*smtp.Client, error) {
+	conn, err := net.DialTimeout("tcp", g.addr, g.timeout)
 	if err != nil {
 		return nil, withoutDetails(ErrSMTPConnect, err)
 	}
 
 	// Okuma ve yazmaya da süre sınırı: bağlantı kurulup sonra sessizleşen
 	// bir sunucu, yalnız DialTimeout varken isteği süresiz bekletir.
-	if err := baglanti.SetDeadline(time.Now().Add(g.timeout)); err != nil {
-		_ = baglanti.Close()
+	if err := conn.SetDeadline(time.Now().Add(g.timeout)); err != nil {
+		_ = conn.Close()
 		return nil, withoutDetails(ErrSMTPConnect, err)
 	}
 
-	istemci, err := smtp.NewClient(baglanti, g.settings.Host)
+	client, err := smtp.NewClient(conn, g.settings.Host)
 	if err != nil {
-		_ = baglanti.Close()
+		_ = conn.Close()
 		return nil, withoutDetails(ErrSMTPConnect, err)
 	}
 
 	// STARTTLS ZORUNLU. Şifresiz bağlantıda kimlik bilgisi ve kod düz metin
 	// olarak ağdan geçer. Sunucu desteklemiyorsa gönderim yapılmıyor —
 	// şifresiz göndermektense hiç göndermemek doğru (ADR-0027).
-	if destek, _ := istemci.Extension("STARTTLS"); !destek {
-		_ = istemci.Close()
+	if destek, _ := client.Extension("STARTTLS"); !destek {
+		_ = client.Close()
 		return nil, fmt.Errorf("%w: sunucu STARTTLS desteklemiyor",
 			ErrSMTPConnect)
 	}
-	if err := istemci.StartTLS(&tls.Config{
+	if err := client.StartTLS(&tls.Config{
 		ServerName: g.settings.Host,
 		MinVersion: tls.VersionTLS12,
 	}); err != nil {
-		_ = istemci.Close()
+		_ = client.Close()
 		return nil, withoutDetails(ErrSMTPConnect, err)
 	}
 
-	if err := istemci.Auth(g.auth); err != nil {
-		_ = istemci.Close()
+	if err := client.Auth(g.auth); err != nil {
+		_ = client.Close()
 		return nil, withoutDetails(ErrSMTPConnect, err)
 	}
-	return istemci, nil
+	return client, nil
 }
 
-// mesaj, gönderilecek postanın tamamı: başlıklar ve gövde.
+// message, gönderilecek postanın tamamı: başlıklar ve gövde.
 //
 // DÜZ METİN. HTML gövde yazmanın karşılığı yok: mesaj bir koddan ve iki
 // cümleden ibaret.
@@ -219,7 +219,7 @@ func (g *SMTPVerificationSender) message(email, code string) string {
 	return b.String()
 }
 
-// gizle, alttaki hatayı SARMALAMADAN üst hataya çevirir.
+// withoutDetails, alttaki hatayı SARMALAMADAN üst hataya çevirir.
 //
 // `%w` ile sarmalamıyor ve bu bilinçli: `net/smtp` hataları sunucunun
 // yanıtını taşıyor ve o yanıt kimlik doğrulama adımında kullanıcı adını
@@ -228,6 +228,6 @@ func (g *SMTPVerificationSender) message(email, code string) string {
 //
 // Hata ayıklamak için kaybedilen ayrıntının karşılığı: sunucu adresi ve
 // adımın adı duruyor, sırlar durmuyor.
-func withoutDetails(ust, _ error) error {
-	return ust
+func withoutDetails(outer, _ error) error {
+	return outer
 }

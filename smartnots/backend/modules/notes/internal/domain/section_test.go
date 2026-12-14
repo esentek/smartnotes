@@ -86,12 +86,12 @@ func TestSameSectionTitleTwiceIsAccepted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
-	ikinci, err := domain.ValidateSectionTitle("Kaynaklar")
+	second, err := domain.ValidateSectionTitle("Kaynaklar")
 	if err != nil {
 		t.Fatalf("aynı ad ikinci kez reddedildi: %v", err)
 	}
-	if first != ikinci {
-		t.Fatalf("aynı ad iki ayrı sonuç verdi: %q / %q", first, ikinci)
+	if first != second {
+		t.Fatalf("aynı ad iki ayrı sonuç verdi: %q / %q", first, second)
 	}
 }
 
@@ -127,7 +127,7 @@ func TestSectionBodyUsesTheSameWhitelist(t *testing.T) {
 	// hata döndürmüyor (ADR-0032). Bölüm gövdesi notun gövdesiyle aynı
 	// fonksiyondan geçtiği için bu davranış bedava geliyor — ikinci bir
 	// gövde yolu yazılmadığının kanıtı bu test.
-	belge := domain.Document{
+	document := domain.Document{
 		Type: "doc",
 		Content: []domain.Node{{
 			Type: "uydurma-dugum",
@@ -141,7 +141,7 @@ func TestSectionBodyUsesTheSameWhitelist(t *testing.T) {
 		}},
 	}
 
-	clean, err := domain.ValidateSectionBody(belge)
+	clean, err := domain.ValidateSectionBody(document)
 	if err != nil {
 		t.Fatalf("tanınmayan düğüm hata döndürdü: %v", err)
 	}
@@ -152,10 +152,10 @@ func TestSectionBodyUsesTheSameWhitelist(t *testing.T) {
 }
 
 func TestSectionBodyOverLimitIsRejected(t *testing.T) {
-	belge := domain.DocumentFromText(
+	document := domain.DocumentFromText(
 		strings.Repeat("a", domain.MaxBodyRunes+1))
 
-	if _, err := domain.ValidateSectionBody(belge); !errors.Is(
+	if _, err := domain.ValidateSectionBody(document); !errors.Is(
 		err, domain.ErrBodyTooLong) {
 		t.Fatalf("ErrBodyTooLong bekleniyordu, gelen: %v", err)
 	}
@@ -190,7 +190,7 @@ func TestValidSectionIDFormat(t *testing.T) {
 		t.Fatalf("geçerli kimlik reddedildi: %q", valid)
 	}
 
-	for _, kotu := range []string{
+	for _, bad := range []string{
 		"",
 		"kisa",
 		"0123456789abcdef0123456",   // 23 hane
@@ -198,8 +198,8 @@ func TestValidSectionIDFormat(t *testing.T) {
 		"0123456789ABCDEF01234567",  // büyük harf
 		"0123456789abcdefg1234567",  // onaltılık dışı
 	} {
-		if domain.ValidSectionID(kotu) {
-			t.Fatalf("geçersiz kimlik kabul edildi: %q", kotu)
+		if domain.ValidSectionID(bad) {
+			t.Fatalf("geçersiz kimlik kabul edildi: %q", bad)
 		}
 	}
 }

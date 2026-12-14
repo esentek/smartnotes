@@ -99,24 +99,24 @@ type pastedForm struct {
 // açarken cümle mi kelime mi seçmiş oluyor. Metnin içindeki `schemaId`
 // yalnızca çağıranla UYUŞUYORSA bir şey ifade ediyor; uyuşmazsa
 // çağıranınki geçerli, çünkü kullanıcının niyeti o.
-func ParsePastedForm(schemaID, yapistirilan string) (Form, error) {
+func ParsePastedForm(schemaID, pasted string) (Form, error) {
 	if !ValidSchemaID(schemaID) {
 		return Form{}, ErrSchemaInvalid
 	}
-	if strings.TrimSpace(yapistirilan) == "" {
+	if strings.TrimSpace(pasted) == "" {
 		return Form{}, ErrPasteUnrecognized
 	}
-	if len([]rune(yapistirilan)) > MaxPasteRunes {
+	if len([]rune(pasted)) > MaxPasteRunes {
 		return Form{}, ErrFormTooLong
 	}
 
 	// 1. kademe: JSON bloğu.
-	if f, ok := parseJSONForm(schemaID, yapistirilan); ok {
+	if f, ok := parseJSONForm(schemaID, pasted); ok {
 		return ValidateForm(f)
 	}
 
 	// 2. kademe: etiketli metin.
-	if f, ok := parseTaggedForm(schemaID, yapistirilan); ok {
+	if f, ok := parseTaggedForm(schemaID, pasted); ok {
 		return ValidateForm(f)
 	}
 
@@ -131,14 +131,14 @@ func parseJSONForm(schemaID, text string) (Form, bool) {
 			continue
 		}
 		f := p.toForm(schemaID)
-		if formTasiyorMu(f) {
+		if hasForm(f) {
 			return f, true
 		}
 	}
 	return Form{}, false
 }
 
-// jsonAdaylari, metindeki olası JSON bloklarını döner.
+// jsonCandidates, metindeki olası JSON bloklarını döner.
 //
 // En DIŞTAKİ süslü parantez çiftinden başlıyor ve içe doğru daralıyor:
 // dil modeli cevabın başına Türkçe anlatım koyuyor ve o anlatımda da süslü
@@ -159,7 +159,7 @@ func jsonCandidates(text string) []string {
 	return candidates
 }
 
-// kodBloklari, üç ters tırnakla sınırlanmış blokların içeriğini döner.
+// codeBlocks, üç ters tırnakla sınırlanmış blokların içeriğini döner.
 func codeBlocks(text string) []string {
 	const fence = "```"
 	var blocks []string
@@ -185,7 +185,7 @@ func codeBlocks(text string) []string {
 	}
 }
 
-// susluAralik, metindeki ilk `{` ile son `}` arasını döner.
+// braceSpan, metindeki ilk `{` ile son `}` arasını döner.
 func braceSpan(text string) string {
 	start := strings.Index(text, "{")
 	last := strings.LastIndex(text, "}")
@@ -279,18 +279,18 @@ var taggedFields = map[string]string{
 func parseTaggedForm(schemaID, text string) (Form, bool) {
 	fields := map[string]string{}
 
-	var suAnki string
+	var current string
 	var body []string
 
 	end := func() {
-		if suAnki == "" {
+		if current == "" {
 			return
 		}
 		value := strings.TrimSpace(strings.Join(body, "\n"))
 		if value != "" {
-			fields[suAnki] = value
+			fields[current] = value
 		}
-		suAnki = ""
+		current = ""
 		body = nil
 	}
 
@@ -298,10 +298,10 @@ func parseTaggedForm(schemaID, text string) (Form, bool) {
 		trimmed := strings.TrimSpace(line)
 		if name, ok := tagName(trimmed); ok {
 			end()
-			suAnki = name
+			current = name
 			continue
 		}
-		if suAnki != "" {
+		if current != "" {
 			body = append(body, line)
 		}
 	}
@@ -344,19 +344,19 @@ func parseTaggedForm(schemaID, text string) (Form, bool) {
 			}
 		case FieldWords:
 			for _, s := range lines(value) {
-				word, sense := esitlikteBol(s)
+				word, sense := splitOnEquals(s)
 				f.Words = append(f.Words, WordSense{Word: word, Sense: sense})
 			}
 		}
 	}
 
-	if !formTasiyorMu(f) {
+	if !hasForm(f) {
 		return Form{}, false
 	}
 	return f, true
 }
 
-// etiketAdi, `[ceviri]` biçimli bir satırdan alan adını çıkarır.
+// tagName, `[ceviri]` biçimli bir satırdan alan adını çıkarır.
 //
 // Harf büyüklüğü için `strings.ToLower` KULLANILMIYOR (ADR-0034): etiket
 // adları ASCII sabitler, o yüzden karşılaştırma `EqualFold` ile yapılıyor
@@ -377,7 +377,7 @@ func tagName(line string) (string, bool) {
 	return "", false
 }
 
-// satirlar, çok satırlı bir alanı boş olmayan satırlara böler.
+// lines, çok satırlı bir alanı boş olmayan satırlara böler.
 func lines(s string) []string {
 	var out []string
 	for _, line := range strings.Split(s, "\n") {
@@ -388,15 +388,15 @@ func lines(s string) []string {
 	return out
 }
 
-// esitlikteBol, `kelime = anlam` satırını ikiye ayırır.
-func esitlikteBol(s string) (string, string) {
+// splitOnEquals, `kelime = anlam` satırını ikiye ayırır.
+func splitOnEquals(s string) (string, string) {
 	if i := strings.Index(s, "="); i >= 0 {
 		return strings.TrimSpace(s[:i]), strings.TrimSpace(s[i+1:])
 	}
 	return strings.TrimSpace(s), ""
 }
 
-// ilkDolu, verilenlerden boş olmayan ilkini döner.
+// firstNonEmpty, verilenlerden boş olmayan ilkini döner.
 func firstNonEmpty(candidates ...string) string {
 	for _, a := range candidates {
 		if strings.TrimSpace(a) != "" {
@@ -406,10 +406,10 @@ func firstNonEmpty(candidates ...string) string {
 	return ""
 }
 
-// formTasiyorMu, ayrıştırmanın gerçekten bir şey bulup bulmadığı.
+// hasForm, ayrıştırmanın gerçekten bir şey bulup bulmadığı.
 //
 // Boş bir kabuk "tanındı" sayılmıyor: `{}` yapıştırıldığında birinci
 // kademe başarılı görünüp ikinci kademeyi engellerdi.
-func formTasiyorMu(f Form) bool {
+func hasForm(f Form) bool {
 	return strings.TrimSpace(FormText(f)) != ""
 }

@@ -18,8 +18,8 @@ import (
 )
 
 const (
-	kullanici = "kullanici-1"
-	digeri    = "kullanici-2"
+	user     = "kullanici-1"
+	theOther = "kullanici-2"
 )
 
 // fakeTopics, konu başlığı deposunun bellek içi karşılığı.
@@ -40,10 +40,10 @@ func newFakeTopics() *fakeTopics {
 	}
 }
 
-// hataVer, belirli bir metodun hata döndürmesini sağlar. Veritabanı
+// failWith, belirli bir metodun hata döndürmesini sağlar. Veritabanı
 // kaynaklı durumları (çift kayıt gibi) taklit etmek için.
-func (f *fakeTopics) failWith(metot string, err error) {
-	f.errors[metot] = err
+func (f *fakeTopics) failWith(method string, err error) {
+	f.errors[method] = err
 }
 
 func (f *fakeTopics) Create(
@@ -119,8 +119,8 @@ func (f *fakeTopics) Subtree(
 		if row.UserID != userID {
 			continue
 		}
-		for _, ata := range row.Path {
-			if ata == id {
+		for _, assign := range row.Path {
+			if assign == id {
 				out = append(out, row)
 				break
 			}
@@ -185,8 +185,8 @@ func (f *fakeTopics) Move(
 			continue
 		}
 		pos := -1
-		for i, ata := range other.Path {
-			if ata == moved.ID {
+		for i, assign := range other.Path {
+			if assign == moved.ID {
 				pos = i
 				break
 			}
@@ -256,7 +256,7 @@ func (f *fakeNotes) CountByTopic(
 
 // --- test ortamı -------------------------------------------------------
 
-type ortam struct {
+type env struct {
 	topics *fakeTopics
 	notes  *fakeNotes
 
@@ -266,11 +266,11 @@ type ortam struct {
 	delete *command.DeleteTopicHandler
 }
 
-func kur() *ortam {
+func setup() *env {
 	topics := newFakeTopics()
 	notes := newFakeNotes()
 
-	return &ortam{
+	return &env{
 		topics: topics,
 		notes:  notes,
 		create: command.NewCreateTopicHandler(topics),
@@ -280,14 +280,14 @@ func kur() *ortam {
 	}
 }
 
-// oturum, kullanıcı kimliğini taşıyan context döner. Gerçek akışta bunu
+// session, kullanıcı kimliğini taşıyan context döner. Gerçek akışta bunu
 // identity modülünün middleware'i kuruyor.
-func oturum(userID string) context.Context {
+func session(userID string) context.Context {
 	return authctx.WithUserID(context.Background(), userID)
 }
 
-// baslikEkle, test kurgusu için doğrudan depoya konu başlığı yazar.
-func (e *ortam) addTopic(
+// addTopic, test kurgusu için doğrudan depoya konu başlığı yazar.
+func (e *env) addTopic(
 	t *testing.T, userID, parentID, name string, path ...string,
 ) string {
 	t.Helper()

@@ -338,14 +338,14 @@ func TestForbidPrefixesMatchesExactAndSubPaths(t *testing.T) {
 		"net/http": "dışa ağ çağrısı yasak",
 	})
 
-	if _, yasak := f("net/http"); !yasak {
+	if _, forbidden := f("net/http"); !forbidden {
 		t.Error("full eşleşme yakalanmadı")
 	}
-	if _, yasak := f("net/http/httptest"); !yasak {
+	if _, forbidden := f("net/http/httptest"); !forbidden {
 		t.Error("alt path yakalanmadı")
 	}
 	// Önek benzeri ama farklı bir paket yanlışlıkla yakalanmamalı.
-	if _, yasak := f("net/httpx"); yasak {
+	if _, forbidden := f("net/httpx"); forbidden {
 		t.Error("net/httpx yanlışlıkla yasaklandı")
 	}
 }

@@ -11,7 +11,7 @@ import (
 	"smartnots/modules/notes/internal/domain"
 )
 
-// agac, testlerin paylaştığı kurgu.
+// tree, testlerin paylaştığı kurgu.
 //
 //	Yazılım
 //	  Mimari
@@ -19,19 +19,19 @@ import (
 //	  Go
 //	Spor
 type tree struct {
-	yazilim, mimari, ddd, golang, spor string
+	software, architecture, ddd, golang, spor string
 }
 
-func (e *ortam) setupTree(t *testing.T) tree {
+func (e *env) setupTree(t *testing.T) tree {
 	t.Helper()
 
-	yazilim := e.addTopic(t, kullanici, "", "Yazılım")
-	mimari := e.addTopic(t, kullanici, yazilim, "Mimari", yazilim)
-	ddd := e.addTopic(t, kullanici, mimari, "DDD", yazilim, mimari)
-	golang := e.addTopic(t, kullanici, yazilim, "Go", yazilim)
-	spor := e.addTopic(t, kullanici, "", "Spor")
+	software := e.addTopic(t, user, "", "Yazılım")
+	architecture := e.addTopic(t, user, software, "Mimari", software)
+	ddd := e.addTopic(t, user, architecture, "DDD", software, architecture)
+	golang := e.addTopic(t, user, software, "Go", software)
+	spor := e.addTopic(t, user, "", "Spor")
 
-	return tree{yazilim, mimari, ddd, golang, spor}
+	return tree{software, architecture, ddd, golang, spor}
 }
 
 // TestMoveCarriesTheWholeSubtree, taşınan konu başlığının alt ağacıyla birlikte
@@ -41,11 +41,11 @@ func (e *ortam) setupTree(t *testing.T) tree {
 // değişmek zorunda, çünkü köke giden yolu artık Go'dan geçiyor. Zincir
 // güncellenmezse DDD alt ağaç sorgularında yanlış yerde görünür.
 func TestMoveCarriesTheWholeSubtree(t *testing.T) {
-	e := kur()
+	e := setup()
 	a := e.setupTree(t)
 
-	got, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
-		ID:       a.mimari,
+	got, err := e.move.Handle(session(user), &command.MoveTopicRequest{
+		ID:       a.architecture,
 		ParentID: a.golang,
 	})
 	if err != nil {
@@ -56,105 +56,105 @@ func TestMoveCarriesTheWholeSubtree(t *testing.T) {
 	}
 
 	// Taşınan konu başlığı: üstü ve zinciri yeni yere göre.
-	mimari := e.topics.rows[a.mimari]
-	if mimari.ParentID != a.golang {
-		t.Errorf("Mimari'nin üstü %q", mimari.ParentID)
+	architecture := e.topics.rows[a.architecture]
+	if architecture.ParentID != a.golang {
+		t.Errorf("Mimari'nin üstü %q", architecture.ParentID)
 	}
-	wantPath(t, "Mimari", mimari.Path, []string{a.yazilim, a.golang})
+	wantPath(t, "Mimari", architecture.Path, []string{a.software, a.golang})
 
 	// Torun: taşınmadı ama zinciri değişti.
 	ddd := e.topics.rows[a.ddd]
-	if ddd.ParentID != a.mimari {
+	if ddd.ParentID != a.architecture {
 		t.Errorf("DDD'nin üstü değişti: %q", ddd.ParentID)
 	}
-	wantPath(t, "DDD", ddd.Path, []string{a.yazilim, a.golang, a.mimari})
+	wantPath(t, "DDD", ddd.Path, []string{a.software, a.golang, a.architecture})
 }
 
 // TestMoveToRootClearsTheChain, köke taşımada ata zincirinin boşaldığını
 // doğrular.
 func TestMoveToRootClearsTheChain(t *testing.T) {
-	e := kur()
+	e := setup()
 	a := e.setupTree(t)
 
-	if _, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
-		ID:       a.mimari,
+	if _, err := e.move.Handle(session(user), &command.MoveTopicRequest{
+		ID:       a.architecture,
 		ParentID: "",
 	}); err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
 
-	mimari := e.topics.rows[a.mimari]
-	if mimari.ParentID != "" {
-		t.Errorf("köke taşınan konu başlığının üstü %q", mimari.ParentID)
+	architecture := e.topics.rows[a.architecture]
+	if architecture.ParentID != "" {
+		t.Errorf("köke taşınan konu başlığının üstü %q", architecture.ParentID)
 	}
-	wantPath(t, "Mimari", mimari.Path, []string{})
+	wantPath(t, "Mimari", architecture.Path, []string{})
 
 	// Torunun zinciri de kısalmalı.
-	wantPath(t, "DDD", e.topics.rows[a.ddd].Path, []string{a.mimari})
+	wantPath(t, "DDD", e.topics.rows[a.ddd].Path, []string{a.architecture})
 }
 
 // TestMoveDeepSubtreeKeepsInnerOrder, iki kat derin bir alt ağacın
 // taşındığında iç sıranın korunduğunu doğrular.
 func TestMoveDeepSubtreeKeepsInnerOrder(t *testing.T) {
-	e := kur()
+	e := setup()
 	a := e.setupTree(t)
 
 	// DDD'nin altına bir seviye daha: Yazılım/Mimari/DDD/Aggregate
-	agg := e.addTopic(t, kullanici, a.ddd, "Aggregate",
-		a.yazilim, a.mimari, a.ddd)
+	agg := e.addTopic(t, user, a.ddd, "Aggregate",
+		a.software, a.architecture, a.ddd)
 
-	if _, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
-		ID:       a.mimari,
+	if _, err := e.move.Handle(session(user), &command.MoveTopicRequest{
+		ID:       a.architecture,
 		ParentID: a.spor,
 	}); err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
 
-	wantPath(t, "Mimari", e.topics.rows[a.mimari].Path,
+	wantPath(t, "Mimari", e.topics.rows[a.architecture].Path,
 		[]string{a.spor})
 	wantPath(t, "DDD", e.topics.rows[a.ddd].Path,
-		[]string{a.spor, a.mimari})
+		[]string{a.spor, a.architecture})
 	wantPath(t, "Aggregate", e.topics.rows[agg].Path,
-		[]string{a.spor, a.mimari, a.ddd})
+		[]string{a.spor, a.architecture, a.ddd})
 }
 
 // TestMoveIntoItselfIsRejectedAndNothingChanges, konu başlığının kendi altına
 // taşınamadığını ve hiçbir kaydın değişmediğini doğrular.
 func TestMoveIntoItselfIsRejectedAndNothingChanges(t *testing.T) {
-	e := kur()
+	e := setup()
 	a := e.setupTree(t)
 
-	once := e.topics.rows[a.mimari]
+	once := e.topics.rows[a.architecture]
 
-	_, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
-		ID:       a.mimari,
-		ParentID: a.mimari,
+	_, err := e.move.Handle(session(user), &command.MoveTopicRequest{
+		ID:       a.architecture,
+		ParentID: a.architecture,
 	})
 	wantCode(t, err, "topic.cycle")
 
-	sonra := e.topics.rows[a.mimari]
-	if sonra.ParentID != once.ParentID {
-		t.Errorf("üst başlık değişti: %q -> %q", once.ParentID, sonra.ParentID)
+	after := e.topics.rows[a.architecture]
+	if after.ParentID != once.ParentID {
+		t.Errorf("üst başlık değişti: %q -> %q", once.ParentID, after.ParentID)
 	}
 }
 
 // TestMoveIntoOwnChildIsRejectedAndNothingChanges, doğrudan çocuğun
 // altına taşımanın reddedildiğini doğrular.
 func TestMoveIntoOwnChildIsRejectedAndNothingChanges(t *testing.T) {
-	e := kur()
+	e := setup()
 	a := e.setupTree(t)
 
-	_, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
-		ID:       a.mimari,
+	_, err := e.move.Handle(session(user), &command.MoveTopicRequest{
+		ID:       a.architecture,
 		ParentID: a.ddd,
 	})
 	wantCode(t, err, "topic.cycle")
 
 	// Hiçbir kayıt yer değiştirmemiş olmalı.
-	wantPath(t, "Mimari", e.topics.rows[a.mimari].Path,
-		[]string{a.yazilim})
+	wantPath(t, "Mimari", e.topics.rows[a.architecture].Path,
+		[]string{a.software})
 	wantPath(t, "DDD", e.topics.rows[a.ddd].Path,
-		[]string{a.yazilim, a.mimari})
+		[]string{a.software, a.architecture})
 }
 
 // TestMoveIntoOwnGrandchildIsRejected, torunun altına taşımanın
@@ -163,14 +163,14 @@ func TestMoveIntoOwnChildIsRejectedAndNothingChanges(t *testing.T) {
 // Ayrı test çünkü kontrol ata zincirinin TAMAMINI taramak zorunda. Yalnız
 // hedefin üst başlığıne bakılsaydı bu durum kaçar ve dal ağaçtan kopardı.
 func TestMoveIntoOwnGrandchildIsRejected(t *testing.T) {
-	e := kur()
+	e := setup()
 	a := e.setupTree(t)
 
-	agg := e.addTopic(t, kullanici, a.ddd, "Aggregate",
-		a.yazilim, a.mimari, a.ddd)
+	agg := e.addTopic(t, user, a.ddd, "Aggregate",
+		a.software, a.architecture, a.ddd)
 
-	_, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
-		ID:       a.mimari,
+	_, err := e.move.Handle(session(user), &command.MoveTopicRequest{
+		ID:       a.architecture,
 		ParentID: agg,
 	})
 	wantCode(t, err, "topic.cycle")
@@ -182,30 +182,30 @@ func TestMoveIntoOwnGrandchildIsRejected(t *testing.T) {
 // Kurgu: taşınan konu başlığının kendisi sınıra SIĞIYOR ama bir torunu taşıyor.
 // Yalnız taşınanın seviyesine bakılsaydı bu taşıma kabul edilirdi.
 func TestMoveThatWouldOverflowTheDepthIsRejected(t *testing.T) {
-	e := kur()
+	e := setup()
 
 	// Yirminci seviyeye kadar düz bir zincir.
 	path := []string{}
 	parent := ""
-	var derin string
+	var deep string
 	for level := 1; level <= domain.MaxDepth; level++ {
-		id := e.addTopic(t, kullanici, parent, "s"+string(rune('a'+level-1)), path...)
+		id := e.addTopic(t, user, parent, "s"+string(rune('a'+level-1)), path...)
 		path = append(append([]string{}, path...), id)
 		parent = id
 		if level == domain.MaxDepth-1 {
-			derin = id
+			deep = id
 		}
 	}
 
 	// Ayrı bir kökte iki seviyelik alt ağaç: kök + bir çocuk.
-	root := e.addTopic(t, kullanici, "", "Taşınacak")
-	e.addTopic(t, kullanici, root, "Çocuk", root)
+	root := e.addTopic(t, user, "", "Taşınacak")
+	e.addTopic(t, user, root, "Çocuk", root)
 
 	// derin, on dokuzuncu seviyede. Altına taşınırsa kök yirminci,
 	// çocuk yirmi birinci seviyede olur.
-	_, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
+	_, err := e.move.Handle(session(user), &command.MoveTopicRequest{
 		ID:       root,
-		ParentID: derin,
+		ParentID: deep,
 	})
 	wantCode(t, err, "topic.depth_exceeded")
 
@@ -218,23 +218,23 @@ func TestMoveThatWouldOverflowTheDepthIsRejected(t *testing.T) {
 // tam sınıra taşınabildiğini doğrular. Derinlik kontrolü fazla sıkı
 // olmamalı.
 func TestMoveOfASingleTopicToTheLimitIsAllowed(t *testing.T) {
-	e := kur()
+	e := setup()
 
 	path := []string{}
 	parent := ""
-	var derin string
+	var deep string
 	for level := 1; level <= domain.MaxDepth-1; level++ {
-		id := e.addTopic(t, kullanici, parent, "s"+string(rune('a'+level-1)), path...)
+		id := e.addTopic(t, user, parent, "s"+string(rune('a'+level-1)), path...)
 		path = append(append([]string{}, path...), id)
 		parent = id
-		derin = id
+		deep = id
 	}
 
-	root := e.addTopic(t, kullanici, "", "Taşınacak")
+	root := e.addTopic(t, user, "", "Taşınacak")
 
-	if _, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
+	if _, err := e.move.Handle(session(user), &command.MoveTopicRequest{
 		ID:       root,
-		ParentID: derin,
+		ParentID: deep,
 	}); err != nil {
 		t.Errorf("tam sınıra taşıma reddedildi: %v", err)
 	}
@@ -243,31 +243,31 @@ func TestMoveOfASingleTopicToTheLimitIsAllowed(t *testing.T) {
 // TestMoveToTheSameParentIsANoop, aynı yere taşımanın hiçbir şeyi
 // değiştirmediğini ve hata vermediğini doğrular.
 func TestMoveToTheSameParentIsANoop(t *testing.T) {
-	e := kur()
+	e := setup()
 	a := e.setupTree(t)
 
-	got, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
-		ID:       a.mimari,
-		ParentID: a.yazilim,
+	got, err := e.move.Handle(session(user), &command.MoveTopicRequest{
+		ID:       a.architecture,
+		ParentID: a.software,
 	})
 	if err != nil {
 		t.Fatalf("aynı yere taşıma hata verdi: %v", err)
 	}
-	if got.ParentID != a.yazilim {
+	if got.ParentID != a.software {
 		t.Errorf("üst başlık %q", got.ParentID)
 	}
 	wantPath(t, "DDD", e.topics.rows[a.ddd].Path,
-		[]string{a.yazilim, a.mimari})
+		[]string{a.software, a.architecture})
 }
 
 // TestMoveUnderMissingParentIsRejected, var olmayan hedefin reddedildiğini
 // doğrular.
 func TestMoveUnderMissingParentIsRejected(t *testing.T) {
-	e := kur()
+	e := setup()
 	a := e.setupTree(t)
 
-	_, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
-		ID:       a.mimari,
+	_, err := e.move.Handle(session(user), &command.MoveTopicRequest{
+		ID:       a.architecture,
 		ParentID: "olmayan",
 	})
 	wantCode(t, err, "topic.parent_not_found")
@@ -279,18 +279,18 @@ func TestMoveUnderMissingParentIsRejected(t *testing.T) {
 // Bu sınır olmasaydı bir kullanıcı kendi konu başlığını başkasının ağacına
 // sokabilirdi.
 func TestMoveUnderAnotherAccountsTopicIsRejected(t *testing.T) {
-	e := kur()
+	e := setup()
 	a := e.setupTree(t)
 
-	baskasinin := e.addTopic(t, digeri, "", "Onun Konu başlığını")
+	someoneElses := e.addTopic(t, theOther, "", "Onun Konu başlığını")
 
-	_, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
-		ID:       a.mimari,
-		ParentID: baskasinin,
+	_, err := e.move.Handle(session(user), &command.MoveTopicRequest{
+		ID:       a.architecture,
+		ParentID: someoneElses,
 	})
 	wantCode(t, err, "topic.parent_not_found")
 
-	if e.topics.rows[a.mimari].ParentID != a.yazilim {
+	if e.topics.rows[a.architecture].ParentID != a.software {
 		t.Errorf("kayıt değişti")
 	}
 }
@@ -298,18 +298,18 @@ func TestMoveUnderAnotherAccountsTopicIsRejected(t *testing.T) {
 // TestMoveOfAnotherAccountsTopicIsRejected, başka hesabın konu başlığının
 // taşınamadığını doğrular.
 func TestMoveOfAnotherAccountsTopicIsRejected(t *testing.T) {
-	e := kur()
+	e := setup()
 	a := e.setupTree(t)
 
-	baskasinin := e.addTopic(t, digeri, "", "Onun Konu başlığını")
+	someoneElses := e.addTopic(t, theOther, "", "Onun Konu başlığını")
 
-	_, err := e.move.Handle(oturum(kullanici), &command.MoveTopicRequest{
-		ID:       baskasinin,
-		ParentID: a.yazilim,
+	_, err := e.move.Handle(session(user), &command.MoveTopicRequest{
+		ID:       someoneElses,
+		ParentID: a.software,
 	})
 	wantCode(t, err, "topic.not_found")
 
-	if e.topics.rows[baskasinin].ParentID != "" {
+	if e.topics.rows[someoneElses].ParentID != "" {
 		t.Errorf("başka hesabın konu başlığını taşındı")
 	}
 }
@@ -317,16 +317,16 @@ func TestMoveOfAnotherAccountsTopicIsRejected(t *testing.T) {
 // TestMoveWithoutSessionIsRejected, oturumsuz isteğin reddedildiğini
 // doğrular.
 func TestMoveWithoutSessionIsRejected(t *testing.T) {
-	e := kur()
+	e := setup()
 	a := e.setupTree(t)
 
 	_, err := e.move.Handle(context.Background(), &command.MoveTopicRequest{
-		ID:       a.mimari,
+		ID:       a.architecture,
 		ParentID: a.spor,
 	})
 	wantCode(t, err, "auth.no_session")
 
-	if e.topics.rows[a.mimari].ParentID != a.yazilim {
+	if e.topics.rows[a.architecture].ParentID != a.software {
 		t.Errorf("oturumsuz istek kaydı taşıdı")
 	}
 }

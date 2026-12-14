@@ -22,13 +22,13 @@ import (
 )
 
 func TestHandlersDoNotCallTimeNowDirectly(t *testing.T) {
-	girisler, err := os.ReadDir(".")
+	logins, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatalf("klasör okunamadı: %v", err)
 	}
 
-	var taranan int
-	for _, g := range girisler {
+	var scanned int
+	for _, g := range logins {
 		name := g.Name()
 		if g.IsDir() || !strings.HasSuffix(name, ".go") ||
 			strings.HasSuffix(name, "_test.go") {
@@ -38,16 +38,16 @@ func TestHandlersDoNotCallTimeNowDirectly(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s okunamadı: %v", name, err)
 		}
-		taranan++
+		scanned++
 		if strings.Contains(string(raw), "time.Now()") {
 			t.Errorf("%s time.Now() çağırıyor — saat Clock üzerinden "+
 				"alınmalı (design → karar 10)", name)
 		}
 	}
-	if taranan == 0 {
+	if scanned == 0 {
 		t.Fatal("hiçbir dosya taranmadı — test kurgusu bozuk")
 	}
-	t.Logf("%d üretim dosyası tarandı", taranan)
+	t.Logf("%d üretim dosyası tarandı", scanned)
 }
 
 func TestFakeClockActuallyDrivesExpiry(t *testing.T) {
@@ -79,12 +79,12 @@ func TestFakeClockActuallyDrivesExpiry(t *testing.T) {
 
 func TestSessionExpiryFollowsTheInjectedClock(t *testing.T) {
 	e := newEnv(true)
-	oturum := e.signUp(t, "omer@example.com", "gizlisifre123")
+	session := e.signUp(t, "omer@example.com", "gizlisifre123")
 
 	// Son kullanma anı, sahte saatin verdiği ana göre hesaplanmış olmalı.
-	entry := e.sessions.rows[hashFor(oturum.RefreshToken)]
-	beklenen := e.clock.Now().Add(testRefreshTTL)
-	if !entry.ExpiresAt.Equal(beklenen) {
-		t.Errorf("son kullanma anı %v, beklenen %v", entry.ExpiresAt, beklenen)
+	entry := e.sessions.rows[hashFor(session.RefreshToken)]
+	expected := e.clock.Now().Add(testRefreshTTL)
+	if !entry.ExpiresAt.Equal(expected) {
+		t.Errorf("son kullanma anı %v, beklenen %v", entry.ExpiresAt, expected)
 	}
 }

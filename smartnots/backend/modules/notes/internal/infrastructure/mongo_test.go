@@ -27,16 +27,16 @@ import (
 const mongoImage = "mongo:8"
 
 const (
-	kullanici = "kullanici-1"
-	digeri    = "kullanici-2"
+	user     = "kullanici-1"
+	theOther = "kullanici-2"
 )
 
-// paylasilanDB, bütün depo testlerinin kullandığı veritabanı.
+// sharedDB, bütün depo testlerinin kullandığı veritabanı.
 //
 // Konteyner TEST PAKETİ BAŞINA BİR KEZ kalkıyor, test başına değil: her
 // test için ayrı konteyner kaldırmak paketi dakikalarca sürdürürdü.
 // Testler birbirinden koleksiyonları temizleyerek yalıtılıyor.
-var paylasilanDB *mongo.Database
+var sharedDB *mongo.Database
 
 // TestMain, konteyneri kaldırır ve testler bitince indirir.
 //
@@ -46,14 +46,14 @@ var paylasilanDB *mongo.Database
 func TestMain(m *testing.M) {
 	disableReaper()
 
-	container, uri := mongoKaldir()
+	container, uri := mongoTeardown()
 
 	if uri != "" {
 		client, err := mongo.Connect(options.Client().ApplyURI(uri))
 		if err != nil {
-			uyar("veritabanına bağlanılamadı", err)
+			warn("veritabanına bağlanılamadı", err)
 		} else {
-			paylasilanDB = client.Database("smartnots_test")
+			sharedDB = client.Database("smartnots_test")
 			defer func() {
 				ctx, cancel := context.WithTimeout(
 					context.Background(), 10*time.Second)
@@ -88,45 +88,45 @@ func TestMain(m *testing.M) {
 // kullanımda okuyor; bu yüzden burada, her şeyden önce ayarlanıyor.
 func disableReaper() {
 	if err := os.Setenv("TESTCONTAINERS_RYUK_DISABLED", "true"); err != nil {
-		uyar("temizleyici devre dışı bırakılamadı", err)
+		warn("temizleyici devre dışı bırakılamadı", err)
 	}
 }
 
-// mongoKaldir, MongoDB konteynerini kaldırır.
-func mongoKaldir() (testcontainers.Container, string) {
+// mongoTeardown, MongoDB konteynerini kaldırır.
+func mongoTeardown() (testcontainers.Container, string) {
 	ctx := context.Background()
 
 	container, err := tcmongo.Run(ctx, mongoImage)
 	if err != nil {
-		uyar("konteyner kaldırılamadı", err)
+		warn("konteyner kaldırılamadı", err)
 		return nil, ""
 	}
 
 	uri, err := container.ConnectionString(ctx)
 	if err != nil {
-		uyar("bağlantı dizgisi okunamadı", err)
+		warn("bağlantı dizgisi okunamadı", err)
 		_ = testcontainers.TerminateContainer(container)
 		return nil, ""
 	}
 	return container, uri
 }
 
-// uyar, depo testlerinin neden atlandığını stderr'e yazar. Sessiz atlama
+// warn, depo testlerinin neden atlandığını stderr'e yazar. Sessiz atlama
 // kötü: testler koşmadığı hâlde "ok" görünür.
-func uyar(message string, err error) {
+func warn(message string, err error) {
 	fmt.Fprintf(os.Stderr, "depo testleri: %s: %v\n", message, err)
 }
 
 // --- test ortamı -------------------------------------------------------
 
-// depo, testin kullanacağı temiz depoyu ve not sayacını döner.
+// store, testin kullanacağı temiz depoyu ve not sayacını döner.
 //
 // Her test koleksiyonları DÜŞÜRÜYOR: index'ler de gidiyor ve yeniden
 // kuruluyor, yani "index gerçekten kuruluyor mu" sorusu her testte
 // yeniden sorulmuş oluyor.
 func store(t *testing.T) (*infrastructure.TopicRepository, *infrastructure.NoteCounter) {
 	t.Helper()
-	if paylasilanDB == nil {
+	if sharedDB == nil {
 		t.Skip("Docker yok — depo testleri atlandı")
 	}
 
@@ -140,22 +140,22 @@ func store(t *testing.T) (*infrastructure.TopicRepository, *infrastructure.NoteC
 		// testin bölümleri sonrakine sızar.
 		infrastructure.SectionsCollection,
 	} {
-		if err := paylasilanDB.Collection(name).Drop(ctx); err != nil {
+		if err := sharedDB.Collection(name).Drop(ctx); err != nil {
 			t.Fatalf("%q düşürülemedi: %v", name, err)
 		}
 	}
 
-	if _, err := mongodb.EnsureIndexes(ctx, paylasilanDB,
+	if _, err := mongodb.EnsureIndexes(ctx, sharedDB,
 		[]mongodb.IndexSet{infrastructure.TopicIndexes()}); err != nil {
 		t.Fatalf("index'ler kurulamadı: %v", err)
 	}
 
-	return infrastructure.NewTopicRepository(paylasilanDB),
-		infrastructure.NewNoteCounter(paylasilanDB)
+	return infrastructure.NewTopicRepository(sharedDB),
+		infrastructure.NewNoteCounter(sharedDB)
 }
 
-// ekle, teste konu başlığı yazar ve kimliğini döner.
-func ekle(
+// add, teste konu başlığı yazar ve kimliğini döner.
+func add(
 	t *testing.T,
 	r *infrastructure.TopicRepository,
 	userID, parentID, name string,
@@ -219,7 +219,7 @@ func wantPath(
 	}
 }
 
-// adlar, konu başlığı diliminden ad listesi çıkarır.
+// names, konu başlığı diliminden ad listesi çıkarır.
 func names(hs []domain.Topic) []string {
 	out := make([]string, 0, len(hs))
 	for _, h := range hs {
@@ -252,7 +252,7 @@ func wantNames(t *testing.T, got []string, want ...string) {
 func not(t *testing.T, userID, topicID string) {
 	t.Helper()
 
-	_, err := paylasilanDB.Collection(infrastructure.NotesCollection).
+	_, err := sharedDB.Collection(infrastructure.NotesCollection).
 		InsertOne(context.Background(), map[string]any{
 			"userId":  userID,
 			"topicId": topicID,

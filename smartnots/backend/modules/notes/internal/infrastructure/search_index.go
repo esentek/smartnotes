@@ -50,41 +50,6 @@ const SearchCollection = "search"
 // (ölçüldü, design → karar 3). Katlamanın tek kaynağı bu satır.
 const searchTextLanguage = "turkish"
 
-// searchDocument, bir arama satırının veritabanındaki hâli.
-//
-// Domain tipinden AYRI: domain MongoDB'yi bilmiyor, bson etiketi
-// taşımıyor (ADR-0005, ADR-0010).
-type searchDocument struct {
-	ID     bson.ObjectID `bson:"_id,omitempty"`
-	UserID string        `bson:"userId"`
-	Kind   string        `bson:"kind"`
-
-	// NoteID, OBJECTID olarak saklanıyor, hex dize olarak değil:
-	// sonuç satırı notun adını ve konu başlığını göstermek zorunda ve
-	// bu alan `notes` koleksiyonuna doğrudan bağlanıyor. Dize
-	// saklansaydı her sorguda tipi çevirmek gerekirdi.
-	NoteID bson.ObjectID `bson:"noteId"`
-
-	// SectionID, satırın hangi sayfadan türediği (ADR-0036). BOŞSA
-	// notun kendi gövdesi, yani birinci sayfa — ve boşsa ALAN HİÇ
-	// YAZILMIYOR.
-	//
-	// `omitempty` burada bir tercih değil ZORUNLULUK: var olan
-	// satırlarda bu alan yok ve Mongo'da `{sectionId: ""}` süzgeci
-	// alanı OLMAYAN belgeyle eşleşmiyor. Boş değer yazılsaydı anahtar
-	// süzgeci eski satırları bulamaz, her not gövdesi için ikinci bir
-	// satır doğardı. Aynı sebeple `anahtar()` bu alanı yalnız doluysa
-	// süzgece koyuyor — `annotationId` ile aynı kalıp.
-	SectionID string `bson:"sectionId,omitempty"`
-
-	// AnnotationID yalnız `annotation` satırlarında dolu; boşsa
-	// yazılmıyor.
-	AnnotationID string `bson:"annotationId,omitempty"`
-
-	// Text, aranan düz metin. Harfleri DEĞİŞTİRİLMEDEN saklanıyor.
-	Text string `bson:"text"`
-}
-
 // SearchIndex, arama satırlarını yazar ve arar.
 type SearchIndex struct {
 	col *mongo.Collection
@@ -330,19 +295,19 @@ func (x *SearchIndex) Put(ctx context.Context, r domain.SearchRow) error {
 	clean, err := domain.ValidateSearchRow(r)
 
 	if errors.Is(err, domain.ErrSearchRowEmpty) {
-		return x.sil(ctx, r)
+		return x.removeRow(ctx, r)
 	}
 	if err != nil {
 		return apperr.Unknown(fmt.Errorf("arama satırı doğrulanamadı: %w", err))
 	}
 
-	filtre, err := x.key(clean)
+	filter, err := x.key(clean)
 	if err != nil {
 		return err
 	}
 
 	if _, err := x.col.UpdateOne(ctx,
-		filtre,
+		filter,
 		bson.M{"$set": bson.M{"text": clean.Text}},
 		options.UpdateOne().SetUpsert(true),
 	); err != nil {
@@ -503,25 +468,29 @@ func (x *SearchIndex) PruneSectionAnnotations(
 	return nil
 }
 
-// sil, Put'un boş metinle çağrıldığı yolda satırı kaldırır.
-func (x *SearchIndex) sil(ctx context.Context, r domain.SearchRow) error {
-	filtre, err := x.key(r)
+// removeRow, Put'un boş metinle çağrıldığı yolda satırı kaldırır.
+func (x *SearchIndex) removeRow(ctx context.Context, r domain.SearchRow) error {
+	filter, err := x.key(r)
 	if err != nil {
 		return err
 	}
 
-	if _, err := x.col.DeleteOne(ctx, filtre); err != nil {
+	if _, err := x.col.DeleteOne(ctx, filter); err != nil {
 		return apperr.Unknown(fmt.Errorf("arama satırı silinemedi: %w", err))
 	}
 	return nil
 }
 
-// anahtar, bir satırı TEK BAŞINA belirleyen süzgeç.
+// key, bir satırı TEK BAŞINA belirleyen süzgeç.
 //
 // `title` ve `body` için not başına bir satır var, `annotation` için
 // açıklama başına. Açıklama kimliği süzgece girmezse aynı notun bütün
 // açıklamaları tek satıra yazılır ve birbirini ezer.
 func (x *SearchIndex) key(r domain.SearchRow) (bson.M, error) {
+	// NOT KİMLİĞİ ObjectID OLARAK yazılıyor, hex dize olarak değil:
+	// sonuç satırı notun adını ve konu başlığını göstermek zorunda ve bu
+	// alan `notes` koleksiyonuna doğrudan bağlanıyor. Dize saklansaydı her
+	// sorguda tipi çevirmek gerekirdi.
 	oid, err := bson.ObjectIDFromHex(r.NoteID)
 	if err != nil {
 		return nil, apperr.Unknown(

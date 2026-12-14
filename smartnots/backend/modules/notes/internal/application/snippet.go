@@ -61,14 +61,14 @@ func Snippet(text, query string) string {
 	return cut(text, from, SnippetRunes, from > 0, true)
 }
 
-// eslesmeKonumu, sorgunun metindeki ilk konumunu KARAKTER olarak döner;
+// matchIndex, sorgunun metindeki ilk konumunu KARAKTER olarak döner;
 // bulunamazsa -1.
 //
 // Sorgu birden çok kelimeyse ilk olarak hangisi geçiyorsa o: kullanıcı
 // "transaction içinde" aradığında metinde önce hangisi varsa parça
 // oradan başlıyor.
 func matchIndex(text, query string) int {
-	enYakin := -1
+	nearest := -1
 
 	for _, word := range strings.Fields(normalizeQuery(query)) {
 		size := strings.Index(text, word)
@@ -76,14 +76,14 @@ func matchIndex(text, query string) int {
 			continue
 		}
 		pos := utf8.RuneCountInString(text[:size])
-		if enYakin < 0 || pos < enYakin {
-			enYakin = pos
+		if nearest < 0 || pos < nearest {
+			nearest = pos
 		}
 	}
-	return enYakin
+	return nearest
 }
 
-// temizleSorgu, metin aramasının işaretlerini sorgudan çıkarır.
+// normalizeQuery, metin aramasının işaretlerini sorgudan çıkarır.
 //
 // Kullanıcı `"transaction içinde"` diye tırnaklı bir öbek arayabiliyor
 // ve `-kelime` ile bir kelimeyi dışlayabiliyor; bu işaretler metnin
@@ -102,7 +102,7 @@ func normalizeQuery(query string) string {
 	return b.String()
 }
 
-// kes, metinden karakter aralığı keser ve kelime ortasından kesmemek
+// cut, metinden karakter aralığı keser ve kelime ortasından kesmemek
 // için sınırları en yakın boşluğa çeker.
 func cut(text string, from, length int, hasBefore, hasAfter bool) string {
 	runes := []rune(text)
@@ -130,7 +130,7 @@ func cut(text string, from, length int, hasBefore, hasAfter bool) string {
 	return piece
 }
 
-// sonrakiBosluk, verilen konumdan SONRAKİ ilk boşluğun ardını döner.
+// spaceAfter, verilen konumdan SONRAKİ ilk boşluğun ardını döner.
 func spaceAfter(runes []rune, pos int) int {
 	for i := pos; i < len(runes) && i < pos+40; i++ {
 		if runes[i] == ' ' {
@@ -140,7 +140,7 @@ func spaceAfter(runes []rune, pos int) int {
 	return pos
 }
 
-// oncekiBosluk, verilen konumdan ÖNCEKİ ilk boşluğu döner.
+// spaceBefore, verilen konumdan ÖNCEKİ ilk boşluğu döner.
 func spaceBefore(runes []rune, pos, alt int) int {
 	for i := pos - 1; i > alt && i > pos-40; i-- {
 		if runes[i] == ' ' {

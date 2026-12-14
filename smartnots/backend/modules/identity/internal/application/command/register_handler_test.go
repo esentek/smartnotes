@@ -167,11 +167,11 @@ func TestRegisteringTakenEmailLeavesExistingAccountUntouched(t *testing.T) {
 	})
 	wantCode(t, err, "auth.email_taken")
 
-	sonra := e.users.get(t, "omer@example.com")
-	if sonra.PasswordHash != once.PasswordHash {
+	after := e.users.get(t, "omer@example.com")
+	if after.PasswordHash != once.PasswordHash {
 		t.Error("var olan hesabın şifresi değişti")
 	}
-	if sonra.DisplayName != once.DisplayName {
+	if after.DisplayName != once.DisplayName {
 		t.Error("var olan hesabın ismi değişti")
 	}
 	if e.users.count() != 1 {
@@ -183,7 +183,7 @@ func TestInvalidFieldsAreRejectedBeforeCodeIsConsumed(t *testing.T) {
 	cases := []struct {
 		name     string
 		req      command.RegisterRequest
-		beklenen string
+		expected string
 	}{
 		{"kısa şifre", command.RegisterRequest{
 			DisplayName: "Ömer", Email: "omer@example.com", Password: "kisa",
@@ -209,7 +209,7 @@ func TestInvalidFieldsAreRejectedBeforeCodeIsConsumed(t *testing.T) {
 			req.Code = code
 
 			_, err := e.register.Handle(context.Background(), &req)
-			wantCode(t, err, c.beklenen)
+			wantCode(t, err, c.expected)
 
 			if e.users.count() != 0 {
 				t.Error("hesap açıldı")
@@ -228,18 +228,18 @@ func TestLongPasswordIsRejectedNotTruncated(t *testing.T) {
 	// Kırpma yapılsaydı ikisi de geçerdi ve kullanıcı korunmasız kalırdı
 	// (ADR-0027 kural 42).
 	e := newEnv(true)
-	uzun := strings.Repeat("a", 73)
+	long := strings.Repeat("a", 73)
 
 	code := e.askCode(t, "omer@example.com")
 	_, err := e.register.Handle(context.Background(), &command.RegisterRequest{
 		DisplayName: "Ömer", Email: "omer@example.com",
-		Password: uzun, Code: code,
+		Password: long, Code: code,
 	})
 	wantCode(t, err, "user.invalid_password")
 
 	_, err = e.register.Handle(context.Background(), &command.RegisterRequest{
 		DisplayName: "Ömer", Email: "omer@example.com",
-		Password: uzun[:72], Code: code,
+		Password: long[:72], Code: code,
 	})
 	if err != nil {
 		t.Fatalf("72 baytlık şifre reddedildi: %v", err)
@@ -305,12 +305,12 @@ func TestPasswordResetCodeIsNotAcceptedForRegistration(t *testing.T) {
 	email := "amac@example.com"
 
 	// Yalnız ŞİFRE SIFIRLAMA kodu var; kayıt kodu hiç istenmemiş.
-	// Sahte özütleyici "ozut:" öneki koyuyor (support_test.go).
-	ozut := "ozut:123456"
+	// Sahte özütleyici "hash:" öneki koyuyor (support_test.go).
+	hash := "ozut:123456"
 	if err := e.verifications.Upsert(ctx, domain.Verification{
 		Email:     email,
 		Purpose:   domain.PurposePasswordReset,
-		CodeHash:  ozut,
+		CodeHash:  hash,
 		ExpiresAt: e.clock.Now().Add(10 * time.Minute),
 		CreatedAt: e.clock.Now(),
 	}); err != nil {

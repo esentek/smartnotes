@@ -22,7 +22,7 @@ func changeName(ctx context.Context, e *env, name string) (string, error) {
 
 func TestDisplayNameChanges(t *testing.T) {
 	e := newEnv(true)
-	ctx := hesapAc(t, e, "omer@example.com")
+	ctx := openAccount(t, e, "omer@example.com")
 
 	name, err := changeName(ctx, e, "Ömer Yıldız")
 	if err != nil {
@@ -44,7 +44,7 @@ func TestDisplayNameIsNormalized(t *testing.T) {
 	// Yanıt kullanıcının yazdığını döndürseydi istemci ekranına boşluklu
 	// hâli koyar, sayfa yenilenince değer değişirdi.
 	e := newEnv(true)
-	ctx := hesapAc(t, e, "omer@example.com")
+	ctx := openAccount(t, e, "omer@example.com")
 
 	name, err := changeName(ctx, e, "   Ömer Yıldız   ")
 	if err != nil {
@@ -57,7 +57,7 @@ func TestDisplayNameIsNormalized(t *testing.T) {
 
 func TestShortDisplayNameIsRefused(t *testing.T) {
 	e := newEnv(true)
-	ctx := hesapAc(t, e, "omer@example.com")
+	ctx := openAccount(t, e, "omer@example.com")
 
 	_, err := changeName(ctx, e, "A")
 	wantCode(t, err, "user.invalid_display_name")
@@ -65,7 +65,7 @@ func TestShortDisplayNameIsRefused(t *testing.T) {
 
 func TestLongDisplayNameIsRefused(t *testing.T) {
 	e := newEnv(true)
-	ctx := hesapAc(t, e, "omer@example.com")
+	ctx := openAccount(t, e, "omer@example.com")
 
 	_, err := changeName(ctx, e, strings.Repeat("a", 51))
 	wantCode(t, err, "user.invalid_display_name")
@@ -74,7 +74,7 @@ func TestLongDisplayNameIsRefused(t *testing.T) {
 func TestBlankDisplayNameIsRefused(t *testing.T) {
 	// Yalnız boşluktan oluşan ad, normalize edildikten sonra boş kalıyor.
 	e := newEnv(true)
-	ctx := hesapAc(t, e, "omer@example.com")
+	ctx := openAccount(t, e, "omer@example.com")
 
 	_, err := changeName(ctx, e, "     ")
 	wantCode(t, err, "user.invalid_display_name")
@@ -83,7 +83,7 @@ func TestBlankDisplayNameIsRefused(t *testing.T) {
 func TestDisplayNameWithNewlineIsRefused(t *testing.T) {
 	// Satır sonu log satırını bölüyor ve arayüzde yerleşimi bozuyor.
 	e := newEnv(true)
-	ctx := hesapAc(t, e, "omer@example.com")
+	ctx := openAccount(t, e, "omer@example.com")
 
 	_, err := changeName(ctx, e, "Ömer\nYıldız")
 	wantCode(t, err, "user.invalid_display_name")
@@ -93,31 +93,31 @@ func TestDisplayNameChangeKeepsTheSession(t *testing.T) {
 	// Şifre değiştirmeden FARKLI: ad bir kimlik doğrulama bilgisi değil,
 	// bir etiket. Oturumları düşürmek gereksiz bir ceza olurdu.
 	e := newEnv(true)
-	ctx := hesapAc(t, e, "omer@example.com")
+	ctx := openAccount(t, e, "omer@example.com")
 
-	oncesi := e.sessions.count()
+	before := e.sessions.count()
 	if _, err := changeName(ctx, e, "Ömer Yıldız"); err != nil {
 		t.Fatalf("ad değiştirilemedi: %v", err)
 	}
 
-	if sonrasi := e.sessions.count(); sonrasi != oncesi {
+	if after2 := e.sessions.count(); after2 != before {
 		t.Errorf("oturum sayısı %d -> %d; ad değişimi oturumu düşürmemeli",
-			oncesi, sonrasi)
+			before, after2)
 	}
 }
 
 func TestAnotherAccountsNameIsUntouched(t *testing.T) {
 	// Kimlik YALNIZ jetondan okunuyor; istek tipinde kullanıcı alanı yok.
 	e := newEnv(true)
-	ctx := hesapAc(t, e, "omer@example.com")
+	ctx := openAccount(t, e, "omer@example.com")
 	e.signUp(t, "baskasi@example.com", oldPassword)
 
 	if _, err := changeName(ctx, e, "Ömer Yıldız"); err != nil {
 		t.Fatalf("ad değiştirilemedi: %v", err)
 	}
 
-	oteki := e.users.get(t, "baskasi@example.com")
-	if oteki.DisplayName == "Ömer Yıldız" {
+	other := e.users.get(t, "baskasi@example.com")
+	if other.DisplayName == "Ömer Yıldız" {
 		t.Error("öteki hesabın adı değişmiş")
 	}
 }

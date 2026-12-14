@@ -43,7 +43,7 @@ func sectionFilter(oid bson.ObjectID, userID, noteID string) bson.M {
 	return bson.M{"_id": oid, "userId": userID, "noteId": noteID}
 }
 
-// aciklamaBul, bölümün bir açıklamasını döner.
+// findAnnotation, bölümün bir açıklamasını döner.
 //
 // Bölümü OKUYARAK buluyor, ayrı bir sorgu yazmıyor: `FindByID` sahiplik
 // filtresini zaten uyguluyor ve açıklamalar kaydın içinde geliyor.
@@ -82,13 +82,13 @@ func (r *SectionRepository) AddAnnotation(
 		SelectedText: selectedText,
 	}
 
-	filtre := sectionFilter(oid, userID, noteID)
-	filtre["$expr"] = bson.M{"$lt": bson.A{
+	filter := sectionFilter(oid, userID, noteID)
+	filter["$expr"] = bson.M{"$lt": bson.A{
 		bson.M{"$size": bson.M{"$ifNull": bson.A{"$annotations", bson.A{}}}},
 		domain.MaxAnnotationsPerNote,
 	}}
 
-	res, err := r.col.UpdateOne(ctx, filtre,
+	res, err := r.col.UpdateOne(ctx, filter,
 		bson.M{"$push": bson.M{"annotations": a}})
 	if err != nil {
 		return "", apperr.Unknown(fmt.Errorf("açıklama eklenemedi: %w", err))
@@ -109,7 +109,7 @@ func (r *SectionRepository) AddAnnotation(
 	return a.ID, nil
 }
 
-// aciklamaEklemeNedeni, eşleşmeyen yazmanın sebebini söyler.
+// annotationAddReason, eşleşmeyen yazmanın sebebini söyler.
 func (r *SectionRepository) annotationAddReason(
 	ctx context.Context, userID, noteID, sectionID string,
 ) error {
@@ -154,10 +154,10 @@ func (r *SectionRepository) AddTurn(
 		Payload: payload,
 	}
 
-	filtre := sectionFilter(oid, userID, noteID)
-	filtre["annotations.id"] = annotationID
+	filter := sectionFilter(oid, userID, noteID)
+	filter["annotations.id"] = annotationID
 
-	res, err := r.col.UpdateOne(ctx, filtre,
+	res, err := r.col.UpdateOne(ctx, filter,
 		bson.M{"$push": bson.M{"annotations.$[a].turns": t}},
 		options.UpdateOne().SetArrayFilters(
 			[]any{bson.M{"a.id": annotationID}}),
@@ -195,10 +195,10 @@ func (r *SectionRepository) UpdateTurn(
 		return application.ErrTurnNotFound()
 	}
 
-	filtre := sectionFilter(oid, userID, noteID)
-	filtre["annotations.id"] = annotationID
+	filter := sectionFilter(oid, userID, noteID)
+	filter["annotations.id"] = annotationID
 
-	res, err := r.col.UpdateOne(ctx, filtre,
+	res, err := r.col.UpdateOne(ctx, filter,
 		bson.M{"$set": bson.M{
 			"annotations.$[a].turns.$[t].payload": payload,
 		}},
@@ -238,10 +238,10 @@ func (r *SectionRepository) DeleteTurn(
 		return application.ErrTurnNotFound()
 	}
 
-	filtre := sectionFilter(oid, userID, noteID)
-	filtre["annotations.id"] = annotationID
+	filter := sectionFilter(oid, userID, noteID)
+	filter["annotations.id"] = annotationID
 
-	res, err := r.col.UpdateOne(ctx, filtre,
+	res, err := r.col.UpdateOne(ctx, filter,
 		bson.M{"$pull": bson.M{
 			"annotations.$[a].turns": bson.M{"id": turnID},
 		}},
@@ -295,10 +295,10 @@ func (r *SectionRepository) AddTag(
 		return application.ErrTooManyTags()
 	}
 
-	filtre := sectionFilter(oid, userID, noteID)
-	filtre["annotations.id"] = annotationID
+	filter := sectionFilter(oid, userID, noteID)
+	filter["annotations.id"] = annotationID
 
-	res, err := r.col.UpdateOne(ctx, filtre,
+	res, err := r.col.UpdateOne(ctx, filter,
 		bson.M{"$push": bson.M{"annotations.$[a].tags": tag}},
 		options.UpdateOne().SetArrayFilters(
 			[]any{bson.M{"a.id": annotationID}}),
@@ -328,10 +328,10 @@ func (r *SectionRepository) RemoveTag(
 		return application.ErrSectionNotFound()
 	}
 
-	filtre := sectionFilter(oid, userID, noteID)
-	filtre["annotations.id"] = annotationID
+	filter := sectionFilter(oid, userID, noteID)
+	filter["annotations.id"] = annotationID
 
-	res, err := r.col.UpdateOne(ctx, filtre,
+	res, err := r.col.UpdateOne(ctx, filter,
 		bson.M{"$pull": bson.M{"annotations.$[a].tags": tag}},
 		options.UpdateOne().SetArrayFilters(
 			[]any{bson.M{"a.id": annotationID}}),
@@ -364,11 +364,11 @@ func (r *SectionRepository) SetFormTurn(
 		return "", err
 	}
 
-	filtre := sectionFilter(oid, userID, noteID)
-	filtre["annotations.id"] = annotationID
+	filter := sectionFilter(oid, userID, noteID)
+	filter["annotations.id"] = annotationID
 
 	if current := domain.FormTurn(a); current != nil {
-		res, err := r.col.UpdateOne(ctx, filtre,
+		res, err := r.col.UpdateOne(ctx, filter,
 			bson.M{"$set": bson.M{
 				"annotations.$[a].turns.$[t].form": form,
 			}},
@@ -400,7 +400,7 @@ func (r *SectionRepository) SetFormTurn(
 		Form: &form,
 	}
 
-	res, err := r.col.UpdateOne(ctx, filtre,
+	res, err := r.col.UpdateOne(ctx, filter,
 		bson.M{"$push": bson.M{"annotations.$[a].turns": t}},
 		options.UpdateOne().SetArrayFilters([]any{bson.M{"a.id": annotationID}}),
 	)
@@ -430,10 +430,10 @@ func (r *SectionRepository) SetPartOrder(
 		return application.ErrSectionNotFound()
 	}
 
-	filtre := sectionFilter(oid, userID, noteID)
-	filtre["annotations.id"] = annotationID
+	filter := sectionFilter(oid, userID, noteID)
+	filter["annotations.id"] = annotationID
 
-	res, err := r.col.UpdateOne(ctx, filtre,
+	res, err := r.col.UpdateOne(ctx, filter,
 		bson.M{"$set": bson.M{"annotations.$[a].partOrder": order}},
 		options.UpdateOne().SetArrayFilters([]any{bson.M{"a.id": annotationID}}),
 	)

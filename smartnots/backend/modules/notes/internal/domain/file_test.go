@@ -14,10 +14,10 @@ import (
 // İstemcinin söylediğine bakılsaydı bir betik dosyası `image/png` diye
 // gönderilip diske yazılabilirdi.
 func TestSniffReadsTypeFromContent(t *testing.T) {
-	durumlar := []struct {
-		name    string
-		head    []byte
-		beklgen string
+	cases := []struct {
+		name     string
+		head     []byte
+		expected string
 	}{
 		{"png", []byte{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0}, domain.MimePNG},
 		{"jpeg", []byte{0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0}, domain.MimeJPEG},
@@ -36,10 +36,10 @@ func TestSniffReadsTypeFromContent(t *testing.T) {
 		{"sahte webp", []byte("RIFF\x00\x00\x00\x00WAVEfmt "), ""},
 	}
 
-	for _, d := range durumlar {
+	for _, d := range cases {
 		t.Run(d.name, func(t *testing.T) {
-			if got := domain.SniffImageMime(d.head); got != d.beklgen {
-				t.Errorf("tip %q, beklenen %q", got, d.beklgen)
+			if got := domain.SniffImageMime(d.head); got != d.expected {
+				t.Errorf("tip %q, beklenen %q", got, d.expected)
 			}
 		})
 	}
@@ -62,7 +62,7 @@ func TestSrcRoundTrip(t *testing.T) {
 // `<img src="https://baskasite/takip.gif">` taşıyan bir gövdeyi kabul
 // eder ve her not açılışında o siteye istek giderdi (ADR-0020).
 func TestForeignSrcIsRejected(t *testing.T) {
-	kotu := []string{
+	bad := []string{
 		"https://baskasite.com/takip.gif",
 		"http://localhost/api/v1/files/6512a1b2c3d4e5f6a7b8c9d0",
 		"//baskasite.com/x.png",
@@ -74,7 +74,7 @@ func TestForeignSrcIsRejected(t *testing.T) {
 		"",
 	}
 
-	for _, k := range kotu {
+	for _, k := range bad {
 		if got := domain.FileIDFromSrc(k); got != "" {
 			t.Errorf("%q kabul edildi (kimlik %q) — reddedilmeliydi", k, got)
 		}
@@ -87,13 +87,13 @@ func TestForeignSrcIsRejected(t *testing.T) {
 // Bu, beyaz listenin hotlink'e açılmasını engelleyen son durak:
 // istemci bir şekilde böyle bir düğüm gönderse bile kaydedilmiyor.
 func TestSanitizeDropsForeignImage(t *testing.T) {
-	bizim := domain.FileSrc("6512a1b2c3d4e5f6a7b8c9d0")
+	ours := domain.FileSrc("6512a1b2c3d4e5f6a7b8c9d0")
 
 	d := domain.Document{
 		Type: "doc",
 		Content: []domain.Node{
 			{Type: "image", Attrs: &domain.NodeAttrs{Src: "https://baskasite/x.png"}},
-			{Type: "image", Attrs: &domain.NodeAttrs{Src: bizim, Alt: "şema"}},
+			{Type: "image", Attrs: &domain.NodeAttrs{Src: ours, Alt: "şema"}},
 			{Type: "image"},
 		},
 	}
@@ -106,8 +106,8 @@ func TestSanitizeDropsForeignImage(t *testing.T) {
 	if len(clean.Content) != 1 {
 		t.Fatalf("%d düğüm kaldı, beklenen 1", len(clean.Content))
 	}
-	if clean.Content[0].Attrs.Src != bizim {
-		t.Errorf("kalan adres %q, beklenen %q", clean.Content[0].Attrs.Src, bizim)
+	if clean.Content[0].Attrs.Src != ours {
+		t.Errorf("kalan adres %q, beklenen %q", clean.Content[0].Attrs.Src, ours)
 	}
 	if clean.Content[0].Attrs.Alt != "şema" {
 		t.Errorf("alt metin kayboldu: %q", clean.Content[0].Attrs.Alt)
@@ -132,12 +132,12 @@ func TestExtensionComesFromType(t *testing.T) {
 // zaten bozuk, onun sayısını "düzeltmek" uydurma bir boyut üretmek
 // olurdu. Nitelik düşünce resim varsayılan boyutta çiziliyor.
 func TestImageWidthIsValidated(t *testing.T) {
-	bizim := domain.FileSrc("6512a1b2c3d4e5f6a7b8c9d0")
+	ours := domain.FileSrc("6512a1b2c3d4e5f6a7b8c9d0")
 
-	durumlar := []struct {
-		name    string
-		genis   int
-		beklgen int
+	cases := []struct {
+		name     string
+		wide     int
+		expected int
 	}{
 		{"alt sınır", domain.MinImageWidth, domain.MinImageWidth},
 		{"üst sınır", domain.MaxImageWidth, domain.MaxImageWidth},
@@ -150,13 +150,13 @@ func TestImageWidthIsValidated(t *testing.T) {
 		{"saçma", 100000, 0},
 	}
 
-	for _, d := range durumlar {
+	for _, d := range cases {
 		t.Run(d.name, func(t *testing.T) {
 			clean, err := domain.SanitizeDocument(domain.Document{
 				Type: "doc",
 				Content: []domain.Node{{
 					Type:  "image",
-					Attrs: &domain.NodeAttrs{Src: bizim, Width: d.genis},
+					Attrs: &domain.NodeAttrs{Src: ours, Width: d.wide},
 				}},
 			})
 			if err != nil {
@@ -170,8 +170,8 @@ func TestImageWidthIsValidated(t *testing.T) {
 			if clean.Content[0].Attrs != nil {
 				got = clean.Content[0].Attrs.Width
 			}
-			if got != d.beklgen {
-				t.Errorf("genişlik %d, beklenen %d", got, d.beklgen)
+			if got != d.expected {
+				t.Errorf("genişlik %d, beklenen %d", got, d.expected)
 			}
 		})
 	}
@@ -182,14 +182,14 @@ func TestImageWidthIsValidated(t *testing.T) {
 // Hizalama resme ÖZEL bir nitelik değil: metin hizalamasının aynısı.
 // Ayrı bir nitelik uydurmak, aynı şeyi iki yerde doğrulamak olurdu.
 func TestImageAlignmentSurvives(t *testing.T) {
-	bizim := domain.FileSrc("6512a1b2c3d4e5f6a7b8c9d0")
+	ours := domain.FileSrc("6512a1b2c3d4e5f6a7b8c9d0")
 
 	for _, align := range []string{"left", "center", "right"} {
 		clean, err := domain.SanitizeDocument(domain.Document{
 			Type: "doc",
 			Content: []domain.Node{{
 				Type:  "image",
-				Attrs: &domain.NodeAttrs{Src: bizim, TextAlign: align},
+				Attrs: &domain.NodeAttrs{Src: ours, TextAlign: align},
 			}},
 		})
 		if err != nil {
@@ -206,7 +206,7 @@ func TestImageAlignmentSurvives(t *testing.T) {
 		Type: "doc",
 		Content: []domain.Node{{
 			Type:  "image",
-			Attrs: &domain.NodeAttrs{Src: bizim, TextAlign: "float:left"},
+			Attrs: &domain.NodeAttrs{Src: ours, TextAlign: "float:left"},
 		}},
 	})
 	if clean.Content[0].Attrs.TextAlign != "" {

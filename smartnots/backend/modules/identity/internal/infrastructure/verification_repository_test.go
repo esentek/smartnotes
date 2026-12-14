@@ -15,12 +15,12 @@ import (
 
 func newVerificationRepo(t *testing.T) *infrastructure.VerificationRepository {
 	t.Helper()
-	db := veritabani(t)
-	indexleriKur(t, db, infrastructure.VerificationIndexes())
+	db := database(t)
+	ensureIndexes(t, db, infrastructure.VerificationIndexes())
 	return infrastructure.NewVerificationRepository(db)
 }
 
-func ornekDogrulama(email, hash string) domain.Verification {
+func sampleVerification(email, hash string) domain.Verification {
 	return domain.Verification{
 		Email:     email,
 		Purpose:   domain.PurposeRegister,
@@ -35,7 +35,7 @@ func TestVerificationRoundTrip(t *testing.T) {
 	r := newVerificationRepo(t)
 	ctx := context.Background()
 
-	if err := r.Upsert(ctx, ornekDogrulama("omer@example.com", "ozut-1")); err != nil {
+	if err := r.Upsert(ctx, sampleVerification("omer@example.com", "ozut-1")); err != nil {
 		t.Fatalf("kayıt yazılamadı: %v", err)
 	}
 
@@ -58,14 +58,14 @@ func TestOnlyOneRecordPerEmail(t *testing.T) {
 	r := newVerificationRepo(t)
 	ctx := context.Background()
 
-	if err := r.Upsert(ctx, ornekDogrulama("omer@example.com", "ozut-1")); err != nil {
+	if err := r.Upsert(ctx, sampleVerification("omer@example.com", "ozut-1")); err != nil {
 		t.Fatalf("birinci kayıt: %v", err)
 	}
-	if err := r.Upsert(ctx, ornekDogrulama("omer@example.com", "ozut-2")); err != nil {
+	if err := r.Upsert(ctx, sampleVerification("omer@example.com", "ozut-2")); err != nil {
 		t.Fatalf("ikinci kayıt: %v", err)
 	}
 
-	n, err := paylasilanDB.Collection(infrastructure.VerificationsCollection).
+	n, err := sharedDB.Collection(infrastructure.VerificationsCollection).
 		CountDocuments(ctx, map[string]any{})
 	if err != nil {
 		t.Fatalf("sayılamadı: %v", err)
@@ -89,7 +89,7 @@ func TestNewCodeResetsTheAttemptCounter(t *testing.T) {
 	r := newVerificationRepo(t)
 	ctx := context.Background()
 
-	if err := r.Upsert(ctx, ornekDogrulama("omer@example.com", "ozut-1")); err != nil {
+	if err := r.Upsert(ctx, sampleVerification("omer@example.com", "ozut-1")); err != nil {
 		t.Fatalf("birinci kayıt: %v", err)
 	}
 	for i := 0; i < 3; i++ {
@@ -97,7 +97,7 @@ func TestNewCodeResetsTheAttemptCounter(t *testing.T) {
 			t.Fatalf("sayaç arttırılamadı: %v", err)
 		}
 	}
-	if err := r.Upsert(ctx, ornekDogrulama("omer@example.com", "ozut-2")); err != nil {
+	if err := r.Upsert(ctx, sampleVerification("omer@example.com", "ozut-2")); err != nil {
 		t.Fatalf("ikinci kayıt: %v", err)
 	}
 
@@ -116,7 +116,7 @@ func TestAttemptCounterIncrementsAtomically(t *testing.T) {
 	r := newVerificationRepo(t)
 	ctx := context.Background()
 
-	if err := r.Upsert(ctx, ornekDogrulama("omer@example.com", "ozut-1")); err != nil {
+	if err := r.Upsert(ctx, sampleVerification("omer@example.com", "ozut-1")); err != nil {
 		t.Fatalf("kayıt yazılamadı: %v", err)
 	}
 	for i := 1; i <= 5; i++ {
@@ -139,7 +139,7 @@ func TestVerificationDeleteIsIdempotent(t *testing.T) {
 	r := newVerificationRepo(t)
 	ctx := context.Background()
 
-	if err := r.Upsert(ctx, ornekDogrulama("omer@example.com", "ozut-1")); err != nil {
+	if err := r.Upsert(ctx, sampleVerification("omer@example.com", "ozut-1")); err != nil {
 		t.Fatalf("kayıt yazılamadı: %v", err)
 	}
 	if err := r.Delete(ctx, "omer@example.com", domain.PurposeRegister); err != nil {
@@ -163,8 +163,8 @@ func TestIncrementOnMissingRecordIsNotFound(t *testing.T) {
 }
 
 func TestVerificationTTLIndexIsCreated(t *testing.T) {
-	db := veritabani(t)
-	indexleriKur(t, db, infrastructure.VerificationIndexes())
+	db := database(t)
+	ensureIndexes(t, db, infrastructure.VerificationIndexes())
 
 	cur, err := db.Collection(infrastructure.VerificationsCollection).
 		Indexes().List(context.Background())
@@ -197,17 +197,17 @@ func TestExpiredVerificationIsStillReturned(t *testing.T) {
 	r := newVerificationRepo(t)
 	ctx := context.Background()
 
-	v := ornekDogrulama("omer@example.com", "ozut-1")
+	v := sampleVerification("omer@example.com", "ozut-1")
 	v.ExpiresAt = testAni.Add(-time.Minute)
 	if err := r.Upsert(ctx, v); err != nil {
 		t.Fatalf("kayıt yazılamadı: %v", err)
 	}
 
-	bulunan, err := r.Find(ctx, "omer@example.com", domain.PurposeRegister)
+	found, err := r.Find(ctx, "omer@example.com", domain.PurposeRegister)
 	if err != nil {
 		t.Fatalf("süresi geçmiş kayıt depodan dönmedi: %v", err)
 	}
-	if bulunan.CanAttempt(testAni, 5) {
+	if found.CanAttempt(testAni, 5) {
 		t.Error("süresi geçmiş kayıt deneme kabul etti")
 	}
 }
@@ -220,14 +220,14 @@ func TestPurposesDoNotShareARecord(t *testing.T) {
 	ctx := context.Background()
 	email := "amac@ornek.test"
 
-	entry := ornekDogrulama(email, "kayit-ozutu")
-	sifirlama := ornekDogrulama(email, "sifirlama-ozutu")
-	sifirlama.Purpose = domain.PurposePasswordReset
+	entry := sampleVerification(email, "kayit-ozutu")
+	reset := sampleVerification(email, "sifirlama-ozutu")
+	reset.Purpose = domain.PurposePasswordReset
 
 	if err := r.Upsert(ctx, entry); err != nil {
 		t.Fatalf("kayıt kodu yazılamadı: %v", err)
 	}
-	if err := r.Upsert(ctx, sifirlama); err != nil {
+	if err := r.Upsert(ctx, reset); err != nil {
 		t.Fatalf("sıfırlama kodu yazılamadı: %v", err)
 	}
 
@@ -255,14 +255,14 @@ func TestNewCodeOnlyKillsItsOwnPurpose(t *testing.T) {
 	ctx := context.Background()
 	email := "amac2@ornek.test"
 
-	sifirlama := ornekDogrulama(email, "duran-sifirlama")
-	sifirlama.Purpose = domain.PurposePasswordReset
-	if err := r.Upsert(ctx, sifirlama); err != nil {
+	reset := sampleVerification(email, "duran-sifirlama")
+	reset.Purpose = domain.PurposePasswordReset
+	if err := r.Upsert(ctx, reset); err != nil {
 		t.Fatal(err)
 	}
 
 	// Aynı adres için KAYIT kodu isteniyor.
-	if err := r.Upsert(ctx, ornekDogrulama(email, "yeni-kayit")); err != nil {
+	if err := r.Upsert(ctx, sampleVerification(email, "yeni-kayit")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -280,12 +280,12 @@ func TestDeleteOnlyRemovesItsOwnPurpose(t *testing.T) {
 	ctx := context.Background()
 	email := "amac3@ornek.test"
 
-	sifirlama := ornekDogrulama(email, "kalacak")
-	sifirlama.Purpose = domain.PurposePasswordReset
-	if err := r.Upsert(ctx, sifirlama); err != nil {
+	reset := sampleVerification(email, "kalacak")
+	reset.Purpose = domain.PurposePasswordReset
+	if err := r.Upsert(ctx, reset); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Upsert(ctx, ornekDogrulama(email, "gidecek")); err != nil {
+	if err := r.Upsert(ctx, sampleVerification(email, "gidecek")); err != nil {
 		t.Fatal(err)
 	}
 

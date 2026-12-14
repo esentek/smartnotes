@@ -9,42 +9,42 @@ import (
 	"smartnots/modules/identity/internal/domain"
 )
 
-// simdi, testlerin sabit başlangıç anı. Gerçek saat kullanılmıyor: zamana
+// now, testlerin sabit başlangıç anı. Gerçek saat kullanılmıyor: zamana
 // bağlı bir test gerçek saatle ya yavaş ya kırılgan olur (ADR-0019).
-var simdi = time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+var now = time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
 
-func aktifOturum() domain.Session {
+func activeSession() domain.Session {
 	return domain.Session{
 		ID:        "ozut",
 		UserID:    "kullanici-1",
 		FamilyID:  "aile-1",
-		ExpiresAt: simdi.Add(time.Hour),
-		CreatedAt: simdi,
+		ExpiresAt: now.Add(time.Hour),
+		CreatedAt: now,
 	}
 }
 
 func TestFreshSessionIsUsable(t *testing.T) {
-	if !aktifOturum().IsUsable(simdi) {
+	if !activeSession().IsUsable(now) {
 		t.Error("yeni oturum kullanılamaz sayıldı")
 	}
 }
 
 func TestExpiredSessionIsNotUsable(t *testing.T) {
-	s := aktifOturum()
+	s := activeSession()
 
 	// Sahte saati ileri sarıyoruz; gerçek süre beklenmiyor.
-	sonra := simdi.Add(2 * time.Hour)
+	after := now.Add(2 * time.Hour)
 
-	if !s.IsExpired(sonra) {
+	if !s.IsExpired(after) {
 		t.Error("süresi geçmiş oturum geçerli sayıldı")
 	}
-	if s.IsUsable(sonra) {
+	if s.IsUsable(after) {
 		t.Error("süresi geçmiş oturum kullanılabilir sayıldı")
 	}
 }
 
 func TestSessionExpiresExactlyAtDeadline(t *testing.T) {
-	s := aktifOturum()
+	s := activeSession()
 
 	// Sınır anı: ExpiresAt'in KENDİSİ geçmiş sayılıyor. Aksi hâlde jeton
 	// sınırda bir an daha yaşardı.
@@ -57,14 +57,14 @@ func TestSessionExpiresExactlyAtDeadline(t *testing.T) {
 }
 
 func TestUsedSessionIsNotUsable(t *testing.T) {
-	s := aktifOturum()
-	kullanildi := simdi.Add(time.Minute)
-	s.UsedAt = &kullanildi
+	s := activeSession()
+	used := now.Add(time.Minute)
+	s.UsedAt = &used
 
 	if !s.IsUsed() {
 		t.Error("işaretli oturum kullanılmamış sayıldı")
 	}
-	if s.IsUsable(simdi.Add(2 * time.Minute)) {
+	if s.IsUsable(now.Add(2 * time.Minute)) {
 		t.Error("işaretli oturum kullanılabilir sayıldı")
 	}
 }
@@ -74,23 +74,23 @@ func TestUsedAndExpiredAreSeparateQuestions(t *testing.T) {
 	// ise hırsızlık işareti ve bütün oturumları düşürüyor (ADR-0029). İki
 	// durumun aynı cevaba karışması, hırsızlığı sıradan sönme gibi
 	// göstermek demek olurdu.
-	expired := aktifOturum()
-	sonra := expired.ExpiresAt.Add(time.Minute)
+	expired := activeSession()
+	after := expired.ExpiresAt.Add(time.Minute)
 
 	if expired.IsUsed() {
 		t.Error("yalnız süresi geçmiş oturum kullanılmış sayıldı")
 	}
 
-	kullanilmis := aktifOturum()
-	an := simdi
-	kullanilmis.UsedAt = &an
+	alreadyUsed := activeSession()
+	an := now
+	alreadyUsed.UsedAt = &an
 
-	if kullanilmis.IsExpired(simdi) {
+	if alreadyUsed.IsExpired(now) {
 		t.Error("yalnız kullanılmış oturum süresi geçmiş sayıldı")
 	}
 
 	// İkisi de kullanılamaz, ama farklı sebeplerle.
-	if expired.IsUsable(sonra) || kullanilmis.IsUsable(simdi) {
+	if expired.IsUsable(after) || alreadyUsed.IsUsable(now) {
 		t.Error("iki durumdan biri kullanılabilir sayıldı")
 	}
 }

@@ -101,25 +101,25 @@ func TestModuleProvidesIndexSets(t *testing.T) {
 		t.Fatal("modül hiç index seti vermedi")
 	}
 
-	beklenen := map[string]bool{
+	expected := map[string]bool{
 		"users":               false,
 		"sessions":            false,
 		"email_verifications": false,
 	}
 	total := 0
 	for _, set := range m.Indexes {
-		if _, ok := beklenen[set.Collection]; !ok {
+		if _, ok := expected[set.Collection]; !ok {
 			t.Errorf("beklenmeyen koleksiyon: %q", set.Collection)
 			continue
 		}
-		beklenen[set.Collection] = true
+		expected[set.Collection] = true
 		if len(set.Models) == 0 {
 			t.Errorf("%q koleksiyonunun index listesi boş", set.Collection)
 		}
 		total += len(set.Models)
 	}
-	for name, bulundu := range beklenen {
-		if !bulundu {
+	for name, found := range expected {
+		if !found {
 			t.Errorf("%q koleksiyonunun index seti yok", name)
 		}
 	}

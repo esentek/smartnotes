@@ -15,27 +15,27 @@ func TestCreateStoresEveryField(t *testing.T) {
 	r, _ := store(t)
 	ctx := context.Background()
 
-	yazilim := ekle(t, r, kullanici, "", "Yazılım")
-	mimari := ekle(t, r, kullanici, yazilim, "Mimari", yazilim)
+	software := add(t, r, user, "", "Yazılım")
+	architecture := add(t, r, user, software, "Mimari", software)
 
-	got, err := r.FindByID(ctx, kullanici, mimari)
+	got, err := r.FindByID(ctx, user, architecture)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
 
-	if got.ID != mimari {
+	if got.ID != architecture {
 		t.Errorf("kimlik %q", got.ID)
 	}
-	if got.UserID != kullanici {
+	if got.UserID != user {
 		t.Errorf("kullanıcı %q", got.UserID)
 	}
-	if got.ParentID != yazilim {
+	if got.ParentID != software {
 		t.Errorf("üst başlık %q", got.ParentID)
 	}
 	if got.Name != "Mimari" {
 		t.Errorf("ad %q", got.Name)
 	}
-	wantPath(t, r, kullanici, mimari, "Mimari", yazilim)
+	wantPath(t, r, user, architecture, "Mimari", software)
 }
 
 // TestRootTopicHasEmptyChain, kök konu başlığının ata zincirinin boş
@@ -46,9 +46,9 @@ func TestCreateStoresEveryField(t *testing.T) {
 func TestRootTopicHasEmptyChain(t *testing.T) {
 	r, _ := store(t)
 
-	id := ekle(t, r, kullanici, "", "Yazılım")
+	id := add(t, r, user, "", "Yazılım")
 
-	got, err := r.FindByID(context.Background(), kullanici, id)
+	got, err := r.FindByID(context.Background(), user, id)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
@@ -66,9 +66,9 @@ func TestTurkishCharactersSurviveTheRoundTrip(t *testing.T) {
 	r, _ := store(t)
 
 	name := "Çağrışımlar ve Öğrenme İlkeleri ŞŞğĞıIİüÜöÖ"
-	id := ekle(t, r, kullanici, "", name)
+	id := add(t, r, user, "", name)
 
-	got, err := r.FindByID(context.Background(), kullanici, id)
+	got, err := r.FindByID(context.Background(), user, id)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
@@ -85,9 +85,9 @@ func TestTurkishCharactersSurviveTheRoundTrip(t *testing.T) {
 func TestFindByIDRequiresTheOwner(t *testing.T) {
 	r, _ := store(t)
 
-	baskasinin := ekle(t, r, digeri, "", "Onun Konu başlığını")
+	someoneElses := add(t, r, theOther, "", "Onun Konu başlığını")
 
-	_, err := r.FindByID(context.Background(), kullanici, baskasinin)
+	_, err := r.FindByID(context.Background(), user, someoneElses)
 	wantCode(t, err, "topic.not_found")
 }
 
@@ -100,8 +100,8 @@ func TestMalformedIDIsNotFound(t *testing.T) {
 	r, _ := store(t)
 	ctx := context.Background()
 
-	for _, bozuk := range []string{"", "abc", "123", "zzzzzzzzzzzzzzzzzzzzzzzz"} {
-		_, err := r.FindByID(ctx, kullanici, bozuk)
+	for _, broken := range []string{"", "abc", "123", "zzzzzzzzzzzzzzzzzzzzzzzz"} {
+		_, err := r.FindByID(ctx, user, broken)
 		wantCode(t, err, "topic.not_found")
 	}
 }
@@ -111,12 +111,12 @@ func TestMalformedIDIsNotFound(t *testing.T) {
 func TestListReturnsOnlyOwnTopicsSortedByName(t *testing.T) {
 	r, _ := store(t)
 
-	ekle(t, r, kullanici, "", "Yazılım")
-	ekle(t, r, kullanici, "", "Spor")
-	ekle(t, r, kullanici, "", "Müzik")
-	ekle(t, r, digeri, "", "Onun Konu başlığını")
+	add(t, r, user, "", "Yazılım")
+	add(t, r, user, "", "Spor")
+	add(t, r, user, "", "Müzik")
+	add(t, r, theOther, "", "Onun Konu başlığını")
 
-	got, err := r.ListByUser(context.Background(), kullanici)
+	got, err := r.ListByUser(context.Background(), user)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
@@ -128,7 +128,7 @@ func TestListReturnsOnlyOwnTopicsSortedByName(t *testing.T) {
 func TestListOfEmptyNotebookIsEmptySlice(t *testing.T) {
 	r, _ := store(t)
 
-	got, err := r.ListByUser(context.Background(), kullanici)
+	got, err := r.ListByUser(context.Background(), user)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
@@ -145,12 +145,12 @@ func TestListOfEmptyNotebookIsEmptySlice(t *testing.T) {
 func TestSubtreeIncludesSelfAndAllDescendants(t *testing.T) {
 	r, _ := store(t)
 
-	a := ekle(t, r, kullanici, "", "A")
-	b := ekle(t, r, kullanici, a, "B", a)
-	c := ekle(t, r, kullanici, b, "C", a, b)
-	ekle(t, r, kullanici, c, "D", a, b, c)
+	a := add(t, r, user, "", "A")
+	b := add(t, r, user, a, "B", a)
+	c := add(t, r, user, b, "C", a, b)
+	add(t, r, user, c, "D", a, b, c)
 
-	got, err := r.Subtree(context.Background(), kullanici, a)
+	got, err := r.Subtree(context.Background(), user, a)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
@@ -162,12 +162,12 @@ func TestSubtreeIncludesSelfAndAllDescendants(t *testing.T) {
 func TestSubtreeExcludesSiblingBranches(t *testing.T) {
 	r, _ := store(t)
 
-	yazilim := ekle(t, r, kullanici, "", "Yazılım")
-	mimari := ekle(t, r, kullanici, yazilim, "Mimari", yazilim)
-	ekle(t, r, kullanici, mimari, "DDD", yazilim, mimari)
-	ekle(t, r, kullanici, yazilim, "Go", yazilim)
+	software := add(t, r, user, "", "Yazılım")
+	architecture := add(t, r, user, software, "Mimari", software)
+	add(t, r, user, architecture, "DDD", software, architecture)
+	add(t, r, user, software, "Go", software)
 
-	got, err := r.Subtree(context.Background(), kullanici, mimari)
+	got, err := r.Subtree(context.Background(), user, architecture)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
@@ -183,10 +183,10 @@ func TestSubtreeExcludesSiblingBranches(t *testing.T) {
 func TestSubtreeOfLeafIsItself(t *testing.T) {
 	r, _ := store(t)
 
-	yazilim := ekle(t, r, kullanici, "", "Yazılım")
-	ddd := ekle(t, r, kullanici, yazilim, "DDD", yazilim)
+	software := add(t, r, user, "", "Yazılım")
+	ddd := add(t, r, user, software, "DDD", software)
 
-	got, err := r.Subtree(context.Background(), kullanici, ddd)
+	got, err := r.Subtree(context.Background(), user, ddd)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
@@ -198,10 +198,10 @@ func TestSubtreeOfLeafIsItself(t *testing.T) {
 func TestSubtreeOfAnotherAccountIsNotFound(t *testing.T) {
 	r, _ := store(t)
 
-	baskasinin := ekle(t, r, digeri, "", "Onun")
-	ekle(t, r, digeri, baskasinin, "Onun Altı", baskasinin)
+	someoneElses := add(t, r, theOther, "", "Onun")
+	add(t, r, theOther, someoneElses, "Onun Altı", someoneElses)
 
-	_, err := r.Subtree(context.Background(), kullanici, baskasinin)
+	_, err := r.Subtree(context.Background(), user, someoneElses)
 	wantCode(t, err, "topic.not_found")
 }
 
@@ -210,13 +210,13 @@ func TestSubtreeOfAnotherAccountIsNotFound(t *testing.T) {
 func TestSubtreeNeverCrossesAccounts(t *testing.T) {
 	r, _ := store(t)
 
-	myRoot := ekle(t, r, kullanici, "", "Kök")
-	ekle(t, r, kullanici, myRoot, "Benim Alt", myRoot)
+	myRoot := add(t, r, user, "", "Kök")
+	add(t, r, user, myRoot, "Benim Alt", myRoot)
 
-	theirRoot := ekle(t, r, digeri, "", "Kök")
-	ekle(t, r, digeri, theirRoot, "Onun Alt", theirRoot)
+	theirRoot := add(t, r, theOther, "", "Kök")
+	add(t, r, theOther, theirRoot, "Onun Alt", theirRoot)
 
-	got, err := r.Subtree(context.Background(), kullanici, myRoot)
+	got, err := r.Subtree(context.Background(), user, myRoot)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
@@ -229,24 +229,24 @@ func TestRenameChangesOnlyTheName(t *testing.T) {
 	r, _ := store(t)
 	ctx := context.Background()
 
-	yazilim := ekle(t, r, kullanici, "", "Yazılım")
-	mimari := ekle(t, r, kullanici, yazilim, "Mimari", yazilim)
+	software := add(t, r, user, "", "Yazılım")
+	architecture := add(t, r, user, software, "Mimari", software)
 
-	if err := r.Rename(ctx, kullanici, mimari, "Yazılım Mimarisi"); err != nil {
+	if err := r.Rename(ctx, user, architecture, "Yazılım Mimarisi"); err != nil {
 		t.Fatalf("adlandırılamadı: %v", err)
 	}
 
-	got, err := r.FindByID(ctx, kullanici, mimari)
+	got, err := r.FindByID(ctx, user, architecture)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
 	if got.Name != "Yazılım Mimarisi" {
 		t.Errorf("ad %q", got.Name)
 	}
-	if got.ParentID != yazilim {
+	if got.ParentID != software {
 		t.Errorf("üst başlık değişti: %q", got.ParentID)
 	}
-	wantPath(t, r, kullanici, mimari, "Mimari", yazilim)
+	wantPath(t, r, user, architecture, "Mimari", software)
 }
 
 // TestRenameOfAnotherAccountIsNotFound, başka hesabın konu başlığının
@@ -255,12 +255,12 @@ func TestRenameOfAnotherAccountIsNotFound(t *testing.T) {
 	r, _ := store(t)
 	ctx := context.Background()
 
-	baskasinin := ekle(t, r, digeri, "", "Onun")
+	someoneElses := add(t, r, theOther, "", "Onun")
 
-	err := r.Rename(ctx, kullanici, baskasinin, "Ele geçirildi")
+	err := r.Rename(ctx, user, someoneElses, "Ele geçirildi")
 	wantCode(t, err, "topic.not_found")
 
-	got, err := r.FindByID(ctx, digeri, baskasinin)
+	got, err := r.FindByID(ctx, theOther, someoneElses)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
@@ -275,17 +275,17 @@ func TestDeleteRemovesOnlyTheTopic(t *testing.T) {
 	r, _ := store(t)
 	ctx := context.Background()
 
-	yazilim := ekle(t, r, kullanici, "", "Yazılım")
-	spor := ekle(t, r, kullanici, "", "Spor")
+	software := add(t, r, user, "", "Yazılım")
+	spor := add(t, r, user, "", "Spor")
 
-	if err := r.Delete(ctx, kullanici, yazilim); err != nil {
+	if err := r.Delete(ctx, user, software); err != nil {
 		t.Fatalf("silinemedi: %v", err)
 	}
 
-	if _, err := r.FindByID(ctx, kullanici, yazilim); err == nil {
+	if _, err := r.FindByID(ctx, user, software); err == nil {
 		t.Error("konu başlığı silinmedi")
 	}
-	if _, err := r.FindByID(ctx, kullanici, spor); err != nil {
+	if _, err := r.FindByID(ctx, user, spor); err != nil {
 		t.Errorf("başka konu başlığı silindi: %v", err)
 	}
 }
@@ -296,12 +296,12 @@ func TestDeleteOfAnotherAccountIsNotFound(t *testing.T) {
 	r, _ := store(t)
 	ctx := context.Background()
 
-	baskasinin := ekle(t, r, digeri, "", "Onun")
+	someoneElses := add(t, r, theOther, "", "Onun")
 
-	err := r.Delete(ctx, kullanici, baskasinin)
+	err := r.Delete(ctx, user, someoneElses)
 	wantCode(t, err, "topic.not_found")
 
-	if _, err := r.FindByID(ctx, digeri, baskasinin); err != nil {
+	if _, err := r.FindByID(ctx, theOther, someoneElses); err != nil {
 		t.Errorf("başka hesabın konu başlığını silindi: %v", err)
 	}
 }
@@ -315,13 +315,13 @@ func TestCountChildrenCountsOneLevelOnly(t *testing.T) {
 	r, _ := store(t)
 	ctx := context.Background()
 
-	yazilim := ekle(t, r, kullanici, "", "Yazılım")
-	mimari := ekle(t, r, kullanici, yazilim, "Mimari", yazilim)
-	ekle(t, r, kullanici, mimari, "DDD", yazilim, mimari)
-	ekle(t, r, kullanici, yazilim, "Go", yazilim)
+	software := add(t, r, user, "", "Yazılım")
+	architecture := add(t, r, user, software, "Mimari", software)
+	add(t, r, user, architecture, "DDD", software, architecture)
+	add(t, r, user, software, "Go", software)
 
 	// Yazılım'ın doğrudan iki çocuğu var: Mimari ve Go.
-	n, err := r.CountChildren(ctx, kullanici, yazilim)
+	n, err := r.CountChildren(ctx, user, software)
 	if err != nil {
 		t.Fatalf("sayılamadı: %v", err)
 	}
@@ -330,7 +330,7 @@ func TestCountChildrenCountsOneLevelOnly(t *testing.T) {
 	}
 
 	// DDD'nin hiç çocuğu yok.
-	ddd, err := r.Subtree(ctx, kullanici, mimari)
+	ddd, err := r.Subtree(ctx, user, architecture)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
@@ -340,7 +340,7 @@ func TestCountChildrenCountsOneLevelOnly(t *testing.T) {
 			dddID = h.ID
 		}
 	}
-	n, err = r.CountChildren(ctx, kullanici, dddID)
+	n, err = r.CountChildren(ctx, user, dddID)
 	if err != nil {
 		t.Fatalf("sayılamadı: %v", err)
 	}
@@ -356,11 +356,11 @@ func TestCountChildrenIgnoresOtherAccounts(t *testing.T) {
 	ctx := context.Background()
 
 	// İki hesap da kök seviyede konu başlığı açıyor: parentId ikisinde de boş.
-	ekle(t, r, kullanici, "", "Benim")
-	ekle(t, r, digeri, "", "Onun")
-	ekle(t, r, digeri, "", "Onun İkincisi")
+	add(t, r, user, "", "Benim")
+	add(t, r, theOther, "", "Onun")
+	add(t, r, theOther, "", "Onun İkincisi")
 
-	n, err := r.CountChildren(ctx, kullanici, "")
+	n, err := r.CountChildren(ctx, user, "")
 	if err != nil {
 		t.Fatalf("sayılamadı: %v", err)
 	}
@@ -379,7 +379,7 @@ func TestChainIsStoredAsGivenNotRecomputed(t *testing.T) {
 
 	// Bilerek "tutarsız" bir zincir yazıyoruz: depo onu değiştirmemeli.
 	id, err := r.Create(context.Background(), domain.Topic{
-		UserID:   kullanici,
+		UserID:   user,
 		ParentID: "p1",
 		Name:     "Test",
 		Path:     []string{"a", "b", "c"},
@@ -387,5 +387,5 @@ func TestChainIsStoredAsGivenNotRecomputed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("yazılamadı: %v", err)
 	}
-	wantPath(t, r, kullanici, id, "Test", "a", "b", "c")
+	wantPath(t, r, user, id, "Test", "a", "b", "c")
 }

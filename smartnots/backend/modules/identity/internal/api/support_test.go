@@ -97,7 +97,6 @@ func (r *userRepo) FindByID(_ context.Context, id string) (domain.User, error) {
 	return u, nil
 }
 
-// UpdatePassword, hesabın şifre özütünü değiştirir.
 // UpdateDisplayName, hesabın görünen adını değiştirir.
 func (r *userRepo) UpdateDisplayName(_ context.Context, userID, name string) error {
 	r.mu.Lock()
@@ -320,7 +319,7 @@ func newApp(t *testing.T, limits api.Limiters) *testApp {
 func newAppWithSecure(t *testing.T, limits api.Limiters, secure bool) *testApp {
 	t.Helper()
 
-	ta := &testApp{
+	harness := &testApp{
 		users:         newUserRepo(),
 		sessions:      newSessionRepo(),
 		verifications: newVerificationRepo(),
@@ -332,42 +331,42 @@ func newAppWithSecure(t *testing.T, limits api.Limiters, secure bool) *testApp {
 	handlers := api.Handlers{
 		Commands: api.Commands{
 			RequestVerificationCode: command.NewRequestVerificationCodeHandler(
-				ta.verifications, h, sender{}, ta.clock, 10*time.Minute),
+				harness.verifications, h, sender{}, harness.clock, 10*time.Minute),
 
 			// devMode=false: bu testler akışın AÇIK hâlini sınıyor.
 			RequestPasswordReset: command.NewRequestPasswordResetHandler(
-				ta.users, ta.verifications, h, sender{}, ta.clock,
+				harness.users, harness.verifications, h, sender{}, harness.clock,
 				10*time.Minute, false),
 			ResetPassword: command.NewResetPasswordHandler(
-				ta.users, ta.verifications, ta.sessions, h, ta.clock,
+				harness.users, harness.verifications, harness.sessions, h, harness.clock,
 				5, false),
 			Register: command.NewRegisterHandler(
-				ta.users, ta.verifications, ta.sessions, h, ta.issuer,
-				ta.clock, 5, testRefreshTTL),
+				harness.users, harness.verifications, harness.sessions, h, harness.issuer,
+				harness.clock, 5, testRefreshTTL),
 			Login: command.NewLoginHandler(
-				ta.users, ta.sessions, h, ta.issuer, ta.clock, testRefreshTTL),
+				harness.users, harness.sessions, h, harness.issuer, harness.clock, testRefreshTTL),
 			RefreshSession: command.NewRefreshSessionHandler(
-				ta.users, ta.sessions, ta.issuer, ta.clock, testRefreshTTL),
-			Logout:            command.NewLogoutHandler(ta.sessions),
-			ChangeDisplayName: command.NewChangeDisplayNameHandler(ta.users),
+				harness.users, harness.sessions, harness.issuer, harness.clock, testRefreshTTL),
+			Logout:            command.NewLogoutHandler(harness.sessions),
+			ChangeDisplayName: command.NewChangeDisplayNameHandler(harness.users),
 			ChangePassword: command.NewChangePasswordHandler(
-				ta.users, ta.sessions, h, ta.issuer, ta.clock,
+				harness.users, harness.sessions, h, harness.issuer, harness.clock,
 				testRefreshTTL),
 		},
 		Queries: api.Queries{
-			GetCurrentUser: query.NewGetCurrentUserHandler(ta.users),
+			GetCurrentUser: query.NewGetCurrentUserHandler(harness.users),
 		},
 	}
 
-	ta.app = fiber.New()
-	v1 := ta.app.Group("/api/v1")
+	harness.app = fiber.New()
+	v1 := harness.app.Group("/api/v1")
 
 	// Koruma tablosu: /api/v1/auth serbest, geri kalanı oturum ister.
 	v1.Use(func(c fiber.Ctx) error {
 		if strings.HasPrefix(c.Path(), "/api/v1/auth") {
 			return c.Next()
 		}
-		return api.RequireSession(ta.issuer)(c)
+		return api.RequireSession(harness.issuer)(c)
 	})
 
 	api.Register(v1, api.Options{
@@ -376,13 +375,13 @@ func newAppWithSecure(t *testing.T, limits api.Limiters, secure bool) *testApp {
 		CookieSecure:   secure,
 		Limits:         limits,
 	})
-	return ta
+	return harness
 }
 
 // --- İstek yardımcıları ---
 
 // do, bir istek gönderir ve yanıtı döner.
-func (ta *testApp) do(t *testing.T, method, path, body string, cookies ...*http.Cookie) *http.Response {
+func (harness *testApp) do(t *testing.T, method, path, body string, cookies ...*http.Cookie) *http.Response {
 	t.Helper()
 
 	var r *http.Request
@@ -396,7 +395,7 @@ func (ta *testApp) do(t *testing.T, method, path, body string, cookies ...*http.
 		r.AddCookie(c)
 	}
 
-	res, err := ta.app.Test(r, fiber.TestConfig{Timeout: 5 * time.Second})
+	res, err := harness.app.Test(r, fiber.TestConfig{Timeout: 5 * time.Second})
 	if err != nil {
 		t.Fatalf("istek başarısız: %v", err)
 	}
@@ -437,16 +436,16 @@ func cookieNamed(res *http.Response, name string) *http.Cookie {
 }
 
 // signUp, kod isteyip kaydı tamamlar ve oturum çerezlerini döner.
-func (ta *testApp) signUp(t *testing.T, email, password string) []*http.Cookie {
+func (harness *testApp) signUp(t *testing.T, email, password string) []*http.Cookie {
 	t.Helper()
 
-	res := ta.do(t, http.MethodPost, "/api/v1/auth/verification-codes",
+	res := harness.do(t, http.MethodPost, "/api/v1/auth/verification-codes",
 		`{"email":"`+email+`"}`)
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("kod istenemedi: %d %s", res.StatusCode, bodyOf(t, res))
 	}
 
-	res = ta.do(t, http.MethodPost, "/api/v1/auth/register",
+	res = harness.do(t, http.MethodPost, "/api/v1/auth/register",
 		`{"displayName":"Ömer","email":"`+email+
 			`","password":"`+password+`","code":"`+testDevCode+`"}`)
 	if res.StatusCode != http.StatusOK {

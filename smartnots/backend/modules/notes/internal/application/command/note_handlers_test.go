@@ -19,10 +19,10 @@ func TestNewNoteStartsAsToReadWithEmptyBody(t *testing.T) {
 	// varsayılanın hâlâ Okunacaklar olduğunu sınıyor. Eski istemci bu
 	// alanı hiç göndermiyor ve göndermeyen her istek eskisi gibi
 	// çalışmak zorunda.
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
 
-	got, err := e.create.Handle(oturum(kullanici), &command.CreateNoteRequest{
+	got, err := e.create.Handle(session(user), &command.CreateNoteRequest{
 		TopicID: title,
 		Title:   "Aggregate nedir",
 	})
@@ -41,18 +41,18 @@ func TestNewNoteStartsAsToReadWithEmptyBody(t *testing.T) {
 }
 
 func TestNoteWithoutTopicIsRejected(t *testing.T) {
-	e := notKur()
+	e := setupNote()
 
-	_, err := e.create.Handle(oturum(kullanici), &command.CreateNoteRequest{
+	_, err := e.create.Handle(session(user), &command.CreateNoteRequest{
 		Title: "Başlıksız",
 	})
 	wantCode(t, err, "note.topic_required")
 }
 
 func TestNoteUnderMissingTopicIsRejected(t *testing.T) {
-	e := notKur()
+	e := setupNote()
 
-	_, err := e.create.Handle(oturum(kullanici), &command.CreateNoteRequest{
+	_, err := e.create.Handle(session(user), &command.CreateNoteRequest{
 		TopicID: "yok-boyle-bir-kimlik",
 		Title:   "Aggregate nedir",
 	})
@@ -62,27 +62,27 @@ func TestNoteUnderMissingTopicIsRejected(t *testing.T) {
 func TestNoteUnderAnotherAccountsTopicIsRejected(t *testing.T) {
 	// Başkasının başlığı altına not açılabilseydi, o not kullanıcının
 	// kendi ağacında hiçbir yerde görünmezdi.
-	e := notKur()
-	baskasininBasligi := e.title(t, digeri, "Spor")
+	e := setupNote()
+	someoneElsesTopic := e.title(t, theOther, "Spor")
 
-	_, err := e.create.Handle(oturum(kullanici), &command.CreateNoteRequest{
-		TopicID: baskasininBasligi,
+	_, err := e.create.Handle(session(user), &command.CreateNoteRequest{
+		TopicID: someoneElsesTopic,
 		Title:   "Aggregate nedir",
 	})
 	wantCode(t, err, "topic.parent_not_found")
 }
 
 func TestNoteTitleIsValidated(t *testing.T) {
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
 
-	_, err := e.create.Handle(oturum(kullanici), &command.CreateNoteRequest{
+	_, err := e.create.Handle(session(user), &command.CreateNoteRequest{
 		TopicID: title,
 		Title:   "   ",
 	})
 	wantCode(t, err, "note.title_invalid")
 
-	_, err = e.create.Handle(oturum(kullanici), &command.CreateNoteRequest{
+	_, err = e.create.Handle(session(user), &command.CreateNoteRequest{
 		TopicID: title,
 		Title:   strings.Repeat("a", domain.MaxTitleRunes+1),
 	})
@@ -92,10 +92,10 @@ func TestNoteTitleIsValidated(t *testing.T) {
 func TestDangerousSourceURLIsRejectedByTheHandler(t *testing.T) {
 	// Domain testi şemayı zaten sınıyor; buradaki soru handler'ın o
 	// kontrolü ÇAĞIRIP çağırmadığı.
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
 
-	_, err := e.create.Handle(oturum(kullanici), &command.CreateNoteRequest{
+	_, err := e.create.Handle(session(user), &command.CreateNoteRequest{
 		TopicID:   title,
 		Title:     "Zararlı",
 		SourceURL: "javascript:alert(1)",
@@ -106,12 +106,12 @@ func TestDangerousSourceURLIsRejectedByTheHandler(t *testing.T) {
 func TestSameTitleTwiceUnderOneTopicIsAccepted(t *testing.T) {
 	// Konu başlığının aksine not adında tekillik YOK: iki ayrı makalenin
 	// adı aynı olabilir.
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
 
 	for i := 0; i < 2; i++ {
 		if _, err := e.create.Handle(
-			oturum(kullanici),
+			session(user),
 			&command.CreateNoteRequest{TopicID: title, Title: "Aynı ad"},
 		); err != nil {
 			t.Fatalf("%d. not reddedildi: %v", i+1, err)
@@ -120,11 +120,11 @@ func TestSameTitleTwiceUnderOneTopicIsAccepted(t *testing.T) {
 }
 
 func TestRenameChangesOnlyTheTitle(t *testing.T) {
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
-	id := e.not(t, kullanici, title, "Eski", domain.StatusRead)
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
+	id := e.not(t, user, title, "Eski", domain.StatusRead)
 
-	got, err := e.rename.Handle(oturum(kullanici), &command.RenameNoteRequest{
+	got, err := e.rename.Handle(session(user), &command.RenameNoteRequest{
 		ID: id, Title: "Yeni",
 	})
 	if err != nil {
@@ -142,12 +142,12 @@ func TestRenameChangesOnlyTheTitle(t *testing.T) {
 }
 
 func TestBodyIsStoredAsGiven(t *testing.T) {
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
-	id := e.not(t, kullanici, title, "Not", domain.StatusToRead)
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
+	id := e.not(t, user, title, "Not", domain.StatusToRead)
 
 	body := domain.DocumentFromText("  girintili satır\n\nikinci paragraf")
-	got, err := e.body.Handle(oturum(kullanici), &command.UpdateBodyRequest{
+	got, err := e.body.Handle(session(user), &command.UpdateBodyRequest{
 		ID: id, Body: body,
 	})
 	if err != nil {
@@ -159,22 +159,22 @@ func TestBodyIsStoredAsGiven(t *testing.T) {
 }
 
 func TestOversizedBodyIsRejected(t *testing.T) {
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
-	id := e.not(t, kullanici, title, "Not", domain.StatusToRead)
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
+	id := e.not(t, user, title, "Not", domain.StatusToRead)
 
-	_, err := e.body.Handle(oturum(kullanici), &command.UpdateBodyRequest{
+	_, err := e.body.Handle(session(user), &command.UpdateBodyRequest{
 		ID: id, Body: domain.DocumentFromText(strings.Repeat("a", domain.MaxBodyRunes+1)),
 	})
 	wantCode(t, err, "note.body_too_long")
 }
 
 func TestStatusChanges(t *testing.T) {
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
-	id := e.not(t, kullanici, title, "Not", domain.StatusToRead)
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
+	id := e.not(t, user, title, "Not", domain.StatusToRead)
 
-	got, err := e.status.Handle(oturum(kullanici), &command.SetNoteStatusRequest{
+	got, err := e.status.Handle(session(user), &command.SetNoteStatusRequest{
 		ID: id, Status: string(domain.StatusRead),
 	})
 	if err != nil {
@@ -188,14 +188,14 @@ func TestStatusChanges(t *testing.T) {
 func TestUnknownStatusIsRejected(t *testing.T) {
 	// İstemci dört değeri sabit yazmış olsa bile sunucu doğruluyor:
 	// istemci doğrulaması bir güvenlik sınırı değil (ADR-0027 kural 21).
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
-	id := e.not(t, kullanici, title, "Not", domain.StatusToRead)
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
+	id := e.not(t, user, title, "Not", domain.StatusToRead)
 
-	for _, bozuk := range []string{"", "okunacak", "READ", "silindi"} {
+	for _, broken := range []string{"", "okunacak", "READ", "silindi"} {
 		_, err := e.status.Handle(
-			oturum(kullanici),
-			&command.SetNoteStatusRequest{ID: id, Status: bozuk},
+			session(user),
+			&command.SetNoteStatusRequest{ID: id, Status: broken},
 		)
 		wantCode(t, err, "note.status_invalid")
 	}
@@ -205,19 +205,19 @@ func TestMoveKeepsTheStatus(t *testing.T) {
 	// 01-kullanici-akislari → 8: notu başka başlığa taşımak statüyü
 	// değiştirmez. Okunacaklar'daki bir not "Spor"a taşınırsa
 	// Spor / Okunacaklar'da durur.
-	e := notKur()
-	source := e.title(t, kullanici, "Yazılım")
-	hedef := e.title(t, kullanici, "Spor")
-	id := e.not(t, kullanici, source, "Not", domain.StatusToReread)
+	e := setupNote()
+	source := e.title(t, user, "Yazılım")
+	target := e.title(t, user, "Spor")
+	id := e.not(t, user, source, "Not", domain.StatusToReread)
 
-	got, err := e.move.Handle(oturum(kullanici), &command.MoveNoteRequest{
-		ID: id, TopicID: hedef,
+	got, err := e.move.Handle(session(user), &command.MoveNoteRequest{
+		ID: id, TopicID: target,
 	})
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
-	if got.TopicID != hedef {
-		t.Errorf("başlık %q, beklenen %q", got.TopicID, hedef)
+	if got.TopicID != target {
+		t.Errorf("başlık %q, beklenen %q", got.TopicID, target)
 	}
 	if got.Status != string(domain.StatusToReread) {
 		t.Errorf("taşıma statüyü değiştirdi: %q", got.Status)
@@ -225,11 +225,11 @@ func TestMoveKeepsTheStatus(t *testing.T) {
 }
 
 func TestMoveToMissingTopicIsRejected(t *testing.T) {
-	e := notKur()
-	source := e.title(t, kullanici, "Yazılım")
-	id := e.not(t, kullanici, source, "Not", domain.StatusToRead)
+	e := setupNote()
+	source := e.title(t, user, "Yazılım")
+	id := e.not(t, user, source, "Not", domain.StatusToRead)
 
-	_, err := e.move.Handle(oturum(kullanici), &command.MoveNoteRequest{
+	_, err := e.move.Handle(session(user), &command.MoveNoteRequest{
 		ID: id, TopicID: "yok",
 	})
 	wantCode(t, err, "topic.parent_not_found")
@@ -237,29 +237,29 @@ func TestMoveToMissingTopicIsRejected(t *testing.T) {
 
 func TestMoveToAnotherAccountsTopicIsRejected(t *testing.T) {
 	// Taşınabilseydi not kullanıcının kendi ağacından kaybolurdu.
-	e := notKur()
-	source := e.title(t, kullanici, "Yazılım")
-	baskasinin := e.title(t, digeri, "Spor")
-	id := e.not(t, kullanici, source, "Not", domain.StatusToRead)
+	e := setupNote()
+	source := e.title(t, user, "Yazılım")
+	someoneElses := e.title(t, theOther, "Spor")
+	id := e.not(t, user, source, "Not", domain.StatusToRead)
 
-	_, err := e.move.Handle(oturum(kullanici), &command.MoveNoteRequest{
-		ID: id, TopicID: baskasinin,
+	_, err := e.move.Handle(session(user), &command.MoveNoteRequest{
+		ID: id, TopicID: someoneElses,
 	})
 	wantCode(t, err, "topic.parent_not_found")
 }
 
 func TestDeleteRemovesTheNote(t *testing.T) {
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
-	id := e.not(t, kullanici, title, "Not", domain.StatusToRead)
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
+	id := e.not(t, user, title, "Not", domain.StatusToRead)
 
 	if _, err := e.delete.Handle(
-		oturum(kullanici), &command.DeleteNoteRequest{ID: id},
+		session(user), &command.DeleteNoteRequest{ID: id},
 	); err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
 
-	if _, err := e.notes.FindByID(oturum(kullanici), kullanici, id); err == nil {
+	if _, err := e.notes.FindByID(session(user), user, id); err == nil {
 		t.Fatal("not silinmedi")
 	}
 }
@@ -269,12 +269,12 @@ func TestEveryNoteCommandChecksOwnership(t *testing.T) {
 	// atlanırsa başka hesabın notu değiştirilebilir hâle gelir. Hepsi
 	// TEK testte sınanıyor ki yeni bir handler eklenince buraya satır
 	// eklemek akla gelsin.
-	e := notKur()
-	baskasininBasligi := e.title(t, digeri, "Spor")
+	e := setupNote()
+	someoneElsesTopic := e.title(t, theOther, "Spor")
 	othersNote := e.not(
-		t, digeri, baskasininBasligi, "Gizli", domain.StatusToRead,
+		t, theOther, someoneElsesTopic, "Gizli", domain.StatusToRead,
 	)
-	ctx := oturum(kullanici)
+	ctx := session(user)
 
 	_, err := e.rename.Handle(ctx, &command.RenameNoteRequest{
 		ID: othersNote, Title: "Ele geçirildi",
@@ -292,7 +292,7 @@ func TestEveryNoteCommandChecksOwnership(t *testing.T) {
 	wantCode(t, err, "note.not_found")
 
 	_, err = e.move.Handle(ctx, &command.MoveNoteRequest{
-		ID: othersNote, TopicID: e.title(t, kullanici, "Benim"),
+		ID: othersNote, TopicID: e.title(t, user, "Benim"),
 	})
 	wantCode(t, err, "note.not_found")
 
@@ -306,7 +306,7 @@ func TestNoteCommandsRequireASession(t *testing.T) {
 	// İKİNCİ savunma hattı: koruma tablosu bu uçları oturumsuz
 	// geçirmiyor, ama tablodan bir önek kaçarsa handler yine de veri
 	// döndürmemeli (ADR-0027 kural 1).
-	e := notKur()
+	e := setupNote()
 	empty := t.Context()
 
 	_, err := e.create.Handle(empty, &command.CreateNoteRequest{
@@ -321,11 +321,11 @@ func TestNoteCommandsRequireASession(t *testing.T) {
 // --- Kaynaklar (07 design → karar 18) ---
 
 func TestSourceIsAddedToTheList(t *testing.T) {
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
-	id := e.not(t, kullanici, title, "Not", domain.StatusToRead)
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
+	id := e.not(t, user, title, "Not", domain.StatusToRead)
 
-	got, err := e.addSource.Handle(oturum(kullanici), &command.AddSourceRequest{
+	got, err := e.addSource.Handle(session(user), &command.AddSourceRequest{
 		ID: id, URL: "  https://example.com/yeni  ", Label: " Makale ",
 	})
 	if err != nil {
@@ -354,18 +354,18 @@ func TestSourceIsAddedToTheList(t *testing.T) {
 
 func TestSecondSourceJoinsTheFirst(t *testing.T) {
 	// Asıl sebep bu: bir not birden çok kaynaktan besleniyor.
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
-	id := e.not(t, kullanici, title, "Not", domain.StatusToRead)
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
+	id := e.not(t, user, title, "Not", domain.StatusToRead)
 
 	for _, u := range []string{"https://a.example/1", "https://b.example/2"} {
-		if _, err := e.addSource.Handle(oturum(kullanici),
+		if _, err := e.addSource.Handle(session(user),
 			&command.AddSourceRequest{ID: id, URL: u}); err != nil {
 			t.Fatalf("eklenemedi: %v", err)
 		}
 	}
 
-	got, err := e.addSource.Handle(oturum(kullanici),
+	got, err := e.addSource.Handle(session(user),
 		&command.AddSourceRequest{ID: id, URL: "https://c.example/3"})
 	if err != nil {
 		t.Fatalf("eklenemedi: %v", err)
@@ -378,11 +378,11 @@ func TestSecondSourceJoinsTheFirst(t *testing.T) {
 func TestEmptySourceIsRefused(t *testing.T) {
 	// Tek alanlı sürümde boş dize "kaynağı kaldır" demekti. Listede
 	// kaldırmanın kendi yolu var; boş kaynak anlamsız.
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
-	id := e.not(t, kullanici, title, "Not", domain.StatusToRead)
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
+	id := e.not(t, user, title, "Not", domain.StatusToRead)
 
-	_, err := e.addSource.Handle(oturum(kullanici),
+	_, err := e.addSource.Handle(session(user),
 		&command.AddSourceRequest{ID: id, URL: "   "})
 	wantCode(t, err, "note.source_url_invalid")
 }
@@ -391,30 +391,30 @@ func TestDangerousSourceURLIsRefused(t *testing.T) {
 	// Başka şema taşıyan bir adres not sayfasında tıklanabilir
 	// bağlantı olarak çizilirse o nota bakan kişinin tarayıcısında
 	// kod çalışabilir.
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
-	id := e.not(t, kullanici, title, "Not", domain.StatusToRead)
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
+	id := e.not(t, user, title, "Not", domain.StatusToRead)
 
-	for _, kotu := range []string{
+	for _, bad := range []string{
 		"javascript:alert(1)",
 		"data:text/html,<script>",
 		"file:///etc/passwd",
 		"ftp://example.com/a",
 	} {
-		_, err := e.addSource.Handle(oturum(kullanici),
-			&command.AddSourceRequest{ID: id, URL: kotu})
+		_, err := e.addSource.Handle(session(user),
+			&command.AddSourceRequest{ID: id, URL: bad})
 		wantCode(t, err, "note.source_url_invalid")
 	}
 }
 
 func TestRemovedSourceLeavesTheOthersAlone(t *testing.T) {
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
-	id := e.not(t, kullanici, title, "Not", domain.StatusToRead)
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
+	id := e.not(t, user, title, "Not", domain.StatusToRead)
 
 	var identities []string
 	for _, u := range []string{"https://a.example/1", "https://b.example/2"} {
-		got, err := e.addSource.Handle(oturum(kullanici),
+		got, err := e.addSource.Handle(session(user),
 			&command.AddSourceRequest{ID: id, URL: u})
 		if err != nil {
 			t.Fatalf("eklenemedi: %v", err)
@@ -422,7 +422,7 @@ func TestRemovedSourceLeavesTheOthersAlone(t *testing.T) {
 		identities = append(identities, got.Sources[len(got.Sources)-1].ID)
 	}
 
-	got, err := e.rmSource.Handle(oturum(kullanici), &command.RemoveSourceRequest{
+	got, err := e.rmSource.Handle(session(user), &command.RemoveSourceRequest{
 		ID: id, SourceID: identities[0],
 	})
 	if err != nil {
@@ -438,22 +438,22 @@ func TestRemovedSourceLeavesTheOthersAlone(t *testing.T) {
 }
 
 func TestRemovingAnUnknownSourceIsNotFound(t *testing.T) {
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
-	id := e.not(t, kullanici, title, "Not", domain.StatusToRead)
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
+	id := e.not(t, user, title, "Not", domain.StatusToRead)
 
-	_, err := e.rmSource.Handle(oturum(kullanici), &command.RemoveSourceRequest{
+	_, err := e.rmSource.Handle(session(user), &command.RemoveSourceRequest{
 		ID: id, SourceID: "olmayan",
 	})
 	wantCode(t, err, "source.not_found")
 }
 
 func TestSourceOfAnotherAccountsNoteIsNotFound(t *testing.T) {
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
-	id := e.not(t, kullanici, title, "Not", domain.StatusToRead)
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
+	id := e.not(t, user, title, "Not", domain.StatusToRead)
 
-	_, err := e.addSource.Handle(oturum(digeri), &command.AddSourceRequest{
+	_, err := e.addSource.Handle(session(theOther), &command.AddSourceRequest{
 		ID: id, URL: "https://example.com/x",
 	})
 	wantCode(t, err, "note.not_found")
@@ -461,12 +461,12 @@ func TestSourceOfAnotherAccountsNoteIsNotFound(t *testing.T) {
 
 // --- Gövde kaydı × açıklama (07 design → karar 10) ---
 
-// anIsaret, açıklama işareti kurar.
+// markOf, açıklama işareti kurar.
 func markOf(id string) domain.Mark {
 	return domain.Mark{Type: "annotation", Attrs: domain.MarkAttrs{ID: id}}
 }
 
-// anGovde, verilen metin düğümlerinden tek paragraflı bir gövde kurar.
+// docOf, verilen metin düğümlerinden tek paragraflı bir gövde kurar.
 func docOf(nodes ...domain.Node) domain.Document {
 	return domain.Document{
 		Type:    "doc",
@@ -484,15 +484,15 @@ const (
 )
 
 func TestBodySaveDropsThreadWhoseMarkIsGone(t *testing.T) {
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
-	id := e.not(t, kullanici, title, "Not", domain.StatusToRead)
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
+	id := e.not(t, user, title, "Not", domain.StatusToRead)
 
 	// İki açıklama kayıtlı; gövdede YALNIZ birinin işareti var.
-	e.notes.acikla(id, domain.Annotation{ID: anID1, SelectedText: "kalan"})
-	e.notes.acikla(id, domain.Annotation{ID: anID2, SelectedText: "giden"})
+	e.notes.annotate(id, domain.Annotation{ID: anID1, SelectedText: "kalan"})
+	e.notes.annotate(id, domain.Annotation{ID: anID2, SelectedText: "giden"})
 
-	got, err := e.body.Handle(oturum(kullanici), &command.UpdateBodyRequest{
+	got, err := e.body.Handle(session(user), &command.UpdateBodyRequest{
 		ID:   id,
 		Body: docOf(textOf("kalan", markOf(anID1)), textOf(" ve giden")),
 	})
@@ -506,13 +506,13 @@ func TestBodySaveDropsThreadWhoseMarkIsGone(t *testing.T) {
 }
 
 func TestBodySaveStripsMarkWithoutThread(t *testing.T) {
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
-	id := e.not(t, kullanici, title, "Not", domain.StatusToRead)
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
+	id := e.not(t, user, title, "Not", domain.StatusToRead)
 
 	// Kaydı OLMAYAN bir işaret geliyor — yapıştırmayla gelebilir.
 	// İşaret atılıyor, METİN kalıyor.
-	got, err := e.body.Handle(oturum(kullanici), &command.UpdateBodyRequest{
+	got, err := e.body.Handle(session(user), &command.UpdateBodyRequest{
 		ID:   id,
 		Body: docOf(textOf("Aggregate", markOf(anID1))),
 	})
@@ -529,13 +529,13 @@ func TestBodySaveStripsMarkWithoutThread(t *testing.T) {
 }
 
 func TestBodySaveRejectsOverlappingMarks(t *testing.T) {
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
-	id := e.not(t, kullanici, title, "Not", domain.StatusToRead)
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
+	id := e.not(t, user, title, "Not", domain.StatusToRead)
 
 	// İSTEMCİYE GÜVENİLMİYOR: editör kesişmeyi engelliyor ama o bir
 	// arayüz kuralı, elle kurulmuş istek onu atlar.
-	_, err := e.body.Handle(oturum(kullanici), &command.UpdateBodyRequest{
+	_, err := e.body.Handle(session(user), &command.UpdateBodyRequest{
 		ID:   id,
 		Body: docOf(textOf("Aggregate", markOf(anID1), markOf(anID2))),
 	})
@@ -543,11 +543,11 @@ func TestBodySaveRejectsOverlappingMarks(t *testing.T) {
 }
 
 func TestBodySaveRejectsSplitMark(t *testing.T) {
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
-	id := e.not(t, kullanici, title, "Not", domain.StatusToRead)
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
+	id := e.not(t, user, title, "Not", domain.StatusToRead)
 
-	_, err := e.body.Handle(oturum(kullanici), &command.UpdateBodyRequest{
+	_, err := e.body.Handle(session(user), &command.UpdateBodyRequest{
 		ID: id,
 		Body: docOf(
 			textOf("ilk", markOf(anID1)),
@@ -559,12 +559,12 @@ func TestBodySaveRejectsSplitMark(t *testing.T) {
 }
 
 func TestBodySaveOnAnotherAccountsNoteIsNotFound(t *testing.T) {
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
-	id := e.not(t, kullanici, title, "Not", domain.StatusToRead)
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
+	id := e.not(t, user, title, "Not", domain.StatusToRead)
 
 	// Başka hesap: "yok" ile "senin değil" AYIRT EDİLMİYOR (ADR-0012).
-	_, err := e.body.Handle(oturum("baska-hesap"), &command.UpdateBodyRequest{
+	_, err := e.body.Handle(session("baska-hesap"), &command.UpdateBodyRequest{
 		ID: id, Body: domain.DocumentFromText("ele geçirme"),
 	})
 	wantCode(t, err, "note.not_found")
@@ -576,10 +576,10 @@ func TestCreateNoteDefaultsToToRead(t *testing.T) {
 	// STATÜ GÖNDERİLMEZSE Okunacaklar. Eski istemci bu alanı hiç
 	// göndermiyor ve göndermeyen her istek eskisi gibi çalışıyor —
 	// göç gerekmiyor.
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
 
-	got, err := e.create.Handle(oturum(kullanici),
+	got, err := e.create.Handle(session(user),
 		&command.CreateNoteRequest{TopicID: title, Title: "Deneme"})
 	if err != nil {
 		t.Fatalf("açılamadı: %v", err)
@@ -592,15 +592,15 @@ func TestCreateNoteDefaultsToToRead(t *testing.T) {
 func TestCreateNoteUsesTheGivenStatus(t *testing.T) {
 	// Kullanıcıların bir kısmı notu "okunmayacak" olarak açıyor ve
 	// her seferinde açıp statüsünü değiştirmek zorunda kalıyordu.
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
 
 	for _, s := range []domain.ReadingStatus{
 		domain.StatusToReread,
 		domain.StatusRead,
 		domain.StatusWontRead,
 	} {
-		got, err := e.create.Handle(oturum(kullanici),
+		got, err := e.create.Handle(session(user),
 			&command.CreateNoteRequest{
 				TopicID: title, Title: "Deneme", Status: string(s)})
 		if err != nil {
@@ -616,10 +616,10 @@ func TestCreateNoteRejectsAnUnknownStatus(t *testing.T) {
 	// TANINMAYAN DEĞER REDDEDİLİYOR, sessizce düzeltilmiyor: başka
 	// bir statüye yazmak kullanıcının istemediği yere not koymak
 	// olurdu.
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
 
-	_, err := e.create.Handle(oturum(kullanici),
+	_, err := e.create.Handle(session(user),
 		&command.CreateNoteRequest{
 			TopicID: title, Title: "Deneme", Status: "uydurma"})
 	wantCode(t, err, "note.status_invalid")
@@ -627,10 +627,10 @@ func TestCreateNoteRejectsAnUnknownStatus(t *testing.T) {
 
 func TestCreateNoteTreatsBlankStatusAsDefault(t *testing.T) {
 	// Yalnız boşluktan oluşan değer de "verilmedi" sayılıyor.
-	e := notKur()
-	title := e.title(t, kullanici, "Yazılım")
+	e := setupNote()
+	title := e.title(t, user, "Yazılım")
 
-	got, err := e.create.Handle(oturum(kullanici),
+	got, err := e.create.Handle(session(user),
 		&command.CreateNoteRequest{
 			TopicID: title, Title: "Deneme", Status: "   "})
 	if err != nil {

@@ -32,8 +32,8 @@ func newFakeSections() *fakeSections {
 	return &fakeSections{rows: map[string]domain.Section{}}
 }
 
-// ekle, teste bölüm yazar ve kimliğini döner.
-func (f *fakeSections) ekle(
+// add, teste bölüm yazar ve kimliğini döner.
+func (f *fakeSections) add(
 	userID, noteID, title string, body domain.Document,
 ) string {
 	f.count++
@@ -138,12 +138,12 @@ var _ application.SectionRepository = (*fakeSections)(nil)
 func TestListSectionsIsOrderedAndBodyless(t *testing.T) {
 	f := newFakeSections()
 	body := domain.DocumentFromText("listede GELMEMELİ")
-	f.ekle(kullanici, "not-1", "Giriş", body)
-	f.ekle(kullanici, "not-1", "Aggregate", body)
+	f.add(user, "not-1", "Giriş", body)
+	f.add(user, "not-1", "Aggregate", body)
 
 	h := query.NewListSectionsHandler(f)
 
-	got, err := h.Handle(oturum(kullanici),
+	got, err := h.Handle(session(user),
 		&query.ListSectionsRequest{NoteID: "not-1"})
 	if err != nil {
 		t.Fatalf("liste okunamadı: %v", err)
@@ -175,7 +175,7 @@ func TestListSectionsOfSectionlessNoteIsEmptyNotNil(t *testing.T) {
 	f := newFakeSections()
 	h := query.NewListSectionsHandler(f)
 
-	got, err := h.Handle(oturum(kullanici),
+	got, err := h.Handle(session(user),
 		&query.ListSectionsRequest{NoteID: "not-1"})
 	if err != nil {
 		t.Fatalf("hata döndü: %v", err)
@@ -190,14 +190,14 @@ func TestListSectionsOfSectionlessNoteIsEmptyNotNil(t *testing.T) {
 
 func TestListSectionsOfForeignNoteLooksEmpty(t *testing.T) {
 	f := newFakeSections()
-	f.ekle(digeri, "not-1", "başkasının bölümü", domain.EmptyDocument())
+	f.add(theOther, "not-1", "başkasının bölümü", domain.EmptyDocument())
 
 	h := query.NewListSectionsHandler(f)
 
 	// Başka hesabın notu BOŞ LİSTE dönüyor — bölümsüz notun cevabıyla
 	// aynı. Ayırt edilirse "o not var ama senin değil" bilgisi sızar
 	// (ADR-0012).
-	got, err := h.Handle(oturum(kullanici),
+	got, err := h.Handle(session(user),
 		&query.ListSectionsRequest{NoteID: "not-1"})
 	if err != nil {
 		t.Fatalf("hata döndü: %v", err)
@@ -220,12 +220,12 @@ func TestListSectionsWithoutSessionIsRejected(t *testing.T) {
 
 func TestGetSectionReturnsTheBody(t *testing.T) {
 	f := newFakeSections()
-	id := f.ekle(kullanici, "not-1", "Giriş",
+	id := f.add(user, "not-1", "Giriş",
 		domain.DocumentFromText("sayfanın metni"))
 
 	h := query.NewGetSectionHandler(f)
 
-	got, err := h.Handle(oturum(kullanici),
+	got, err := h.Handle(session(user),
 		&query.GetSectionRequest{NoteID: "not-1", ID: id})
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
@@ -241,48 +241,48 @@ func TestGetSectionReturnsTheBody(t *testing.T) {
 
 func TestGetSectionOfOtherAccountIsNotFound(t *testing.T) {
 	f := newFakeSections()
-	id := f.ekle(digeri, "not-1", "başkasının", domain.EmptyDocument())
+	id := f.add(theOther, "not-1", "başkasının", domain.EmptyDocument())
 
 	h := query.NewGetSectionHandler(f)
 
-	_, err := h.Handle(oturum(kullanici),
+	_, err := h.Handle(session(user),
 		&query.GetSectionRequest{NoteID: "not-1", ID: id})
 	wantCode(t, err, "section.not_found")
 }
 
 func TestGetSectionThroughWrongNoteIsNotFound(t *testing.T) {
 	f := newFakeSections()
-	id := f.ekle(kullanici, "not-1", "Giriş", domain.EmptyDocument())
+	id := f.add(user, "not-1", "Giriş", domain.EmptyDocument())
 
 	h := query.NewGetSectionHandler(f)
 
 	// AYNI hesap, YANLIŞ not. Bölüm kimliği tek başına yetmiyor.
-	_, err := h.Handle(oturum(kullanici),
+	_, err := h.Handle(session(user),
 		&query.GetSectionRequest{NoteID: "not-2", ID: id})
 	wantCode(t, err, "section.not_found")
 }
 
 func TestGetSectionAnswersTheSameForMissingAndForeign(t *testing.T) {
 	f := newFakeSections()
-	yabanciID := f.ekle(digeri, "not-1", "başkasının", domain.EmptyDocument())
+	foreignID := f.add(theOther, "not-1", "başkasının", domain.EmptyDocument())
 
 	h := query.NewGetSectionHandler(f)
 
-	_, errYok := h.Handle(oturum(kullanici),
+	_, errMissing := h.Handle(session(user),
 		&query.GetSectionRequest{NoteID: "not-1", ID: "hic-olmayan"})
-	_, errYabanci := h.Handle(oturum(kullanici),
-		&query.GetSectionRequest{NoteID: "not-1", ID: yabanciID})
+	_, errForeign := h.Handle(session(user),
+		&query.GetSectionRequest{NoteID: "not-1", ID: foreignID})
 
-	if errYok == nil || errYabanci == nil {
+	if errMissing == nil || errForeign == nil {
 		t.Fatal("ikisi de reddedilmeliydi")
 	}
 
 	// `wantCode` kullanılmıyor: burada beklenen bir kod yok, iki
 	// durumun AYNI cevabı verdiği sınanıyor.
-	a, ok1 := apperr.From(errYok)
-	b, ok2 := apperr.From(errYabanci)
+	a, ok1 := apperr.From(errMissing)
+	b, ok2 := apperr.From(errForeign)
 	if !ok1 || !ok2 {
-		t.Fatalf("apperr beklendi: %v / %v", errYok, errYabanci)
+		t.Fatalf("apperr beklendi: %v / %v", errMissing, errForeign)
 	}
 	if a.Code != b.Code {
 		t.Fatalf("farklı cevap: %q / %q", a.Code, b.Code)

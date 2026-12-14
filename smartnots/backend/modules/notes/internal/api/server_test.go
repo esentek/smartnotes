@@ -24,7 +24,7 @@ import (
 	"smartnots/pkg/httpserver"
 )
 
-const kullanici = "kullanici-1"
+const user = "kullanici-1"
 
 // fakeTopics, rota testlerinin bellek içi deposu.
 //
@@ -141,12 +141,12 @@ func (f *fakeNotes) CountByTopic(
 	return f.counts[userID+"/"+topicID], nil
 }
 
-// uygulama, rota tablosu kurulmuş bir Fiber uygulaması döner.
+// app, rota tablosu kurulmuş bir Fiber uygulaması döner.
 //
 // Kimliği context'e koyan basit bir middleware var: gerçek akışta bunu
 // identity modülü yapıyor, ama bu test onun davranışını değil rota
 // tablosunu sınıyor.
-func uygulama(t *testing.T) (*fiber.App, *fakeTopics, *fakeNotes) {
+func app(t *testing.T) (*fiber.App, *fakeTopics, *fakeNotes) {
 	t.Helper()
 
 	topics := newFakeTopics()
@@ -156,7 +156,7 @@ func uygulama(t *testing.T) (*fiber.App, *fakeTopics, *fakeNotes) {
 	v1 := app.Group(httpserver.APIBasePath)
 
 	v1.Use(func(c fiber.Ctx) error {
-		c.SetContext(authctx.WithUserID(c.Context(), kullanici))
+		c.SetContext(authctx.WithUserID(c.Context(), user))
 		return c.Next()
 	})
 
@@ -180,7 +180,7 @@ func uygulama(t *testing.T) (*fiber.App, *fakeTopics, *fakeNotes) {
 	return app, topics, notes
 }
 
-// istek, verilen uca istek atar ve yanıtı döner.
+// req, verilen uca istek atar ve yanıtı döner.
 func req(
 	t *testing.T, app *fiber.App, method, path, body string,
 ) (int, map[string]any) {
@@ -209,7 +209,7 @@ func req(
 // 201 Created: yeni bir kaynak doğuyor ve yanıt onun kimliğini taşıyor.
 // 200 dönülse istemci kaynağın oluşup oluşmadığını koddan anlayamazdı.
 func TestCreateReturns201(t *testing.T) {
-	app, _, _ := uygulama(t)
+	app, _, _ := app(t)
 
 	code, body := req(t, app, http.MethodPost, "/api/v1/topics",
 		`{"name":"Yazılım"}`)
@@ -228,10 +228,10 @@ func TestCreateReturns201(t *testing.T) {
 // TestDeleteReturns204, silmenin 204 döndürdüğünü ve gövde yazmadığını
 // doğrular.
 func TestDeleteReturns204(t *testing.T) {
-	app, topics, _ := uygulama(t)
+	app, topics, _ := app(t)
 
 	id, _ := topics.Create(context.Background(), domain.Topic{
-		UserID: kullanici, Name: "Yazılım", Path: []string{},
+		UserID: user, Name: "Yazılım", Path: []string{},
 	})
 
 	code, _ := req(t, app, http.MethodDelete, "/api/v1/topics/"+id, "")
@@ -242,10 +242,10 @@ func TestDeleteReturns204(t *testing.T) {
 
 // TestReadEndpointsReturn200, okuma uçlarının 200 döndürdüğünü doğrular.
 func TestReadEndpointsReturn200(t *testing.T) {
-	app, topics, _ := uygulama(t)
+	app, topics, _ := app(t)
 
 	id, _ := topics.Create(context.Background(), domain.Topic{
-		UserID: kullanici, Name: "Yazılım", Path: []string{},
+		UserID: user, Name: "Yazılım", Path: []string{},
 	})
 
 	cases := []struct{ path string }{
@@ -265,19 +265,19 @@ func TestReadEndpointsReturn200(t *testing.T) {
 // TestPatchEndpointsReturn200, yeniden adlandırma ve taşımanın 200
 // döndürdüğünü ve güncellenmiş kaydı taşıdığını doğrular.
 func TestPatchEndpointsReturn200(t *testing.T) {
-	app, topics, _ := uygulama(t)
+	app, topics, _ := app(t)
 	ctx := context.Background()
 
-	yazilim, _ := topics.Create(ctx, domain.Topic{
-		UserID: kullanici, Name: "Yazılım", Path: []string{},
+	software, _ := topics.Create(ctx, domain.Topic{
+		UserID: user, Name: "Yazılım", Path: []string{},
 	})
-	mimari, _ := topics.Create(ctx, domain.Topic{
-		UserID: kullanici, ParentID: yazilim, Name: "Mimari",
-		Path: []string{yazilim},
+	architecture, _ := topics.Create(ctx, domain.Topic{
+		UserID: user, ParentID: software, Name: "Mimari",
+		Path: []string{software},
 	})
 
 	code, body := req(t, app, http.MethodPatch,
-		"/api/v1/topics/"+mimari+"/name", `{"name":"Yazılım Mimarisi"}`)
+		"/api/v1/topics/"+architecture+"/name", `{"name":"Yazılım Mimarisi"}`)
 	if code != http.StatusOK {
 		t.Errorf("adlandırma durumu %d, beklenen 200", code)
 	}
@@ -286,7 +286,7 @@ func TestPatchEndpointsReturn200(t *testing.T) {
 	}
 
 	code, body = req(t, app, http.MethodPatch,
-		"/api/v1/topics/"+mimari+"/parent", `{"parentId":""}`)
+		"/api/v1/topics/"+architecture+"/parent", `{"parentId":""}`)
 	if code != http.StatusOK {
 		t.Errorf("taşıma durumu %d, beklenen 200", code)
 	}
@@ -303,17 +303,17 @@ func TestPatchEndpointsReturn200(t *testing.T) {
 // yalnız durum kodunu görür ve kullanıcıya ne olduğunu söyleyemez
 // (ADR-0014).
 func TestErrorCodesAreReadableInTheBody(t *testing.T) {
-	app, topics, notes := uygulama(t)
+	app, topics, notes := app(t)
 	ctx := context.Background()
 
-	yazilim, _ := topics.Create(ctx, domain.Topic{
-		UserID: kullanici, Name: "Yazılım", Path: []string{},
+	software, _ := topics.Create(ctx, domain.Topic{
+		UserID: user, Name: "Yazılım", Path: []string{},
 	})
 	topics.Create(ctx, domain.Topic{
-		UserID: kullanici, ParentID: yazilim, Name: "Mimari",
-		Path: []string{yazilim},
+		UserID: user, ParentID: software, Name: "Mimari",
+		Path: []string{software},
 	})
-	notes.counts[kullanici+"/"+yazilim] = 0
+	notes.counts[user+"/"+software] = 0
 
 	cases := []struct {
 		name   string
@@ -338,13 +338,13 @@ func TestErrorCodesAreReadableInTheBody(t *testing.T) {
 			http.StatusNotFound, "topic.not_found",
 		},
 		{
-			"dolu konu başlığı", http.MethodDelete, "/api/v1/topics/" + yazilim, "",
+			"dolu konu başlığı", http.MethodDelete, "/api/v1/topics/" + software, "",
 			http.StatusConflict, "topic.not_empty",
 		},
 		{
 			"döngü", http.MethodPatch,
-			"/api/v1/topics/" + yazilim + "/parent",
-			`{"parentId":"` + yazilim + `"}`,
+			"/api/v1/topics/" + software + "/parent",
+			`{"parentId":"` + software + `"}`,
 			http.StatusBadRequest, "topic.cycle",
 		},
 	}
@@ -371,37 +371,37 @@ func TestErrorCodesAreReadableInTheBody(t *testing.T) {
 // gövdeye başka bir `id` yazıp adresteki konu başlığı yerine onu
 // adlandırabilirdi.
 func TestPathParameterBeatsTheBody(t *testing.T) {
-	app, topics, _ := uygulama(t)
+	app, topics, _ := app(t)
 	ctx := context.Background()
 
-	hedef, _ := topics.Create(ctx, domain.Topic{
-		UserID: kullanici, Name: "Hedef", Path: []string{},
+	target, _ := topics.Create(ctx, domain.Topic{
+		UserID: user, Name: "Hedef", Path: []string{},
 	})
-	kurban, _ := topics.Create(ctx, domain.Topic{
-		UserID: kullanici, Name: "Kurban", Path: []string{},
+	victim, _ := topics.Create(ctx, domain.Topic{
+		UserID: user, Name: "Kurban", Path: []string{},
 	})
 
 	// Gövdeye kurbanın kimliğini yazıyoruz; adres hedefi gösteriyor.
 	code, _ := req(t, app, http.MethodPatch,
-		"/api/v1/topics/"+hedef+"/name",
-		`{"id":"`+kurban+`","name":"Değişti"}`)
+		"/api/v1/topics/"+target+"/name",
+		`{"id":"`+victim+`","name":"Değişti"}`)
 	if code != http.StatusOK {
 		t.Fatalf("durum %d", code)
 	}
 
-	if topics.rows[hedef].Name != "Değişti" {
-		t.Errorf("adresteki konu başlığı değişmedi: %q", topics.rows[hedef].Name)
+	if topics.rows[target].Name != "Değişti" {
+		t.Errorf("adresteki konu başlığı değişmedi: %q", topics.rows[target].Name)
 	}
-	if topics.rows[kurban].Name != "Kurban" {
+	if topics.rows[victim].Name != "Kurban" {
 		t.Errorf("gövdedeki kimlik adresi ezdi: %q",
-			topics.rows[kurban].Name)
+			topics.rows[victim].Name)
 	}
 }
 
 // TestInvalidBodyIsRejected, çözülemeyen gövdenin 400 döndürdüğünü
 // doğrular.
 func TestInvalidBodyIsRejected(t *testing.T) {
-	app, _, _ := uygulama(t)
+	app, _, _ := app(t)
 
 	code, body := req(t, app, http.MethodPost, "/api/v1/topics",
 		`{bozuk json`)
@@ -420,7 +420,7 @@ func TestInvalidBodyIsRejected(t *testing.T) {
 // `null` dönerse istemcinin üzerinde döngü kurması hata verir ve yeni
 // kullanıcı boş ekran yerine hata görür.
 func TestListReturnsEmptyArrayNotNull(t *testing.T) {
-	app, _, _ := uygulama(t)
+	app, _, _ := app(t)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/topics", nil)
 	res, err := app.Test(req)
@@ -447,7 +447,7 @@ func TestListReturnsEmptyArrayNotNull(t *testing.T) {
 // TestStatusesReturnValueAndLabel, statü ucunun saklanan değeri ve
 // görünen adı birlikte döndürdüğünü doğrular.
 func TestStatusesReturnValueAndLabel(t *testing.T) {
-	app, _, _ := uygulama(t)
+	app, _, _ := app(t)
 
 	code, body := req(t, app, http.MethodGet, "/api/v1/reading-statuses", "")
 	if code != http.StatusOK {
@@ -480,15 +480,15 @@ func TestStatusesReturnValueAndLabel(t *testing.T) {
 // Zincir bir saklama detayı. Sızdırılsaydı istemci ona göre kod yazar ve
 // saklama biçimini değiştirmek istemciyi de kırardı.
 func TestResponseNeverCarriesThePath(t *testing.T) {
-	app, topics, _ := uygulama(t)
+	app, topics, _ := app(t)
 	ctx := context.Background()
 
-	yazilim, _ := topics.Create(ctx, domain.Topic{
-		UserID: kullanici, Name: "Yazılım", Path: []string{},
+	software, _ := topics.Create(ctx, domain.Topic{
+		UserID: user, Name: "Yazılım", Path: []string{},
 	})
-	mimari, _ := topics.Create(ctx, domain.Topic{
-		UserID: kullanici, ParentID: yazilim, Name: "Mimari",
-		Path: []string{yazilim},
+	architecture, _ := topics.Create(ctx, domain.Topic{
+		UserID: user, ParentID: software, Name: "Mimari",
+		Path: []string{software},
 	})
 
 	paths := []struct {
@@ -497,9 +497,9 @@ func TestResponseNeverCarriesThePath(t *testing.T) {
 		body   string
 	}{
 		{http.MethodGet, "/api/v1/topics", ""},
-		{http.MethodGet, "/api/v1/topics/" + mimari + "/subtree", ""},
+		{http.MethodGet, "/api/v1/topics/" + architecture + "/subtree", ""},
 		{http.MethodPost, "/api/v1/topics", `{"name":"Yeni"}`},
-		{http.MethodPatch, "/api/v1/topics/" + mimari + "/name",
+		{http.MethodPatch, "/api/v1/topics/" + architecture + "/name",
 			`{"name":"Değişti"}`},
 	}
 
@@ -524,10 +524,10 @@ func TestResponseNeverCarriesThePath(t *testing.T) {
 		}
 		_ = res.Body.Close()
 
-		for _, yasak := range []string{`"path"`, `"userId"`} {
-			if strings.Contains(raw.String(), yasak) {
+		for _, forbidden := range []string{`"path"`, `"userId"`} {
+			if strings.Contains(raw.String(), forbidden) {
 				t.Errorf("%s %s: yanıtta %s alanı var: %s",
-					y.method, y.path, yasak, raw.String())
+					y.method, y.path, forbidden, raw.String())
 			}
 		}
 	}

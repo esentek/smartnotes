@@ -12,8 +12,8 @@ import (
 	"smartnots/modules/notes/internal/domain"
 )
 
-// ornekForm, cümle şemasında geçerli bir dil notu.
-func ornekForm(annotation string, questions ...string) domain.Form {
+// sampleForm, cümle şemasında geçerli bir dil notu.
+func sampleForm(annotation string, questions ...string) domain.Form {
 	f := domain.Form{
 		SchemaID:    domain.SchemaSentence,
 		Text:        "aggregate is a cluster of domain objects",
@@ -31,9 +31,9 @@ func ornekForm(annotation string, questions ...string) domain.Form {
 func TestFormTurnRoundTrip(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	id, anotID := aciklamaliNot(t, notes, topics, "u-form-1")
+	id, anotID := annotatedNote(t, notes, topics, "u-form-1")
 
-	form, err := domain.ValidateForm(ornekForm("ilk hâli", "neden of alıyor"))
+	form, err := domain.ValidateForm(sampleForm("ilk hâli", "neden of alıyor"))
 	if err != nil {
 		t.Fatalf("test kurgusu: %v", err)
 	}
@@ -44,28 +44,28 @@ func TestFormTurnRoundTrip(t *testing.T) {
 	}
 
 	got, _ := notes.FindByID(ctx, "u-form-1", id)
-	tur := domain.FormTurn(got.Annotations[0])
-	if tur == nil {
+	turn := domain.FormTurn(got.Annotations[0])
+	if turn == nil {
 		t.Fatal("dil notu geri okunamadı")
 	}
-	if tur.ID != turnID {
-		t.Errorf("kimlik %q, beklenen %q", tur.ID, turnID)
+	if turn.ID != turnID {
+		t.Errorf("kimlik %q, beklenen %q", turn.ID, turnID)
 	}
-	if tur.Kind != domain.TurnKindForm {
-		t.Errorf("halka türü %q", tur.Kind)
+	if turn.Kind != domain.TurnKindForm {
+		t.Errorf("halka türü %q", turn.Kind)
 	}
-	if tur.Form == nil {
+	if turn.Form == nil {
 		t.Fatal("form alanı boş döndü")
 	}
-	if tur.Form.Meaning != "ilk hâli" {
-		t.Errorf("açıklama: %q", tur.Form.Meaning)
+	if turn.Form.Meaning != "ilk hâli" {
+		t.Errorf("açıklama: %q", turn.Form.Meaning)
 	}
-	if len(tur.Form.Entries) != 1 ||
-		tur.Form.Entries[0].Question != "neden of alıyor" {
-		t.Errorf("kayıtlar bozuldu: %+v", tur.Form.Entries)
+	if len(turn.Form.Entries) != 1 ||
+		turn.Form.Entries[0].Question != "neden of alıyor" {
+		t.Errorf("kayıtlar bozuldu: %+v", turn.Form.Entries)
 	}
-	if len(tur.Form.FieldOrder) != 3 {
-		t.Errorf("alan sırası yazılmadı: %v", tur.Form.FieldOrder)
+	if len(turn.Form.FieldOrder) != 3 {
+		t.Errorf("alan sırası yazılmadı: %v", turn.Form.FieldOrder)
 	}
 }
 
@@ -74,22 +74,22 @@ func TestSecondSetFormTurnRefreshesTheSameTurn(t *testing.T) {
 	// ÜSTÜNE yazmalı, yenisini eklememeli.
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	id, anotID := aciklamaliNot(t, notes, topics, "u-form-2")
+	id, anotID := annotatedNote(t, notes, topics, "u-form-2")
 
-	first, _ := domain.ValidateForm(ornekForm("ilk", "birinci soru"))
+	first, _ := domain.ValidateForm(sampleForm("ilk", "birinci soru"))
 	turnID, err := notes.SetFormTurn(ctx, "u-form-2", id, anotID, first)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	ikinci, _ := domain.ValidateForm(
-		ornekForm("tazelendi", "birinci soru", "ikinci soru"))
-	ikinciID, err := notes.SetFormTurn(ctx, "u-form-2", id, anotID, ikinci)
+	second, _ := domain.ValidateForm(
+		sampleForm("tazelendi", "birinci soru", "ikinci soru"))
+	secondID, err := notes.SetFormTurn(ctx, "u-form-2", id, anotID, second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ikinciID != turnID {
-		t.Errorf("tazeleme yeni halka açtı: %q -> %q", turnID, ikinciID)
+	if secondID != turnID {
+		t.Errorf("tazeleme yeni halka açtı: %q -> %q", turnID, secondID)
 	}
 
 	got, _ := notes.FindByID(ctx, "u-form-2", id)
@@ -105,43 +105,43 @@ func TestSecondSetFormTurnRefreshesTheSameTurn(t *testing.T) {
 		t.Fatalf("iplikte %d dil notu var, beklenen 1: %+v", formCount, turns)
 	}
 
-	tur := domain.FormTurn(got.Annotations[0])
-	if tur.Form.Meaning != "tazelendi" {
-		t.Errorf("içerik tazelenmedi: %q", tur.Form.Meaning)
+	turn := domain.FormTurn(got.Annotations[0])
+	if turn.Form.Meaning != "tazelendi" {
+		t.Errorf("içerik tazelenmedi: %q", turn.Form.Meaning)
 	}
-	if len(tur.Form.Entries) != 2 {
-		t.Errorf("kayıt sayısı: %d", len(tur.Form.Entries))
+	if len(turn.Form.Entries) != 2 {
+		t.Errorf("kayıt sayısı: %d", len(turn.Form.Entries))
 	}
-	if tur.Seq != 1 {
-		t.Errorf("sıra numarası değişti: %d", tur.Seq)
+	if turn.Seq != 1 {
+		t.Errorf("sıra numarası değişti: %d", turn.Seq)
 	}
 }
 
 func TestRefreshDoesNotTouchFreeTurns(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	id, anotID := aciklamaliNot(t, notes, topics, "u-form-3")
+	id, anotID := annotatedNote(t, notes, topics, "u-form-3")
 
-	serbest := addTurn(t, notes, "u-form-3", id, anotID, "kendi notum")
+	free := addTurn(t, notes, "u-form-3", id, anotID, "kendi notum")
 
-	form, _ := domain.ValidateForm(ornekForm("ilk"))
+	form, _ := domain.ValidateForm(sampleForm("ilk"))
 	if _, err := notes.SetFormTurn(ctx, "u-form-3", id, anotID, form); err != nil {
 		t.Fatal(err)
 	}
 
-	tazelenmis, _ := domain.ValidateForm(ornekForm("tazelendi", "yeni soru"))
+	refreshed, _ := domain.ValidateForm(sampleForm("tazelendi", "yeni soru"))
 	if _, err := notes.SetFormTurn(
-		ctx, "u-form-3", id, anotID, tazelenmis); err != nil {
+		ctx, "u-form-3", id, anotID, refreshed); err != nil {
 		t.Fatal(err)
 	}
 
 	got, _ := notes.FindByID(ctx, "u-form-3", id)
-	var bulundu bool
+	var found bool
 	for _, tr := range got.Annotations[0].Turns {
-		if tr.ID != serbest {
+		if tr.ID != free {
 			continue
 		}
-		bulundu = true
+		found = true
 		// `PlainText` sonda satır sonu bırakıyor; karşılaştırma
 		// kırpılmadan yapılırsa test içerik bozulmadığı hâlde kırmızıya
 		// düşüyor.
@@ -150,7 +150,7 @@ func TestRefreshDoesNotTouchFreeTurns(t *testing.T) {
 				domain.PlainText(tr.Payload))
 		}
 	}
-	if !bulundu {
+	if !found {
 		t.Error("tazeleme serbest halkayı sildi")
 	}
 }
@@ -164,28 +164,28 @@ func TestFormTurnTextBecomesSearchable(t *testing.T) {
 	// aramalar hata verir.
 	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
-	id, anotID := aciklamaliNot(t, notes, topics, "u-form-4")
+	id, anotID := annotatedNote(t, notes, topics, "u-form-4")
 	_ = anotID
 
 	form, _ := domain.ValidateForm(
-		ornekForm("bir sınır içinde tutulan nesneler", "neden of alıyor"))
+		sampleForm("bir sınır içinde tutulan nesneler", "neden of alıyor"))
 	if _, err := notes.SetFormTurn(ctx, "u-form-4", id, anotID, form); err != nil {
 		t.Fatal(err)
 	}
 
 	// Var olan arama yardımcısıyla sınanıyor: metin dizini üzerinden
 	// gerçekten bulunuyor mu, yoksa yalnız kayda mı yazıldı.
-	for _, aranan := range []string{"nesneler", "alıyor"} {
-		bulundu(t, "u-form-4", domain.SearchKindAnnotation, aranan, id)
+	for _, wanted := range []string{"nesneler", "alıyor"} {
+		found(t, "u-form-4", domain.SearchKindAnnotation, wanted, id)
 	}
 }
 
 func TestFormTurnOnAnotherAccountsNoteIsNotFound(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	id, anotID := aciklamaliNot(t, notes, topics, "u-form-5")
+	id, anotID := annotatedNote(t, notes, topics, "u-form-5")
 
-	form, _ := domain.ValidateForm(ornekForm("başkasının yazdığı"))
+	form, _ := domain.ValidateForm(sampleForm("başkasının yazdığı"))
 	if _, err := notes.SetFormTurn(ctx, "baska-hesap", id, anotID, form); err == nil {
 		t.Error("başka hesabın notuna dil notu yazıldı")
 	}
@@ -194,7 +194,7 @@ func TestFormTurnOnAnotherAccountsNoteIsNotFound(t *testing.T) {
 func TestPartOrderRoundTrip(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	id, anotID := aciklamaliNot(t, notes, topics, "u-form-6")
+	id, anotID := annotatedNote(t, notes, topics, "u-form-6")
 
 	order := domain.NormalizePartOrder([]string{domain.PartForm, domain.PartTags})
 	if err := notes.SetPartOrder(ctx, "u-form-6", id, anotID, order); err != nil {
@@ -202,19 +202,19 @@ func TestPartOrderRoundTrip(t *testing.T) {
 	}
 
 	got, _ := notes.FindByID(ctx, "u-form-6", id)
-	okunan := got.Annotations[0].PartOrder
-	if len(okunan) != 3 {
-		t.Fatalf("parça sırası: %v", okunan)
+	read := got.Annotations[0].PartOrder
+	if len(read) != 3 {
+		t.Fatalf("parça sırası: %v", read)
 	}
-	if okunan[0] != domain.PartForm || okunan[2] != domain.PartFree {
-		t.Errorf("sıra bozuldu: %v", okunan)
+	if read[0] != domain.PartForm || read[2] != domain.PartFree {
+		t.Errorf("sıra bozuldu: %v", read)
 	}
 }
 
 func TestPartOrderOnUnknownAnnotationIsNotFound(t *testing.T) {
 	notes, topics := noteStore(t)
 	ctx := context.Background()
-	id, _ := aciklamaliNot(t, notes, topics, "u-form-7")
+	id, _ := annotatedNote(t, notes, topics, "u-form-7")
 
 	err := notes.SetPartOrder(ctx, "u-form-7", id, "yok-boyle-bir-aciklama",
 		domain.DefaultPartOrder())

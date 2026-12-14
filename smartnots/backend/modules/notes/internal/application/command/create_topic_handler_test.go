@@ -14,9 +14,9 @@ import (
 // TestRootTopicIsCreated, üst başlık verilmeden açılan konu başlığının kök
 // olduğunu doğrular.
 func TestRootTopicIsCreated(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	got, err := e.create.Handle(oturum(kullanici), &command.CreateTopicRequest{
+	got, err := e.create.Handle(session(user), &command.CreateTopicRequest{
 		Name: "Yazılım",
 	})
 	if err != nil {
@@ -33,7 +33,7 @@ func TestRootTopicIsCreated(t *testing.T) {
 	if len(row.Path) != 0 {
 		t.Errorf("kök konu başlığının ata zinciri boş olmalı, gelen: %v", row.Path)
 	}
-	if row.UserID != kullanici {
+	if row.UserID != user {
 		t.Errorf("kayıt %q kullanıcısına yazıldı", row.UserID)
 	}
 }
@@ -44,45 +44,45 @@ func TestRootTopicIsCreated(t *testing.T) {
 // Zincir yanlış kurulsaydı alt ağaç sorgusu o konu başlığını hiç bulamazdı —
 // kullanıcı konu başlığını ağaçta görür ama notları listelenmezdi.
 func TestChildTopicGetsTheAncestorChain(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	yazilim := e.addTopic(t, kullanici, "", "Yazılım")
+	software := e.addTopic(t, user, "", "Yazılım")
 
-	mimari, err := e.create.Handle(oturum(kullanici), &command.CreateTopicRequest{
+	architecture, err := e.create.Handle(session(user), &command.CreateTopicRequest{
 		Name:     "Mimari",
-		ParentID: yazilim,
+		ParentID: software,
 	})
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
 
-	row := e.topics.rows[mimari.ID]
-	if len(row.Path) != 1 || row.Path[0] != yazilim {
-		t.Errorf("ata zinciri %v, beklenen [%s]", row.Path, yazilim)
+	row := e.topics.rows[architecture.ID]
+	if len(row.Path) != 1 || row.Path[0] != software {
+		t.Errorf("ata zinciri %v, beklenen [%s]", row.Path, software)
 	}
 
 	// Üçüncü seviye: zincir iki ata taşımalı.
-	ddd, err := e.create.Handle(oturum(kullanici), &command.CreateTopicRequest{
+	ddd, err := e.create.Handle(session(user), &command.CreateTopicRequest{
 		Name:     "DDD",
-		ParentID: mimari.ID,
+		ParentID: architecture.ID,
 	})
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
 
 	row = e.topics.rows[ddd.ID]
-	if len(row.Path) != 2 || row.Path[0] != yazilim || row.Path[1] != mimari.ID {
+	if len(row.Path) != 2 || row.Path[0] != software || row.Path[1] != architecture.ID {
 		t.Errorf("ata zinciri %v, beklenen [%s %s]",
-			row.Path, yazilim, mimari.ID)
+			row.Path, software, architecture.ID)
 	}
 }
 
 // TestNameIsTrimmedBeforeStoring, adın kırpılmış hâliyle saklandığını
 // doğrular.
 func TestNameIsTrimmedBeforeStoring(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	got, err := e.create.Handle(oturum(kullanici), &command.CreateTopicRequest{
+	got, err := e.create.Handle(session(user), &command.CreateTopicRequest{
 		Name: "  Yazılım  ",
 	})
 	if err != nil {
@@ -96,7 +96,7 @@ func TestNameIsTrimmedBeforeStoring(t *testing.T) {
 // TestInvalidNameIsRejectedBeforeTouchingTheStore, geçersiz adın
 // veritabanına hiç gitmeden reddedildiğini doğrular.
 func TestInvalidNameIsRejectedBeforeTouchingTheStore(t *testing.T) {
-	e := kur()
+	e := setup()
 
 	cases := []struct {
 		name  string
@@ -108,7 +108,7 @@ func TestInvalidNameIsRejectedBeforeTouchingTheStore(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		_, err := e.create.Handle(oturum(kullanici),
+		_, err := e.create.Handle(session(user),
 			&command.CreateTopicRequest{Name: c.value})
 		wantCode(t, err, "topic.name_invalid")
 	}
@@ -121,9 +121,9 @@ func TestInvalidNameIsRejectedBeforeTouchingTheStore(t *testing.T) {
 // TestMissingParentIsRejected, var olmayan üst başlığın reddedildiğini
 // doğrular.
 func TestMissingParentIsRejected(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	_, err := e.create.Handle(oturum(kullanici), &command.CreateTopicRequest{
+	_, err := e.create.Handle(session(user), &command.CreateTopicRequest{
 		Name:     "Mimari",
 		ParentID: "olmayan-id",
 	})
@@ -141,13 +141,13 @@ func TestMissingParentIsRejected(t *testing.T) {
 // filtresi olmadan yapılsaydı bir kullanıcı başkasının ağacına konu başlığı
 // ekleyebilirdi.
 func TestParentOfAnotherAccountIsRejected(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	baskasinin := e.addTopic(t, digeri, "", "Yazılım")
+	someoneElses := e.addTopic(t, theOther, "", "Yazılım")
 
-	_, err := e.create.Handle(oturum(kullanici), &command.CreateTopicRequest{
+	_, err := e.create.Handle(session(user), &command.CreateTopicRequest{
 		Name:     "Mimari",
-		ParentID: baskasinin,
+		ParentID: someoneElses,
 	})
 	wantCode(t, err, "topic.parent_not_found")
 
@@ -164,14 +164,14 @@ func TestParentOfAnotherAccountIsRejected(t *testing.T) {
 // index'ine bırakıyor. Dolayısıyla o hatayı yutmaması gerekiyor; yutsaydı
 // kullanıcı sessiz bir başarısızlık görürdü.
 func TestDuplicateNameFromTheStoreReachesTheUser(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	yazilim := e.addTopic(t, kullanici, "", "Yazılım")
-	e.addTopic(t, kullanici, yazilim, "Mimari", yazilim)
+	software := e.addTopic(t, user, "", "Yazılım")
+	e.addTopic(t, user, software, "Mimari", software)
 
-	_, err := e.create.Handle(oturum(kullanici), &command.CreateTopicRequest{
+	_, err := e.create.Handle(session(user), &command.CreateTopicRequest{
 		Name:     "Mimari",
-		ParentID: yazilim,
+		ParentID: software,
 	})
 	wantCode(t, err, "topic.name_taken")
 }
@@ -179,13 +179,13 @@ func TestDuplicateNameFromTheStoreReachesTheUser(t *testing.T) {
 // TestSameNameUnderDifferentParentsIsAllowed, farklı üstler altında aynı
 // adın kabul edildiğini doğrular. Tekillik kuralı fazla geniş olmamalı.
 func TestSameNameUnderDifferentParentsIsAllowed(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	yazilim := e.addTopic(t, kullanici, "", "Yazılım")
-	spor := e.addTopic(t, kullanici, "", "Spor")
-	e.addTopic(t, kullanici, yazilim, "Mimari", yazilim)
+	software := e.addTopic(t, user, "", "Yazılım")
+	spor := e.addTopic(t, user, "", "Spor")
+	e.addTopic(t, user, software, "Mimari", software)
 
-	_, err := e.create.Handle(oturum(kullanici), &command.CreateTopicRequest{
+	_, err := e.create.Handle(session(user), &command.CreateTopicRequest{
 		Name:     "Mimari",
 		ParentID: spor,
 	})
@@ -197,19 +197,19 @@ func TestSameNameUnderDifferentParentsIsAllowed(t *testing.T) {
 // TestCreateAtTheDepthLimitIsRejected, yirmi birinci seviyenin
 // reddedildiğini doğrular.
 func TestCreateAtTheDepthLimitIsRejected(t *testing.T) {
-	e := kur()
+	e := setup()
 
 	// Yirmi seviyelik bir zincir kuruyoruz.
 	path := []string{}
 	parent := ""
 	for level := 1; level <= domain.MaxDepth; level++ {
-		id := e.addTopic(t, kullanici, parent,
+		id := e.addTopic(t, user, parent,
 			"seviye"+string(rune('a'+level-1)), path...)
 		path = append(append([]string{}, path...), id)
 		parent = id
 	}
 
-	_, err := e.create.Handle(oturum(kullanici), &command.CreateTopicRequest{
+	_, err := e.create.Handle(session(user), &command.CreateTopicRequest{
 		Name:     "taşan",
 		ParentID: parent,
 	})
@@ -222,7 +222,7 @@ func TestCreateAtTheDepthLimitIsRejected(t *testing.T) {
 // Koruma tablosu bu ucu zaten oturumsuz geçirmiyor; bu İKİNCİ savunma
 // hattının testi. Tablodan bir önek kaçarsa handler yine de yazmıyor.
 func TestCreateWithoutSessionIsRejected(t *testing.T) {
-	e := kur()
+	e := setup()
 
 	_, err := e.create.Handle(context.Background(),
 		&command.CreateTopicRequest{Name: "Yazılım"})

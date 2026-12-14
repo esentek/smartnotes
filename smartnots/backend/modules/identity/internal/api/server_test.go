@@ -15,10 +15,10 @@ import (
 
 func TestEndpointsAreReachableAtTheAgreedPaths(t *testing.T) {
 	// Yollar ADR-0022'nin sözleşmesi; değişirlerse istemci kırılır.
-	ta := newApp(t, api.Limiters{})
+	harness := newApp(t, api.Limiters{})
 
-	uclar := []struct {
-		yontem string
+	endpoints := []struct {
+		method string
 		path   string
 		body   string
 	}{
@@ -35,22 +35,22 @@ func TestEndpointsAreReachableAtTheAgreedPaths(t *testing.T) {
 			`{"email":"omer@example.com","code":"11111","password":"gizlisifre123"}`},
 	}
 
-	for _, u := range uclar {
-		res := ta.do(t, u.yontem, u.path, u.body)
+	for _, u := range endpoints {
+		res := harness.do(t, u.method, u.path, u.body)
 		if res.StatusCode == http.StatusNotFound {
-			t.Errorf("%s %s bulunamadı", u.yontem, u.path)
+			t.Errorf("%s %s bulunamadı", u.method, u.path)
 		}
 		if res.StatusCode == http.StatusMethodNotAllowed {
-			t.Errorf("%s %s yöntemi kabul etmiyor", u.yontem, u.path)
+			t.Errorf("%s %s yöntemi kabul etmiyor", u.method, u.path)
 		}
 	}
 }
 
 func TestRegisterAndLoginReturnTheUserInTheBody(t *testing.T) {
-	ta := newApp(t, api.Limiters{})
-	ta.signUp(t, "omer@example.com", "gizlisifre123")
+	harness := newApp(t, api.Limiters{})
+	harness.signUp(t, "omer@example.com", "gizlisifre123")
 
-	res := ta.do(t, http.MethodPost, "/api/v1/auth/login",
+	res := harness.do(t, http.MethodPost, "/api/v1/auth/login",
 		`{"email":"omer@example.com","password":"gizlisifre123"}`)
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("giriş başarısız: %d %s", res.StatusCode, bodyOf(t, res))
@@ -66,9 +66,9 @@ func TestRegisterAndLoginReturnTheUserInTheBody(t *testing.T) {
 func TestVerificationCodeEndpointReturnsTheDevCode(t *testing.T) {
 	// Geliştirme modunda kullanıcıya hangi kodu gireceği bildiriliyor;
 	// e-posta gitmiyor (ADR-0030).
-	ta := newApp(t, api.Limiters{})
+	harness := newApp(t, api.Limiters{})
 
-	res := ta.do(t, http.MethodPost, "/api/v1/auth/verification-codes",
+	res := harness.do(t, http.MethodPost, "/api/v1/auth/verification-codes",
 		`{"email":"omer@example.com"}`)
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("durum %d: %s", res.StatusCode, bodyOf(t, res))
@@ -82,17 +82,17 @@ func TestBodyCannotOverrideTheRefreshCookie(t *testing.T) {
 	// Gövdeden gelen bir değer çerezi EZEMEZ. Ezebilseydi SameSite
 	// korumasının anlamı kalmazdı: başka bir siteden gönderilen istek
 	// gövdeye jeton koyarak oturum açabilirdi.
-	ta := newApp(t, api.Limiters{})
-	birinci := ta.signUp(t, "birinci@example.com", "gizlisifre123")
+	harness := newApp(t, api.Limiters{})
+	first := harness.signUp(t, "birinci@example.com", "gizlisifre123")
 
-	yenileme := cookieNamed2(birinci, api.RefreshPath)
-	if yenileme == nil {
+	refresh := cookieNamed2(first, api.RefreshPath)
+	if refresh == nil {
 		t.Fatal("yenileme çerezi bulunamadı")
 	}
 
 	// Gövdede başka bir jeton; çerezde gerçek jeton.
-	res := ta.do(t, http.MethodPost, "/api/v1/auth/refresh",
-		`{"refreshToken":"uydurma-jeton"}`, yenileme)
+	res := harness.do(t, http.MethodPost, "/api/v1/auth/refresh",
+		`{"refreshToken":"uydurma-jeton"}`, refresh)
 
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("gövde çerezi ezdi: %d %s", res.StatusCode, bodyOf(t, res))
@@ -103,9 +103,9 @@ func TestBodyCannotOverrideTheRefreshCookie(t *testing.T) {
 }
 
 func TestRefreshWithoutCookieIsRejected(t *testing.T) {
-	ta := newApp(t, api.Limiters{})
+	harness := newApp(t, api.Limiters{})
 
-	res := ta.do(t, http.MethodPost, "/api/v1/auth/refresh", "")
+	res := harness.do(t, http.MethodPost, "/api/v1/auth/refresh", "")
 	if res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("durum %d, beklenen 401", res.StatusCode)
 	}
@@ -115,35 +115,35 @@ func TestRefreshWithoutCookieIsRejected(t *testing.T) {
 }
 
 func TestReusedRefreshTokenDropsEverySession(t *testing.T) {
-	ta := newApp(t, api.Limiters{})
-	cookies := ta.signUp(t, "omer@example.com", "gizlisifre123")
+	harness := newApp(t, api.Limiters{})
+	cookies := harness.signUp(t, "omer@example.com", "gizlisifre123")
 
-	yenileme := cookieNamed2(cookies, api.RefreshPath)
-	if yenileme == nil {
+	refresh := cookieNamed2(cookies, api.RefreshPath)
+	if refresh == nil {
 		t.Fatal("yenileme çerezi bulunamadı")
 	}
 
-	if res := ta.do(t, http.MethodPost, "/api/v1/auth/refresh", "", yenileme); res.StatusCode != http.StatusOK {
+	if res := harness.do(t, http.MethodPost, "/api/v1/auth/refresh", "", refresh); res.StatusCode != http.StatusOK {
 		t.Fatalf("ilk yenileme: %d", res.StatusCode)
 	}
 
-	res := ta.do(t, http.MethodPost, "/api/v1/auth/refresh", "", yenileme)
+	res := harness.do(t, http.MethodPost, "/api/v1/auth/refresh", "", refresh)
 	if code := errorCode(t, res); code != "auth.refresh_reused" {
 		t.Errorf("hata kodu %q, beklenen auth.refresh_reused", code)
 	}
-	if ta.sessions.count() != 0 {
-		t.Errorf("oturumlar düşmedi: %d kaldı", ta.sessions.count())
+	if harness.sessions.count() != 0 {
+		t.Errorf("oturumlar düşmedi: %d kaldı", harness.sessions.count())
 	}
 }
 
 func TestRateLimitIsAppliedToCodeRequests(t *testing.T) {
 	// Sınır olmasaydı altı haneli bir kod kaba kuvvetle bulunabilir, ve
 	// özüt maliyeti işlemciyi doldurabilirdi (ADR-0027 kural 39).
-	ta := newApp(t, api.Limiters{
+	harness := newApp(t, api.Limiters{
 		CodeRequests: api.LimitPair{ByEmail: alwaysDeny{}},
 	})
 
-	res := ta.do(t, http.MethodPost, "/api/v1/auth/verification-codes",
+	res := harness.do(t, http.MethodPost, "/api/v1/auth/verification-codes",
 		`{"email":"omer@example.com"}`)
 	if code := errorCode(t, res); code != "auth.rate_limited" {
 		t.Errorf("hata kodu %q, beklenen auth.rate_limited", code)
@@ -151,11 +151,11 @@ func TestRateLimitIsAppliedToCodeRequests(t *testing.T) {
 }
 
 func TestRateLimitIsAppliedToLogins(t *testing.T) {
-	ta := newApp(t, api.Limiters{
+	harness := newApp(t, api.Limiters{
 		Logins: api.LimitPair{ByAddr: alwaysDeny{}},
 	})
 
-	res := ta.do(t, http.MethodPost, "/api/v1/auth/login",
+	res := harness.do(t, http.MethodPost, "/api/v1/auth/login",
 		`{"email":"omer@example.com","password":"gizlisifre123"}`)
 	if code := errorCode(t, res); code != "auth.rate_limited" {
 		t.Errorf("hata kodu %q, beklenen auth.rate_limited", code)
@@ -165,12 +165,12 @@ func TestRateLimitIsAppliedToLogins(t *testing.T) {
 func TestRateLimitDoesNotTouchOtherEndpoints(t *testing.T) {
 	// Sınır yalnız giriş ve kod isteme uçlarında; kayıt ve yenileme
 	// etkilenmiyor.
-	ta := newApp(t, api.Limiters{
+	harness := newApp(t, api.Limiters{
 		Logins:       api.LimitPair{ByAddr: alwaysDeny{}},
 		CodeRequests: api.LimitPair{ByAddr: alwaysDeny{}},
 	})
 
-	res := ta.do(t, http.MethodPost, "/api/v1/auth/refresh", "")
+	res := harness.do(t, http.MethodPost, "/api/v1/auth/refresh", "")
 	if code := errorCode(t, res); code == "auth.rate_limited" {
 		t.Error("yenileme ucu hız sınırına takıldı")
 	}
@@ -180,9 +180,9 @@ func TestNoHandlerOrServiceFileExists(t *testing.T) {
 	// ADR-0008: api/handler.go ve service.go YAZILMAZ. Tekrar eden
 	// controller kodu yok; her uç Serve ya da onu saran tek kabuk üzerinden
 	// bağlanıyor.
-	for _, yasak := range []string{"handler.go", "service.go"} {
-		if _, err := os.Stat(filepath.Join(".", yasak)); err == nil {
-			t.Errorf("%s yazılmış (ADR-0008)", yasak)
+	for _, forbidden := range []string{"handler.go", "service.go"} {
+		if _, err := os.Stat(filepath.Join(".", forbidden)); err == nil {
+			t.Errorf("%s yazılmış (ADR-0008)", forbidden)
 		}
 	}
 
@@ -196,7 +196,7 @@ func TestNoHandlerOrServiceFileExists(t *testing.T) {
 	}
 }
 
-// paylasilanAdimlar, adlandırma kuralının DIŞINDA kalan dosyalar.
+// sharedSteps, adlandırma kuralının DIŞINDA kalan dosyalar.
 //
 // ÖLÇÜT: dosya bir use case değil, birden çok handler'ın paylaştığı bir
 // adım. Her birinin kendi başlığı bunu söylüyor.
@@ -218,11 +218,11 @@ func TestHandlerFilesFollowTheNamingRule(t *testing.T) {
 	// Dosya <use_case>_handler.go, struct <UseCase>Handler, yapıcı
 	// New<UseCase>Handler (ADR-0008).
 	for _, dir := range []string{"../application/command", "../application/query"} {
-		girisler, err := os.ReadDir(dir)
+		logins, err := os.ReadDir(dir)
 		if err != nil {
 			t.Fatalf("%s okunamadı: %v", dir, err)
 		}
-		for _, g := range girisler {
+		for _, g := range logins {
 			name := g.Name()
 			if g.IsDir() || !strings.HasSuffix(name, ".go") ||
 				strings.HasSuffix(name, "_test.go") {
@@ -244,9 +244,9 @@ func TestPasswordChangeEndpointRequiresASession(t *testing.T) {
 	// Uç /auth ALTINDA DEĞİL: koruma tablosu /api/v1/auth önekini komple
 	// serbest bırakıyor, /account öneki ise varsayılan korumalı dala
 	// düşüyor. Oturumsuz istek 401 alıyor.
-	ta := newApp(t, api.Limiters{})
+	harness := newApp(t, api.Limiters{})
 
-	res := ta.do(t, http.MethodPost, "/api/v1/account/password",
+	res := harness.do(t, http.MethodPost, "/api/v1/account/password",
 		`{"currentPassword":"gizlisifre123","newPassword":"yenisifre456"}`)
 
 	if res.StatusCode != http.StatusUnauthorized {
@@ -261,10 +261,10 @@ func TestPasswordChangeWritesFreshCookies(t *testing.T) {
 	// İşlem BÜTÜN oturumları siliyor ve isteği yapan tarayıcı için
 	// yenisini açıyor. Yeni jetonlar çereze yazılmazsa kullanıcı kendi
 	// işleminden sonra dışarı düşerdi.
-	ta := newApp(t, api.Limiters{})
-	cookies := ta.signUp(t, "omer@example.com", "gizlisifre123")
+	harness := newApp(t, api.Limiters{})
+	cookies := harness.signUp(t, "omer@example.com", "gizlisifre123")
 
-	res := ta.do(t, http.MethodPost, "/api/v1/account/password",
+	res := harness.do(t, http.MethodPost, "/api/v1/account/password",
 		`{"currentPassword":"gizlisifre123","newPassword":"yenisifre456"}`,
 		cookies...)
 	if res.StatusCode != http.StatusOK {
@@ -296,17 +296,17 @@ func TestPasswordChangeWritesFreshCookies(t *testing.T) {
 func TestPasswordChangeDoesNotLeakTokensIntoTheBody(t *testing.T) {
 	// Jeton YALNIZ HttpOnly çerezle gidiyor. Gövdeye düşseydi sayfadaki
 	// JavaScript onu okuyabilir hâle gelirdi (ADR-0027 kural 30).
-	ta := newApp(t, api.Limiters{})
-	cookies := ta.signUp(t, "omer@example.com", "gizlisifre123")
+	harness := newApp(t, api.Limiters{})
+	cookies := harness.signUp(t, "omer@example.com", "gizlisifre123")
 
-	res := ta.do(t, http.MethodPost, "/api/v1/account/password",
+	res := harness.do(t, http.MethodPost, "/api/v1/account/password",
 		`{"currentPassword":"gizlisifre123","newPassword":"yenisifre456"}`,
 		cookies...)
 
 	body := bodyOf(t, res)
-	for _, yasak := range []string{"accessToken", "refreshToken", "AccessToken"} {
-		if strings.Contains(body, yasak) {
-			t.Errorf("gövde %q taşıyor: %s", yasak, body)
+	for _, forbidden := range []string{"accessToken", "refreshToken", "AccessToken"} {
+		if strings.Contains(body, forbidden) {
+			t.Errorf("gövde %q taşıyor: %s", forbidden, body)
 		}
 	}
 }
@@ -319,10 +319,10 @@ func TestWrongCurrentPasswordDoesNotLookLikeADeadSession(t *testing.T) {
 	//
 	// 401 dönseydi kullanıcı mevcut şifresini bir kez yanlış yazdığında
 	// uygulamadan ATILIRDI.
-	ta := newApp(t, api.Limiters{})
-	cookies := ta.signUp(t, "omer@example.com", "gizlisifre123")
+	harness := newApp(t, api.Limiters{})
+	cookies := harness.signUp(t, "omer@example.com", "gizlisifre123")
 
-	res := ta.do(t, http.MethodPost, "/api/v1/account/password",
+	res := harness.do(t, http.MethodPost, "/api/v1/account/password",
 		`{"currentPassword":"yanlissifre1","newPassword":"yenisifre456"}`,
 		cookies...)
 
@@ -338,9 +338,9 @@ func TestWrongCurrentPasswordDoesNotLookLikeADeadSession(t *testing.T) {
 }
 
 func TestDisplayNameEndpointRequiresASession(t *testing.T) {
-	ta := newApp(t, api.Limiters{})
+	harness := newApp(t, api.Limiters{})
 
-	res := ta.do(t, http.MethodPatch, "/api/v1/account/display-name",
+	res := harness.do(t, http.MethodPatch, "/api/v1/account/display-name",
 		`{"displayName":"Ömer Yıldız"}`)
 
 	if res.StatusCode != http.StatusUnauthorized {
@@ -352,12 +352,12 @@ func TestDisplayNameEndpointRequiresASession(t *testing.T) {
 }
 
 func TestDisplayNameEndpointReturnsTheUpdatedUser(t *testing.T) {
-	// Yanıt GÜNCEL kullanıcıyı taşıyor: istemci kendi yazdığını değil,
+	// Yanıt GÜNCEL kullanıcıyı harnessşıyor: istemci kendi yazdığını değil,
 	// sunucunun döndüğünü ekrana koyuyor.
-	ta := newApp(t, api.Limiters{})
-	cookies := ta.signUp(t, "omer@example.com", "gizlisifre123")
+	harness := newApp(t, api.Limiters{})
+	cookies := harness.signUp(t, "omer@example.com", "gizlisifre123")
 
-	res := ta.do(t, http.MethodPatch, "/api/v1/account/display-name",
+	res := harness.do(t, http.MethodPatch, "/api/v1/account/display-name",
 		`{"displayName":"  Ömer Yıldız  "}`, cookies...)
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("durum %d: %s", res.StatusCode, bodyOf(t, res))

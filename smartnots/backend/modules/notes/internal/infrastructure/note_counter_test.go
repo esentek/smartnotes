@@ -21,7 +21,7 @@ import (
 func TestCountingInAMissingCollectionReturnsZero(t *testing.T) {
 	_, c := store(t)
 
-	n, err := c.CountByTopic(context.Background(), kullanici, "herhangi-bir-id")
+	n, err := c.CountByTopic(context.Background(), user, "herhangi-bir-id")
 	if err != nil {
 		t.Fatalf("olmayan koleksiyonda sayım hata verdi: %v", err)
 	}
@@ -39,12 +39,12 @@ func TestNotesUnderATopicAreCounted(t *testing.T) {
 	r, c := store(t)
 	ctx := context.Background()
 
-	id := ekle(t, r, kullanici, "", "Yazılım")
+	id := add(t, r, user, "", "Yazılım")
 
-	not(t, kullanici, id)
-	not(t, kullanici, id)
+	not(t, user, id)
+	not(t, user, id)
 
-	n, err := c.CountByTopic(ctx, kullanici, id)
+	n, err := c.CountByTopic(ctx, user, id)
 	if err != nil {
 		t.Fatalf("sayılamadı: %v", err)
 	}
@@ -59,12 +59,12 @@ func TestNotesOfAnotherTopicAreNotCounted(t *testing.T) {
 	r, c := store(t)
 	ctx := context.Background()
 
-	yazilim := ekle(t, r, kullanici, "", "Yazılım")
-	spor := ekle(t, r, kullanici, "", "Spor")
+	software := add(t, r, user, "", "Yazılım")
+	spor := add(t, r, user, "", "Spor")
 
-	not(t, kullanici, yazilim)
+	not(t, user, software)
 
-	n, err := c.CountByTopic(ctx, kullanici, spor)
+	n, err := c.CountByTopic(ctx, user, spor)
 	if err != nil {
 		t.Fatalf("sayılamadı: %v", err)
 	}
@@ -82,14 +82,14 @@ func TestNotesOfAnotherAccountAreNotCounted(t *testing.T) {
 	r, c := store(t)
 	ctx := context.Background()
 
-	id := ekle(t, r, kullanici, "", "Yazılım")
+	id := add(t, r, user, "", "Yazılım")
 
 	// Diğer hesap, AYNI konu başlığı kimliğine not yazıyor. Gerçekte olmaz ama
 	// filtrenin sahipliği gerçekten kontrol ettiğini göstermenin en net
 	// yolu bu.
-	not(t, digeri, id)
+	not(t, theOther, id)
 
-	n, err := c.CountByTopic(ctx, kullanici, id)
+	n, err := c.CountByTopic(ctx, user, id)
 	if err != nil {
 		t.Fatalf("sayılamadı: %v", err)
 	}

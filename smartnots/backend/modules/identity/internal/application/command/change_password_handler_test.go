@@ -10,11 +10,11 @@ import (
 	"smartnots/pkg/authctx"
 )
 
-// hesapAc, bir hesap açar ve o hesabın kimliğini taşıyan context'i döner.
+// openAccount, bir hesap açar ve o hesabın kimliğini taşıyan context'i döner.
 //
 // KİMLİK CONTEXT'TEN geliyor, istek gövdesinden değil: gerçekte oraya
 // middleware koyuyor ve test de aynı yoldan gidiyor.
-func hesapAc(t *testing.T, e *env, email string) context.Context {
+func openAccount(t *testing.T, e *env, email string) context.Context {
 	t.Helper()
 	resp := e.signUp(t, email, oldPassword)
 	return authctx.WithUserID(context.Background(), resp.User.ID)
@@ -32,7 +32,7 @@ func changePassword(
 
 func TestPasswordChanges(t *testing.T) {
 	e := newEnv(true)
-	ctx := hesapAc(t, e, "omer@example.com")
+	ctx := openAccount(t, e, "omer@example.com")
 
 	if err := changePassword(ctx, e, oldPassword, newPassword); err != nil {
 		t.Fatalf("şifre değiştirilemedi: %v", err)
@@ -49,7 +49,7 @@ func TestPasswordChanges(t *testing.T) {
 
 func TestOldPasswordStopsWorking(t *testing.T) {
 	e := newEnv(true)
-	ctx := hesapAc(t, e, "omer@example.com")
+	ctx := openAccount(t, e, "omer@example.com")
 
 	if err := changePassword(ctx, e, oldPassword, newPassword); err != nil {
 		t.Fatalf("şifre değiştirilemedi: %v", err)
@@ -64,7 +64,7 @@ func TestOldPasswordStopsWorking(t *testing.T) {
 
 func TestWrongCurrentPasswordChangesNothing(t *testing.T) {
 	e := newEnv(true)
-	ctx := hesapAc(t, e, "omer@example.com")
+	ctx := openAccount(t, e, "omer@example.com")
 
 	err := changePassword(ctx, e, "bambaskasifre", newPassword)
 	wantCode(t, err, "auth.current_password_invalid")
@@ -81,7 +81,7 @@ func TestWrongCurrentPasswordChangesNothing(t *testing.T) {
 func TestNewPasswordObeysFormatRules(t *testing.T) {
 	// Yeni şifre kayıttaki kurallara tabi: on karakterden kısa olamaz.
 	e := newEnv(true)
-	ctx := hesapAc(t, e, "omer@example.com")
+	ctx := openAccount(t, e, "omer@example.com")
 
 	err := changePassword(ctx, e, oldPassword, "kisa")
 	wantCode(t, err, "user.invalid_password")
@@ -92,7 +92,7 @@ func TestFormatIsCheckedBeforeCurrentPassword(t *testing.T) {
 	// karşılaştırması pahalı ve biçimi bozuk bir istek için o maliyeti
 	// ödemenin anlamı yok. İkisi de yanlışken dönen hata biçim hatası.
 	e := newEnv(true)
-	ctx := hesapAc(t, e, "omer@example.com")
+	ctx := openAccount(t, e, "omer@example.com")
 
 	err := changePassword(ctx, e, "yanlismevcut", "kisa")
 	wantCode(t, err, "user.invalid_password")
@@ -101,9 +101,9 @@ func TestFormatIsCheckedBeforeCurrentPassword(t *testing.T) {
 func TestOtherSessionsAreDropped(t *testing.T) {
 	// İki tarayıcıda oturum açık; birinde şifre değişiyor.
 	e := newEnv(true)
-	ctx := hesapAc(t, e, "omer@example.com")
+	ctx := openAccount(t, e, "omer@example.com")
 
-	ikinci, err := e.login.Handle(context.Background(), &command.LoginRequest{
+	second, err := e.login.Handle(context.Background(), &command.LoginRequest{
 		Email:    "omer@example.com",
 		Password: oldPassword,
 	})
@@ -117,7 +117,7 @@ func TestOtherSessionsAreDropped(t *testing.T) {
 
 	// İkinci tarayıcının yenileme jetonu artık çalışmıyor.
 	_, err = e.refresh.Handle(context.Background(), &command.RefreshSessionRequest{
-		RefreshToken: ikinci.RefreshToken,
+		RefreshToken: second.RefreshToken,
 	})
 	wantCode(t, err, "auth.refresh_invalid")
 
@@ -132,7 +132,7 @@ func TestActingSessionKeepsWorking(t *testing.T) {
 	// yenileme çalışıyor, yani kullanıcı yeniden giriş yapmak zorunda
 	// kalmıyor.
 	e := newEnv(true)
-	ctx := hesapAc(t, e, "omer@example.com")
+	ctx := openAccount(t, e, "omer@example.com")
 
 	resp, err := e.changePass.Handle(ctx, &command.ChangePasswordRequest{
 		CurrentPassword: oldPassword,
@@ -158,7 +158,7 @@ func TestAnotherAccountIsUntouched(t *testing.T) {
 	// dolayısıyla başkasının şifresini hedefleyecek bir yol da yok
 	// (ADR-0027 kural 4).
 	e := newEnv(true)
-	ctx := hesapAc(t, e, "omer@example.com")
+	ctx := openAccount(t, e, "omer@example.com")
 	e.signUp(t, "baskasi@example.com", oldPassword)
 
 	if err := changePassword(ctx, e, oldPassword, newPassword); err != nil {

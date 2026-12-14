@@ -17,7 +17,7 @@ import (
 // ÇAĞRILDI MI diye bakıyor: "boş sorgu aranmıyor" kuralını sınamanın
 // tek yolu veritabanına hiç gidilmediğini görmek.
 type fakeSearch struct {
-	cagrildi bool
+	called bool
 
 	lastUserID string
 	lastKind   domain.SearchKind
@@ -35,7 +35,7 @@ func (f *fakeSearch) Search(
 	q string,
 	limit int,
 ) ([]application.SearchHit, int, error) {
-	f.cagrildi = true
+	f.called = true
 	f.lastUserID = userID
 	f.lastKind = kind
 	f.lastQuery = q
@@ -59,14 +59,14 @@ func TestEmptyQueryIsNotSearched(t *testing.T) {
 	for _, q := range []string{"", "   ", "\t\n"} {
 		f, h := searchEnv()
 
-		out, err := h.Handle(oturum(kullanici), &query.SearchNotesRequest{
+		out, err := h.Handle(session(user), &query.SearchNotesRequest{
 			Query: q,
 			Mode:  string(domain.SearchKindBody),
 		})
 		if err != nil {
 			t.Fatalf("%q: beklenmeyen hata: %v", q, err)
 		}
-		if f.cagrildi {
+		if f.called {
 			t.Errorf("%q: boş sorgu için veritabanına gidildi", q)
 		}
 		if len(out.Hits) != 0 || out.Total != 0 {
@@ -85,13 +85,13 @@ func TestUnknownModeIsRefused(t *testing.T) {
 	for _, mod := range []string{"", "etiket", "tag", "govde", "Body", "BODY"} {
 		f, h := searchEnv()
 
-		_, err := h.Handle(oturum(kullanici), &query.SearchNotesRequest{
+		_, err := h.Handle(session(user), &query.SearchNotesRequest{
 			Query: "aggregate",
 			Mode:  mod,
 		})
 
 		wantCode(t, err, "search.mode_invalid")
-		if f.cagrildi {
+		if f.called {
 			t.Errorf("%q: tanınmayan kapsamla veritabanına gidildi", mod)
 		}
 	}
@@ -103,7 +103,7 @@ func TestThreeModesArePassedThrough(t *testing.T) {
 	for _, kind := range domain.SearchKinds() {
 		f, h := searchEnv()
 
-		if _, err := h.Handle(oturum(kullanici), &query.SearchNotesRequest{
+		if _, err := h.Handle(session(user), &query.SearchNotesRequest{
 			Query: "aggregate",
 			Mode:  string(kind),
 		}); err != nil {
@@ -131,7 +131,7 @@ func TestSearchNeedsASession(t *testing.T) {
 	if err == nil {
 		t.Fatal("oturumsuz arama kabul edildi")
 	}
-	if f.cagrildi {
+	if f.called {
 		t.Error("oturumsuz istekte veritabanına gidildi")
 	}
 }
@@ -142,7 +142,7 @@ func TestSearchNeedsASession(t *testing.T) {
 func TestQueryIsTrimmedBeforeSearching(t *testing.T) {
 	f, h := searchEnv()
 
-	if _, err := h.Handle(oturum(kullanici), &query.SearchNotesRequest{
+	if _, err := h.Handle(session(user), &query.SearchNotesRequest{
 		Query: "   aggregate   ",
 		Mode:  string(domain.SearchKindBody),
 	}); err != nil {
@@ -171,20 +171,20 @@ func TestLimitDefaultsAndIsCapped(t *testing.T) {
 		100000:                   query.MaxSearchLimit,
 	}
 
-	for istenen, beklenen := range cases {
+	for requested, expected := range cases {
 		f, h := searchEnv()
 
-		if _, err := h.Handle(oturum(kullanici), &query.SearchNotesRequest{
+		if _, err := h.Handle(session(user), &query.SearchNotesRequest{
 			Query: "aggregate",
 			Mode:  string(domain.SearchKindBody),
-			Limit: istenen,
+			Limit: requested,
 		}); err != nil {
-			t.Fatalf("%d: beklenmeyen hata: %v", istenen, err)
+			t.Fatalf("%d: beklenmeyen hata: %v", requested, err)
 		}
 
-		if f.lastLimit != beklenen {
+		if f.lastLimit != expected {
 			t.Errorf("limit %d istendi, %d geçti, beklenen %d",
-				istenen, f.lastLimit, beklenen)
+				requested, f.lastLimit, expected)
 		}
 	}
 }
@@ -197,15 +197,15 @@ func TestLimitDefaultsAndIsCapped(t *testing.T) {
 func TestSearchUsesTheSessionAccount(t *testing.T) {
 	f, h := searchEnv()
 
-	if _, err := h.Handle(oturum(digeri), &query.SearchNotesRequest{
+	if _, err := h.Handle(session(theOther), &query.SearchNotesRequest{
 		Query: "aggregate",
 		Mode:  string(domain.SearchKindBody),
 	}); err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
 
-	if f.lastUserID != digeri {
-		t.Errorf("hesap %q ile arandı, beklenen %q", f.lastUserID, digeri)
+	if f.lastUserID != theOther {
+		t.Errorf("hesap %q ile arandı, beklenen %q", f.lastUserID, theOther)
 	}
 }
 
@@ -225,7 +225,7 @@ func TestResponseCarriesModeAndQuery(t *testing.T) {
 	}}
 	f.total = 12
 
-	out, err := h.Handle(oturum(kullanici), &query.SearchNotesRequest{
+	out, err := h.Handle(session(user), &query.SearchNotesRequest{
 		Query: "aggregate",
 		Mode:  string(domain.SearchKindAnnotation),
 	})

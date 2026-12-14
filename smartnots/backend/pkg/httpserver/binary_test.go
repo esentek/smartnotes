@@ -18,7 +18,7 @@ import (
 	"smartnots/pkg/httpserver"
 )
 
-// sayanOkuyucu, kaç kere kapatıldığını sayan okuyucu.
+// countingReader, kaç kere kapatıldığını sayan okuyucu.
 //
 // KAPANDIKTAN SONRA OKUNMUYOR ve bu testin can alıcı noktası.
 // İlk hâli kapandıktan sonra da okunabiliyordu ve test gerçek hatayı
@@ -28,13 +28,13 @@ import (
 type countingReader struct {
 	r *bytes.Reader
 
-	mu      sync.Mutex
-	kapandi int
+	mu     sync.Mutex
+	closed int
 }
 
 func (s *countingReader) Read(p []byte) (int, error) {
 	s.mu.Lock()
-	closed := s.kapandi > 0
+	closed := s.closed > 0
 	s.mu.Unlock()
 
 	if closed {
@@ -46,7 +46,7 @@ func (s *countingReader) Read(p []byte) (int, error) {
 func (s *countingReader) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.kapandi++
+	s.closed++
 	return nil
 }
 
@@ -94,16 +94,16 @@ func TestServeBlobSendsTheWholeFile(t *testing.T) {
 		t.Errorf("tip %q, beklenen image/png", ct)
 	}
 
-	gelen, err := io.ReadAll(res.Body)
+	incoming, err := io.ReadAll(res.Body)
 	if err != nil {
 		t.Fatalf("yanıt okunamadı: %v", err)
 	}
 
-	if len(gelen) != len(body) {
+	if len(incoming) != len(body) {
 		t.Fatalf("%d bayt geldi, beklenen %d — dosya yarıda kesildi",
-			len(gelen), len(body))
+			len(incoming), len(body))
 	}
-	if !bytes.Equal(gelen, body) {
+	if !bytes.Equal(incoming, body) {
 		t.Error("gelen baytlar gönderilenle aynı değil")
 	}
 }
@@ -133,7 +133,7 @@ func TestServeBlobClosesTheFileExactlyOnce(t *testing.T) {
 
 	reader.mu.Lock()
 	defer reader.mu.Unlock()
-	if reader.kapandi != 1 {
-		t.Errorf("dosya %d kere kapatıldı, beklenen 1", reader.kapandi)
+	if reader.closed != 1 {
+		t.Errorf("dosya %d kere kapatıldı, beklenen 1", reader.closed)
 	}
 }

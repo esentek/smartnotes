@@ -9,11 +9,11 @@ import (
 	"testing"
 )
 
-// basliklar, sağlık ucuna bir istek atıp yanıt başlıklarını döner.
+// headers, sağlık ucuna bir istek atıp yanıt başlıklarını döner.
 //
 // Sağlık ucu seçildi çünkü oturum istemiyor: ölçülen şey başlıkların HER
 // yanıta konduğu, korunan uçların davranışı değil.
-func basliklar(t *testing.T) http.Header {
+func headers(t *testing.T) http.Header {
 	t.Helper()
 
 	s := newTestServer(t)
@@ -30,7 +30,7 @@ func TestSniffingIsTurnedOff(t *testing.T) {
 	// servis ediliyor; tarayıcı içeriğe bakıp "bu aslında HTML" derse
 	// yüklenen bir dosya sayfa gibi çalışır ve oturum çerezi onun eline
 	// geçer (ADR-0033).
-	if got := basliklar(t).Get("X-Content-Type-Options"); got != "nosniff" {
+	if got := headers(t).Get("X-Content-Type-Options"); got != "nosniff" {
 		t.Errorf("X-Content-Type-Options = %q, beklenen nosniff", got)
 	}
 }
@@ -38,7 +38,7 @@ func TestSniffingIsTurnedOff(t *testing.T) {
 func TestFramingIsRefused(t *testing.T) {
 	// Tıklama hırsızlığı: saldırgan bizi görünmez bir çerçeveye alıp
 	// kullanıcıya farkında olmadan düğmelerimize bastırıyor.
-	h := basliklar(t)
+	h := headers(t)
 	if got := h.Get("X-Frame-Options"); got != "DENY" {
 		t.Errorf("X-Frame-Options = %q, beklenen DENY", got)
 	}
@@ -54,24 +54,24 @@ func TestInlineScriptIsNotAllowed(t *testing.T) {
 	// Bir HTML enjeksiyonu açığı bulunsa bile enjekte edilen script
 	// çalışmamalı. İstemci derlenmiş dosyalardan yükleniyor, satır içi
 	// script kullanmıyor — bu yüzden taviz vermeye gerek yok.
-	csp := basliklar(t).Get("Content-Security-Policy")
+	csp := headers(t).Get("Content-Security-Policy")
 	if !strings.Contains(csp, "script-src 'self'") {
 		t.Errorf("CSP script-src eksik: %q", csp)
 	}
 	// script-src'ten SONRA 'unsafe-inline' gelmemeli. style-src'teki
 	// taviz bilinçli ve ayrı.
-	betik := csp[strings.Index(csp, "script-src"):]
-	betik = betik[:strings.Index(betik, ";")]
-	if strings.Contains(betik, "unsafe-inline") ||
-		strings.Contains(betik, "unsafe-eval") {
-		t.Errorf("script-src taviz veriyor: %q", betik)
+	script := csp[strings.Index(csp, "script-src"):]
+	script = script[:strings.Index(script, ";")]
+	if strings.Contains(script, "unsafe-inline") ||
+		strings.Contains(script, "unsafe-eval") {
+		t.Errorf("script-src taviz veriyor: %q", script)
 	}
 }
 
 func TestFullAddressDoesNotLeakToOtherSites(t *testing.T) {
 	// Not adresleri kimlik taşıyor (`/n/<id>`); dış bir bağlantıya
 	// tıklandığında o kimlik karşı tarafın günlüğüne düşmemeli.
-	if got := basliklar(t).Get("Referrer-Policy"); got != "same-origin" {
+	if got := headers(t).Get("Referrer-Policy"); got != "same-origin" {
 		t.Errorf("Referrer-Policy = %q", got)
 	}
 }
@@ -79,10 +79,10 @@ func TestFullAddressDoesNotLeakToOtherSites(t *testing.T) {
 func TestServerDoesNotIntroduceItself(t *testing.T) {
 	// Sürüm ve çerçeve bilgisi saldırgana yardım eder, kullanıcıya bir
 	// şey katmaz.
-	h := basliklar(t)
-	for _, ad := range []string{"Server", "X-Powered-By"} {
-		if got := h.Get(ad); got != "" {
-			t.Errorf("%s başlığı dolu: %q", ad, got)
+	h := headers(t)
+	for _, name := range []string{"Server", "X-Powered-By"} {
+		if got := h.Get(name); got != "" {
+			t.Errorf("%s başlığı dolu: %q", name, got)
 		}
 	}
 }

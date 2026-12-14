@@ -12,14 +12,14 @@ import (
 // TestRenameChangesOnlyTheName, adın değiştiğini ama yerin ve alt
 // konu başlıklarının değişmediğini doğrular.
 func TestRenameChangesOnlyTheName(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	yazilim := e.addTopic(t, kullanici, "", "Yazılım")
-	mimari := e.addTopic(t, kullanici, yazilim, "Mimari", yazilim)
-	ddd := e.addTopic(t, kullanici, mimari, "DDD", yazilim, mimari)
+	software := e.addTopic(t, user, "", "Yazılım")
+	architecture := e.addTopic(t, user, software, "Mimari", software)
+	ddd := e.addTopic(t, user, architecture, "DDD", software, architecture)
 
-	got, err := e.rename.Handle(oturum(kullanici), &command.RenameTopicRequest{
-		ID:   mimari,
+	got, err := e.rename.Handle(session(user), &command.RenameTopicRequest{
+		ID:   architecture,
 		Name: "Yazılım Mimarisi",
 	})
 	if err != nil {
@@ -29,21 +29,21 @@ func TestRenameChangesOnlyTheName(t *testing.T) {
 	if got.Name != "Yazılım Mimarisi" {
 		t.Errorf("ad %q", got.Name)
 	}
-	if got.ParentID != yazilim {
-		t.Errorf("üst başlık %q, beklenen %q", got.ParentID, yazilim)
+	if got.ParentID != software {
+		t.Errorf("üst başlık %q, beklenen %q", got.ParentID, software)
 	}
 
-	row := e.topics.rows[mimari]
-	if row.ParentID != yazilim {
+	row := e.topics.rows[architecture]
+	if row.ParentID != software {
 		t.Errorf("kayıttaki üst başlık değişti: %q", row.ParentID)
 	}
-	if len(row.Path) != 1 || row.Path[0] != yazilim {
+	if len(row.Path) != 1 || row.Path[0] != software {
 		t.Errorf("ata zinciri değişti: %v", row.Path)
 	}
 
 	// Alt başlık yerinde kalmalı.
 	alt := e.topics.rows[ddd]
-	if alt.ParentID != mimari {
+	if alt.ParentID != architecture {
 		t.Errorf("alt başlığın üstü değişti: %q", alt.ParentID)
 	}
 	if alt.Name != "DDD" {
@@ -53,11 +53,11 @@ func TestRenameChangesOnlyTheName(t *testing.T) {
 
 // TestRenameTrimsTheName, yeni adın kırpıldığını doğrular.
 func TestRenameTrimsTheName(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	id := e.addTopic(t, kullanici, "", "Yazılım")
+	id := e.addTopic(t, user, "", "Yazılım")
 
-	got, err := e.rename.Handle(oturum(kullanici), &command.RenameTopicRequest{
+	got, err := e.rename.Handle(session(user), &command.RenameTopicRequest{
 		ID:   id,
 		Name: "  Yazılım Mühendisliği  ",
 	})
@@ -72,11 +72,11 @@ func TestRenameTrimsTheName(t *testing.T) {
 // TestRenameRejectsInvalidName, geçersiz adın reddedildiğini ve kaydın
 // değişmediğini doğrular.
 func TestRenameRejectsInvalidName(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	id := e.addTopic(t, kullanici, "", "Yazılım")
+	id := e.addTopic(t, user, "", "Yazılım")
 
-	_, err := e.rename.Handle(oturum(kullanici), &command.RenameTopicRequest{
+	_, err := e.rename.Handle(session(user), &command.RenameTopicRequest{
 		ID:   id,
 		Name: "   ",
 	})
@@ -90,13 +90,13 @@ func TestRenameRejectsInvalidName(t *testing.T) {
 // TestRenameToASiblingNameIsRejected, aynı üst altındaki başka bir
 // konu başlığının adına çevirmenin reddedildiğini doğrular.
 func TestRenameToASiblingNameIsRejected(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	yazilim := e.addTopic(t, kullanici, "", "Yazılım")
-	e.addTopic(t, kullanici, yazilim, "Mimari", yazilim)
-	go_ := e.addTopic(t, kullanici, yazilim, "Go", yazilim)
+	software := e.addTopic(t, user, "", "Yazılım")
+	e.addTopic(t, user, software, "Mimari", software)
+	go_ := e.addTopic(t, user, software, "Go", software)
 
-	_, err := e.rename.Handle(oturum(kullanici), &command.RenameTopicRequest{
+	_, err := e.rename.Handle(session(user), &command.RenameTopicRequest{
 		ID:   go_,
 		Name: "Mimari",
 	})
@@ -113,11 +113,11 @@ func TestRenameToASiblingNameIsRejected(t *testing.T) {
 // Tekillik kontrolü konu başlığının KENDİSİNİ dışarıda bırakmak zorunda; yoksa
 // kullanıcı adın başındaki boşluğu silmek için bile kaydı değiştiremezdi.
 func TestRenameToItsOwnNameIsAllowed(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	id := e.addTopic(t, kullanici, "", "Yazılım")
+	id := e.addTopic(t, user, "", "Yazılım")
 
-	if _, err := e.rename.Handle(oturum(kullanici),
+	if _, err := e.rename.Handle(session(user),
 		&command.RenameTopicRequest{ID: id, Name: "Yazılım"}); err != nil {
 		t.Errorf("kendi adına yeniden adlandırma reddedildi: %v", err)
 	}
@@ -126,28 +126,28 @@ func TestRenameToItsOwnNameIsAllowed(t *testing.T) {
 // TestRenameOfAnotherAccountIsRejected, başka hesabın konu başlığının
 // adlandırılamadığını doğrular.
 func TestRenameOfAnotherAccountIsRejected(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	baskasinin := e.addTopic(t, digeri, "", "Yazılım")
+	someoneElses := e.addTopic(t, theOther, "", "Yazılım")
 
-	_, err := e.rename.Handle(oturum(kullanici), &command.RenameTopicRequest{
-		ID:   baskasinin,
+	_, err := e.rename.Handle(session(user), &command.RenameTopicRequest{
+		ID:   someoneElses,
 		Name: "Ele geçirildi",
 	})
 	wantCode(t, err, "topic.not_found")
 
-	if e.topics.rows[baskasinin].Name != "Yazılım" {
+	if e.topics.rows[someoneElses].Name != "Yazılım" {
 		t.Errorf("başka hesabın konu başlığını değişti: %q",
-			e.topics.rows[baskasinin].Name)
+			e.topics.rows[someoneElses].Name)
 	}
 }
 
 // TestRenameOfMissingTopicIsRejected, var olmayan konu başlığının
 // adlandırılamadığını doğrular.
 func TestRenameOfMissingTopicIsRejected(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	_, err := e.rename.Handle(oturum(kullanici), &command.RenameTopicRequest{
+	_, err := e.rename.Handle(session(user), &command.RenameTopicRequest{
 		ID:   "olmayan",
 		Name: "Yeni",
 	})
@@ -157,9 +157,9 @@ func TestRenameOfMissingTopicIsRejected(t *testing.T) {
 // TestRenameWithoutSessionIsRejected, oturumsuz isteğin reddedildiğini
 // doğrular.
 func TestRenameWithoutSessionIsRejected(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	id := e.addTopic(t, kullanici, "", "Yazılım")
+	id := e.addTopic(t, user, "", "Yazılım")
 
 	_, err := e.rename.Handle(context.Background(),
 		&command.RenameTopicRequest{ID: id, Name: "Yeni"})

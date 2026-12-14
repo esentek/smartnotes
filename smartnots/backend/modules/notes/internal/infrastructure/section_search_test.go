@@ -14,7 +14,7 @@ import (
 	"smartnots/pkg/mongodb"
 )
 
-// aramaliBolumDepo, arama dizini de kurulu bir bölüm deposu döner.
+// searchableSectionStore, arama dizini de kurulu bir bölüm deposu döner.
 func searchableSectionStore(t *testing.T) (
 	*infrastructure.SectionRepository,
 	*infrastructure.NoteRepository,
@@ -25,18 +25,18 @@ func searchableSectionStore(t *testing.T) (
 	r, notes, not := sectionStore(t)
 
 	ctx := context.Background()
-	if err := paylasilanDB.Collection(infrastructure.SearchCollection).
+	if err := sharedDB.Collection(infrastructure.SearchCollection).
 		Drop(ctx); err != nil {
 		t.Fatalf("arama koleksiyonu düşürülemedi: %v", err)
 	}
-	if _, err := mongodb.EnsureIndexes(ctx, paylasilanDB,
+	if _, err := mongodb.EnsureIndexes(ctx, sharedDB,
 		[]mongodb.IndexSet{infrastructure.SearchIndexes()}); err != nil {
 		t.Fatalf("arama index'leri kurulamadı: %v", err)
 	}
 
 	// Notun kendi satırları index düşürüldüğü için gitti; gövdesini
 	// yeniden yazarak geri getiriyoruz.
-	if err := notes.UpdateBody(ctx, kullanici, not,
+	if err := notes.UpdateBody(ctx, user, not,
 		domain.DocumentFromText("birinci sayfanın metni"), nil); err != nil {
 		t.Fatalf("not gövdesi yazılamadı: %v", err)
 	}
@@ -44,7 +44,7 @@ func searchableSectionStore(t *testing.T) (
 	return r, notes, not
 }
 
-// satirlar, bir türdeki arama satırlarını ham olarak döner.
+// lines, bir türdeki arama satırlarını ham olarak döner.
 func lines(
 	t *testing.T, userID string, kind domain.SearchKind, query string,
 ) []struct {
@@ -54,7 +54,7 @@ func lines(
 } {
 	t.Helper()
 
-	cur, err := paylasilanDB.Collection(infrastructure.SearchCollection).
+	cur, err := sharedDB.Collection(infrastructure.SearchCollection).
 		Find(context.Background(), bson.M{
 			"userId": userID,
 			"kind":   string(kind),
@@ -85,7 +85,7 @@ func TestSearchIndexKeysAreUnchangedBySections(t *testing.T) {
 	// sorguları kırılır.
 	set := infrastructure.SearchIndexes()
 
-	bulundu := false
+	found := false
 	for _, m := range set.Models {
 		keys, ok := m.Keys.(bson.D)
 		if !ok {
@@ -97,7 +97,7 @@ func TestSearchIndexKeysAreUnchangedBySections(t *testing.T) {
 		}
 		if len(names) == 3 &&
 			names[0] == "userId" && names[1] == "kind" && names[2] == "text" {
-			bulundu = true
+			found = true
 		}
 		for _, name := range names {
 			if name == "sectionId" {
@@ -106,7 +106,7 @@ func TestSearchIndexKeysAreUnchangedBySections(t *testing.T) {
 			}
 		}
 	}
-	if !bulundu {
+	if !found {
 		t.Fatal("{userId, kind, text} dizini bulunamadı")
 	}
 }
@@ -118,13 +118,13 @@ func TestSectionBodyProducesASearchRow(t *testing.T) {
 	ctx := context.Background()
 
 	section := addSection(t, r, not, "Aggregate")
-	if err := r.UpdateBody(ctx, kullanici, not, section,
+	if err := r.UpdateBody(ctx, user, not, section,
 		domain.DocumentFromText("bölümün içindeki transaction"),
 		nil); err != nil {
 		t.Fatalf("gövde yazılamadı: %v", err)
 	}
 
-	got := lines(t, kullanici, domain.SearchKindBody, "transaction")
+	got := lines(t, user, domain.SearchKindBody, "transaction")
 	if len(got) != 1 {
 		t.Fatalf("%d satır döndü, 1 beklenirdi", len(got))
 	}
@@ -141,25 +141,25 @@ func TestSectionBodyRowDoesNotOverwriteTheNoteRow(t *testing.T) {
 	ctx := context.Background()
 
 	section := addSection(t, r, not, "Aggregate")
-	if err := r.UpdateBody(ctx, kullanici, not, section,
+	if err := r.UpdateBody(ctx, user, not, section,
 		domain.DocumentFromText("bölümün metni"), nil); err != nil {
 		t.Fatalf("gövde yazılamadı: %v", err)
 	}
 
 	// Birinci sayfa HÂLÂ bulunuyor.
-	notunkiler := lines(t, kullanici, domain.SearchKindBody, "birinci")
-	if len(notunkiler) != 1 {
-		t.Fatalf("notun gövde satırı kayboldu: %d satır", len(notunkiler))
+	noteMatches := lines(t, user, domain.SearchKindBody, "birinci")
+	if len(noteMatches) != 1 {
+		t.Fatalf("notun gövde satırı kayboldu: %d satır", len(noteMatches))
 	}
-	if notunkiler[0].SectionID != "" {
+	if noteMatches[0].SectionID != "" {
 		t.Fatalf("notun satırı bölüm kimliği taşıyor: %q",
-			notunkiler[0].SectionID)
+			noteMatches[0].SectionID)
 	}
 
 	// Bölüm de bulunuyor.
-	bolumunkiler := lines(t, kullanici, domain.SearchKindBody, "bölümün")
-	if len(bolumunkiler) != 1 {
-		t.Fatalf("bölümün gövde satırı yok: %d satır", len(bolumunkiler))
+	sectionMatches := lines(t, user, domain.SearchKindBody, "bölümün")
+	if len(sectionMatches) != 1 {
+		t.Fatalf("bölümün gövde satırı yok: %d satır", len(sectionMatches))
 	}
 }
 
@@ -167,19 +167,19 @@ func TestTwoSectionsDoNotOverwriteEachOther(t *testing.T) {
 	r, _, not := searchableSectionStore(t)
 	ctx := context.Background()
 
-	bir := addSection(t, r, not, "bir")
-	iki := addSection(t, r, not, "iki")
+	one := addSection(t, r, not, "bir")
+	two := addSection(t, r, not, "iki")
 
-	if err := r.UpdateBody(ctx, kullanici, not, bir,
+	if err := r.UpdateBody(ctx, user, not, one,
 		domain.DocumentFromText("ortakkelime birinci"), nil); err != nil {
 		t.Fatalf("yazılamadı: %v", err)
 	}
-	if err := r.UpdateBody(ctx, kullanici, not, iki,
+	if err := r.UpdateBody(ctx, user, not, two,
 		domain.DocumentFromText("ortakkelime ikinci"), nil); err != nil {
 		t.Fatalf("yazılamadı: %v", err)
 	}
 
-	got := lines(t, kullanici, domain.SearchKindBody, "ortakkelime")
+	got := lines(t, user, domain.SearchKindBody, "ortakkelime")
 	if len(got) != 2 {
 		t.Fatalf("%d satır döndü, 2 beklenirdi", len(got))
 	}
@@ -187,7 +187,7 @@ func TestTwoSectionsDoNotOverwriteEachOther(t *testing.T) {
 	for _, s := range got {
 		identities[s.SectionID] = true
 	}
-	if !identities[bir] || !identities[iki] {
+	if !identities[one] || !identities[two] {
 		t.Fatalf("iki bölüm ayrı satır üretmedi: %v", identities)
 	}
 }
@@ -197,21 +197,21 @@ func TestEmptyingASectionBodyRemovesItsRow(t *testing.T) {
 	ctx := context.Background()
 
 	section := addSection(t, r, not, "Aggregate")
-	if err := r.UpdateBody(ctx, kullanici, not, section,
+	if err := r.UpdateBody(ctx, user, not, section,
 		domain.DocumentFromText("gidecekkelime"), nil); err != nil {
 		t.Fatalf("yazılamadı: %v", err)
 	}
-	if len(lines(t, kullanici, domain.SearchKindBody, "gidecekkelime")) != 1 {
+	if len(lines(t, user, domain.SearchKindBody, "gidecekkelime")) != 1 {
 		t.Fatal("satır hiç yazılmadı")
 	}
 
 	// Gövde boşalınca satır SİLİNİYOR, boş satır tutulmuyor.
-	if err := r.UpdateBody(ctx, kullanici, not, section,
+	if err := r.UpdateBody(ctx, user, not, section,
 		domain.EmptyDocument(), nil); err != nil {
 		t.Fatalf("boşaltılamadı: %v", err)
 	}
 	if n := len(lines(
-		t, kullanici, domain.SearchKindBody, "gidecekkelime")); n != 0 {
+		t, user, domain.SearchKindBody, "gidecekkelime")); n != 0 {
 		t.Fatalf("%d satır kaldı", n)
 	}
 }
@@ -221,31 +221,31 @@ func TestDeletingASectionRemovesItsSearchRows(t *testing.T) {
 	ctx := context.Background()
 
 	section := addSection(t, r, not, "Aggregate")
-	if err := r.UpdateBody(ctx, kullanici, not, section,
+	if err := r.UpdateBody(ctx, user, not, section,
 		domain.DocumentFromText("silinecekkelime"), nil); err != nil {
 		t.Fatalf("yazılamadı: %v", err)
 	}
 	if _, err := r.AddAnnotation(
-		ctx, kullanici, not, section, "aciklamakelimesi"); err != nil {
+		ctx, user, not, section, "aciklamakelimesi"); err != nil {
 		t.Fatalf("açıklama eklenemedi: %v", err)
 	}
 
-	if err := r.Delete(ctx, kullanici, not, section); err != nil {
+	if err := r.Delete(ctx, user, not, section); err != nil {
 		t.Fatalf("silinemedi: %v", err)
 	}
 
 	if n := len(lines(
-		t, kullanici, domain.SearchKindBody, "silinecekkelime")); n != 0 {
+		t, user, domain.SearchKindBody, "silinecekkelime")); n != 0 {
 		t.Fatalf("gövde satırı kaldı: %d", n)
 	}
-	if n := len(lines(t, kullanici,
+	if n := len(lines(t, user,
 		domain.SearchKindAnnotation, "aciklamakelimesi")); n != 0 {
 		t.Fatalf("açıklama satırı kaldı: %d", n)
 	}
 
 	// Notun kendi satırı DURUYOR.
 	if n := len(lines(
-		t, kullanici, domain.SearchKindBody, "birinci")); n != 1 {
+		t, user, domain.SearchKindBody, "birinci")); n != 1 {
 		t.Fatalf("notun satırı da silindi: %d", n)
 	}
 }
@@ -255,19 +255,19 @@ func TestDeletingTheNoteRemovesSectionRowsToo(t *testing.T) {
 	ctx := context.Background()
 
 	section := addSection(t, r, not, "Aggregate")
-	if err := r.UpdateBody(ctx, kullanici, not, section,
+	if err := r.UpdateBody(ctx, user, not, section,
 		domain.DocumentFromText("notlasilecek"), nil); err != nil {
 		t.Fatalf("yazılamadı: %v", err)
 	}
 
 	// `DeleteByNote` arama satırlarını `noteId` ile siliyor, yani
 	// bölüm satırları da gidiyor — ayrı bir temizlik gerekmiyor.
-	if err := notes.Delete(ctx, kullanici, not); err != nil {
+	if err := notes.Delete(ctx, user, not); err != nil {
 		t.Fatalf("not silinemedi: %v", err)
 	}
 
 	if n := len(lines(
-		t, kullanici, domain.SearchKindBody, "notlasilecek")); n != 0 {
+		t, user, domain.SearchKindBody, "notlasilecek")); n != 0 {
 		t.Fatalf("bölümün satırı kaldı: %d", n)
 	}
 }
@@ -283,22 +283,22 @@ func TestWritingNoteAnnotationsDoesNotPruneSectionRows(t *testing.T) {
 
 	section := addSection(t, r, not, "Aggregate")
 	if _, err := r.AddAnnotation(
-		ctx, kullanici, not, section, "bolumunaciklamasi"); err != nil {
+		ctx, user, not, section, "bolumunaciklamasi"); err != nil {
 		t.Fatalf("açıklama eklenemedi: %v", err)
 	}
-	if n := len(lines(t, kullanici,
+	if n := len(lines(t, user,
 		domain.SearchKindAnnotation, "bolumunaciklamasi")); n != 1 {
 		t.Fatalf("satır yazılmadı: %d", n)
 	}
 
 	// Notun gövdesini yazıyoruz: notun kendi açıklaması yok, yani
 	// `keep` listesi BOŞ geliyor.
-	if err := notes.UpdateBody(ctx, kullanici, not,
+	if err := notes.UpdateBody(ctx, user, not,
 		domain.DocumentFromText("yeni birinci sayfa"), nil); err != nil {
 		t.Fatalf("not gövdesi yazılamadı: %v", err)
 	}
 
-	if n := len(lines(t, kullanici,
+	if n := len(lines(t, user,
 		domain.SearchKindAnnotation, "bolumunaciklamasi")); n != 1 {
 		t.Fatalf("bölümün açıklama satırı silindi: %d", n)
 	}
@@ -309,12 +309,12 @@ func TestSectionAnnotationProducesARowWithBothIDs(t *testing.T) {
 	ctx := context.Background()
 
 	section := addSection(t, r, not, "Aggregate")
-	aid, err := r.AddAnnotation(ctx, kullanici, not, section, "isaretlicumle")
+	aid, err := r.AddAnnotation(ctx, user, not, section, "isaretlicumle")
 	if err != nil {
 		t.Fatalf("eklenemedi: %v", err)
 	}
 
-	got := lines(t, kullanici, domain.SearchKindAnnotation, "isaretlicumle")
+	got := lines(t, user, domain.SearchKindAnnotation, "isaretlicumle")
 	if len(got) != 1 {
 		t.Fatalf("%d satır döndü", len(got))
 	}
@@ -333,21 +333,21 @@ func TestSearchReturnsOneHitPerPage(t *testing.T) {
 	ctx := context.Background()
 
 	section := addSection(t, r, not, "Aggregate")
-	if err := r.UpdateBody(ctx, kullanici, not, section,
+	if err := r.UpdateBody(ctx, user, not, section,
 		domain.DocumentFromText("ayniKelime bölümde"), nil); err != nil {
 		t.Fatalf("yazılamadı: %v", err)
 	}
 
 	// Aynı kelimeyi notun kendi gövdesine de yazıyoruz.
-	notes := infrastructure.NewNoteRepository(paylasilanDB)
-	if err := notes.UpdateBody(ctx, kullanici, not,
+	notes := infrastructure.NewNoteRepository(sharedDB)
+	if err := notes.UpdateBody(ctx, user, not,
 		domain.DocumentFromText("ayniKelime birinci sayfada"), nil); err != nil {
 		t.Fatalf("not gövdesi yazılamadı: %v", err)
 	}
 
-	search := infrastructure.NewSearchIndex(paylasilanDB)
+	search := infrastructure.NewSearchIndex(sharedDB)
 	hits, total, err := search.Search(
-		ctx, kullanici, domain.SearchKindBody, "ayniKelime", 20)
+		ctx, user, domain.SearchKindBody, "ayniKelime", 20)
 	if err != nil {
 		t.Fatalf("arama yapılamadı: %v", err)
 	}
@@ -366,14 +366,14 @@ func TestSearchHitCarriesTheSectionTitle(t *testing.T) {
 	ctx := context.Background()
 
 	section := addSection(t, r, not, "Aggregate nedir")
-	if err := r.UpdateBody(ctx, kullanici, not, section,
+	if err := r.UpdateBody(ctx, user, not, section,
 		domain.DocumentFromText("yalnizBolumde geçiyor"), nil); err != nil {
 		t.Fatalf("yazılamadı: %v", err)
 	}
 
-	search := infrastructure.NewSearchIndex(paylasilanDB)
+	search := infrastructure.NewSearchIndex(sharedDB)
 	hits, _, err := search.Search(
-		ctx, kullanici, domain.SearchKindBody, "yalnizBolumde", 20)
+		ctx, user, domain.SearchKindBody, "yalnizBolumde", 20)
 	if err != nil {
 		t.Fatalf("arama yapılamadı: %v", err)
 	}
@@ -400,9 +400,9 @@ func TestFirstPageHitCarriesNoSectionTitle(t *testing.T) {
 	searchableSectionStore(t)
 	ctx := context.Background()
 
-	search := infrastructure.NewSearchIndex(paylasilanDB)
+	search := infrastructure.NewSearchIndex(sharedDB)
 	hits, _, err := search.Search(
-		ctx, kullanici, domain.SearchKindBody, "birinci", 20)
+		ctx, user, domain.SearchKindBody, "birinci", 20)
 	if err != nil {
 		t.Fatalf("arama yapılamadı: %v", err)
 	}
@@ -423,15 +423,15 @@ func TestSearchDoesNotLeakOtherAccountsSections(t *testing.T) {
 	ctx := context.Background()
 
 	section := addSection(t, r, not, "Aggregate")
-	if err := r.UpdateBody(ctx, kullanici, not, section,
+	if err := r.UpdateBody(ctx, user, not, section,
 		domain.DocumentFromText("gizliKelime"), nil); err != nil {
 		t.Fatalf("yazılamadı: %v", err)
 	}
 	_ = notes
 
-	search := infrastructure.NewSearchIndex(paylasilanDB)
+	search := infrastructure.NewSearchIndex(sharedDB)
 	hits, total, err := search.Search(
-		ctx, digeri, domain.SearchKindBody, "gizliKelime", 20)
+		ctx, theOther, domain.SearchKindBody, "gizliKelime", 20)
 	if err != nil {
 		t.Fatalf("arama yapılamadı: %v", err)
 	}
@@ -448,7 +448,7 @@ func TestHitOfADeletedSectionCannotBeOpened(t *testing.T) {
 	ctx := context.Background()
 
 	section := addSection(t, r, not, "Aggregate")
-	if err := r.UpdateBody(ctx, kullanici, not, section,
+	if err := r.UpdateBody(ctx, user, not, section,
 		domain.DocumentFromText("kalankelime"), nil); err != nil {
 		t.Fatalf("yazılamadı: %v", err)
 	}
@@ -456,14 +456,14 @@ func TestHitOfADeletedSectionCannotBeOpened(t *testing.T) {
 	// Bölümü ELLE siliyoruz, arama satırına dokunmadan — yarıda
 	// kalmış silmenin taklidi.
 	oid, _ := bson.ObjectIDFromHex(section)
-	if _, err := paylasilanDB.Collection("sections").
+	if _, err := sharedDB.Collection("sections").
 		DeleteOne(ctx, bson.M{"_id": oid}); err != nil {
 		t.Fatalf("elle silinemedi: %v", err)
 	}
 
-	search := infrastructure.NewSearchIndex(paylasilanDB)
+	search := infrastructure.NewSearchIndex(sharedDB)
 	hits, _, err := search.Search(
-		ctx, kullanici, domain.SearchKindBody, "kalankelime", 20)
+		ctx, user, domain.SearchKindBody, "kalankelime", 20)
 	if err != nil {
 		t.Fatalf("arama yapılamadı: %v", err)
 	}
@@ -479,7 +479,7 @@ func TestHitOfADeletedSectionCannotBeOpened(t *testing.T) {
 	}
 
 	// O sayfaya gitmek BULUNAMADI diyor ve "vardı ama silindi" demiyor.
-	if _, err := r.FindByID(ctx, kullanici, not, section); err == nil {
+	if _, err := r.FindByID(ctx, user, not, section); err == nil {
 		t.Fatal("silinmiş bölüm okunabildi")
 	} else if k := codeOf(t, err); k != "section.not_found" {
 		t.Fatalf("kod %q", k)

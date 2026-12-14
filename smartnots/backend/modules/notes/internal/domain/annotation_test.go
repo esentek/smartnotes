@@ -18,12 +18,12 @@ const (
 	id2 = "6756a1b2c3d4e5f607182931"
 )
 
-// isaret, verilen kimlikle bir açıklama işareti kurar.
+// mark, verilen kimlikle bir açıklama işareti kurar.
 func mark(id string) domain.Mark {
 	return domain.Mark{Type: "annotation", Attrs: domain.MarkAttrs{ID: id}}
 }
 
-// paragraf, verilen metin düğümlerinden tek paragraflı bir belge kurar.
+// paragraph, verilen metin düğümlerinden tek paragraflı bir belge kurar.
 func paragraph(nodes ...domain.Node) domain.Document {
 	return domain.Document{
 		Type:    "doc",
@@ -31,12 +31,12 @@ func paragraph(nodes ...domain.Node) domain.Document {
 	}
 }
 
-// yazi, işaretli ya da işaretsiz bir metin düğümü.
+// text, işaretli ya da işaretsiz bir metin düğümü.
 func text(s string, marks ...domain.Mark) domain.Node {
 	return domain.Node{Type: "text", Text: s, Marks: marks}
 }
 
-// serbestHalka, tek paragraflı serbest halka.
+// freeTurn, tek paragraflı serbest halka.
 func freeTurn(s string) domain.Turn {
 	return domain.Turn{
 		ID:      "t1",
@@ -58,7 +58,7 @@ func TestAnnotationIDFormat(t *testing.T) {
 
 	// Her biri ayrı bir kapı: kısa, uzun, büyük harf, onaltılık olmayan,
 	// boş. Biri açık kalsa gövdeye tıklandığında iplik bulunamazdı.
-	gecersiz := []string{
+	invalid := []string{
 		"",
 		"6756a1b2c3d4e5f60718293",   // 23
 		"6756a1b2c3d4e5f6071829300", // 25
@@ -66,7 +66,7 @@ func TestAnnotationIDFormat(t *testing.T) {
 		"6756a1b2c3d4e5f60718293g",  // g onaltılık değil
 		"../../../etc/passwd0000",
 	}
-	for _, s := range gecersiz {
+	for _, s := range invalid {
 		if domain.ValidAnnotationID(s) {
 			t.Errorf("geçersiz kimlik kabul edildi: %q", s)
 		}
@@ -124,8 +124,8 @@ func TestNewAnnotationTrimsAndValidates(t *testing.T) {
 		t.Error("boş seçim kabul edildi")
 	}
 
-	uzun := strings.Repeat("a", domain.MaxSelectedTextRunes+1)
-	if _, err := domain.NewAnnotation(id1, uzun); err == nil {
+	long := strings.Repeat("a", domain.MaxSelectedTextRunes+1)
+	if _, err := domain.NewAnnotation(id1, long); err == nil {
 		t.Error("sınırı aşan seçim kabul edildi")
 	}
 }
@@ -145,11 +145,11 @@ func TestValidateTurnAcceptsFreeRing(t *testing.T) {
 func TestValidateTurnRejectsFormWithoutContent(t *testing.T) {
 	// Türü "dil notu" deyip içerik göndermemek: eskiden bütün form
 	// halkaları reddediliyordu, artık yalnız içeriksiz olan.
-	tur := freeTurn("x")
-	tur.Kind = domain.TurnKindForm
-	tur.Payload = domain.Document{}
+	turn := freeTurn("x")
+	turn.Kind = domain.TurnKindForm
+	turn.Payload = domain.Document{}
 
-	if _, err := domain.ValidateTurn(tur); !errors.Is(err, domain.ErrFormMissing) {
+	if _, err := domain.ValidateTurn(turn); !errors.Is(err, domain.ErrFormMissing) {
 		t.Errorf("içeriksiz dil notu kabul edildi, hata: %v", err)
 	}
 }
@@ -157,19 +157,19 @@ func TestValidateTurnRejectsFormWithoutContent(t *testing.T) {
 func TestValidateTurnRejectsFreeTurnCarryingForm(t *testing.T) {
 	// Serbest halka şema alanı taşıyorsa istemci türü yanlış göndermiş
 	// demektir. Sessizce atmak kullanıcının yapıştırdığını kaybettirirdi.
-	tur := freeTurn("x")
-	tur.Form = &domain.Form{SchemaID: domain.SchemaSentence, Text: "a"}
+	turn := freeTurn("x")
+	turn.Form = &domain.Form{SchemaID: domain.SchemaSentence, Text: "a"}
 
-	if _, err := domain.ValidateTurn(tur); !errors.Is(err, domain.ErrFormOnFreeTurn) {
+	if _, err := domain.ValidateTurn(turn); !errors.Is(err, domain.ErrFormOnFreeTurn) {
 		t.Errorf("şema alanı taşıyan serbest halka kabul edildi, hata: %v", err)
 	}
 }
 
 func TestValidateTurnRejectsUnknownKind(t *testing.T) {
-	tur := freeTurn("x")
-	tur.Kind = "uydurma"
+	turn := freeTurn("x")
+	turn.Kind = "uydurma"
 
-	if _, err := domain.ValidateTurn(tur); err == nil {
+	if _, err := domain.ValidateTurn(turn); err == nil {
 		t.Error("tanınmayan halka türü kabul edildi")
 	}
 }
@@ -183,8 +183,8 @@ func TestValidateTurnRejectsEmpty(t *testing.T) {
 }
 
 func TestValidateTurnRejectsTooLong(t *testing.T) {
-	uzun := strings.Repeat("a", domain.MaxTurnRunes+1)
-	if _, err := domain.ValidateTurn(freeTurn(uzun)); err == nil {
+	long := strings.Repeat("a", domain.MaxTurnRunes+1)
+	if _, err := domain.ValidateTurn(freeTurn(long)); err == nil {
 		t.Error("sınırı aşan halka kabul edildi")
 	}
 }
@@ -192,8 +192,8 @@ func TestValidateTurnRejectsTooLong(t *testing.T) {
 func TestValidateTurnAppliesWhitelist(t *testing.T) {
 	// Halka gövdeyle AYNI beyaz listeden geçiyor (karar 11). İki ayrı
 	// liste olsaydı biri değişince öteki geride kalırdı.
-	tur := freeTurn("")
-	tur.Payload = domain.Document{
+	turn := freeTurn("")
+	turn.Payload = domain.Document{
 		Type: "doc",
 		Content: []domain.Node{{
 			Type: "paragraph",
@@ -204,7 +204,7 @@ func TestValidateTurnAppliesWhitelist(t *testing.T) {
 		}},
 	}
 
-	got, err := domain.ValidateTurn(tur)
+	got, err := domain.ValidateTurn(turn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,8 +252,8 @@ func TestValidateTagLimits(t *testing.T) {
 	if _, err := domain.ValidateTag("   "); err == nil {
 		t.Error("boş etiket kabul edildi")
 	}
-	uzun := strings.Repeat("a", domain.MaxTagRunes+1)
-	if _, err := domain.ValidateTag(uzun); err == nil {
+	long := strings.Repeat("a", domain.MaxTagRunes+1)
+	if _, err := domain.ValidateTag(long); err == nil {
 		t.Error("sınırı aşan etiket kabul edildi")
 	}
 }

@@ -34,7 +34,7 @@ func newFakeNoteStore() *fakeNoteStore {
 	return &fakeNoteStore{rows: map[string]domain.Note{}}
 }
 
-func (f *fakeNoteStore) ekle(
+func (f *fakeNoteStore) add(
 	userID, topicID, title string, status domain.ReadingStatus,
 ) string {
 	f.count++
@@ -104,13 +104,13 @@ func (f *fakeNoteStore) UpdateBody(
 	return f.set(userID, id, func(n *domain.Note) {
 		n.Body = body
 		if len(removed) > 0 {
-			sil := make(map[string]bool, len(removed))
+			remove := make(map[string]bool, len(removed))
 			for _, g := range removed {
-				sil[g] = true
+				remove[g] = true
 			}
 			var rest []domain.Annotation
 			for _, a := range n.Annotations {
-				if !sil[a.ID] {
+				if !remove[a.ID] {
 					rest = append(rest, a)
 				}
 			}
@@ -137,13 +137,13 @@ func (f *fakeNoteStore) AddSource(
 func (f *fakeNoteStore) RemoveSource(
 	_ context.Context, userID, id, sourceID string,
 ) error {
-	bulundu := false
+	found := false
 
 	err := f.set(userID, id, func(n *domain.Note) {
 		rest := make([]domain.Source, 0, len(n.Sources))
 		for _, s := range n.Sources {
 			if s.ID == sourceID {
-				bulundu = true
+				found = true
 				continue
 			}
 			rest = append(rest, s)
@@ -153,7 +153,7 @@ func (f *fakeNoteStore) RemoveSource(
 	if err != nil {
 		return err
 	}
-	if !bulundu {
+	if !found {
 		return domain.ErrSourceNotFound
 	}
 	return nil
@@ -172,13 +172,13 @@ func (f *fakeNoteStore) UpdateTopic(
 }
 
 func (f *fakeNoteStore) set(
-	userID, id string, uygula func(*domain.Note),
+	userID, id string, apply func(*domain.Note),
 ) error {
 	row, ok := f.rows[id]
 	if !ok || row.UserID != userID {
 		return application.ErrNoteNotFound()
 	}
-	uygula(&row)
+	apply(&row)
 	f.rows[id] = row
 	return nil
 }
@@ -192,8 +192,8 @@ func (f *fakeNoteStore) Delete(_ context.Context, userID, id string) error {
 	return nil
 }
 
-// notUygulama, not uçlarını da bağlı bir uygulama kurar.
-func notUygulama(t *testing.T) (*fiber.App, *fakeTopics, *fakeNoteStore) {
+// noteApp, not uçlarını da bağlı bir uygulama kurar.
+func noteApp(t *testing.T) (*fiber.App, *fakeTopics, *fakeNoteStore) {
 	t.Helper()
 
 	topics := newFakeTopics()
@@ -205,7 +205,7 @@ func notUygulama(t *testing.T) (*fiber.App, *fakeTopics, *fakeNoteStore) {
 	v1 := app.Group(httpserver.APIBasePath)
 
 	v1.Use(func(c fiber.Ctx) error {
-		c.SetContext(authctx.WithUserID(c.Context(), kullanici))
+		c.SetContext(authctx.WithUserID(c.Context(), user))
 		return c.Next()
 	})
 
@@ -291,7 +291,7 @@ func openTopic(t *testing.T, topics *fakeTopics, name string) string {
 	t.Helper()
 
 	id, err := topics.Create(context.Background(), domain.Topic{
-		UserID: kullanici, Name: name, Path: []string{},
+		UserID: user, Name: name, Path: []string{},
 	})
 	if err != nil {
 		t.Fatalf("test kurgusu: %v", err)
@@ -302,7 +302,7 @@ func openTopic(t *testing.T, topics *fakeTopics, name string) string {
 // --- testler -----------------------------------------------------------
 
 func TestCreateNoteReturns201(t *testing.T) {
-	app, topics, _ := notUygulama(t)
+	app, topics, _ := noteApp(t)
 	title := openTopic(t, topics, "Yazılım")
 
 	code, body := req(t, app, http.MethodPost, "/api/v1/notes",
@@ -317,9 +317,9 @@ func TestCreateNoteReturns201(t *testing.T) {
 }
 
 func TestDeleteNoteReturns204(t *testing.T) {
-	app, topics, notes := notUygulama(t)
+	app, topics, notes := noteApp(t)
 	title := openTopic(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
+	id := notes.add(user, title, "Not", domain.StatusToRead)
 
 	code, _ := req(t, app, http.MethodDelete, "/api/v1/notes/"+id, "")
 
@@ -329,9 +329,9 @@ func TestDeleteNoteReturns204(t *testing.T) {
 }
 
 func TestNoteReadEndpointsReturn200(t *testing.T) {
-	app, topics, notes := notUygulama(t)
+	app, topics, notes := noteApp(t)
 	title := openTopic(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
+	id := notes.add(user, title, "Not", domain.StatusToRead)
 
 	paths := []string{
 		"/api/v1/notes/" + id,
@@ -351,7 +351,7 @@ func TestCountsRouteIsNotSwallowedByTheIDRoute(t *testing.T) {
 	// SIRA TESTİ: /notes/counts, /notes/:id'den önce kayıtlı olmalı.
 	// Sonra kaydedilseydi "counts" bir not kimliği sanılır ve bu uç
 	// 404 dönerdi.
-	app, _, _ := notUygulama(t)
+	app, _, _ := noteApp(t)
 
 	code, body := req(t, app, http.MethodGet, "/api/v1/notes/counts", "")
 
@@ -370,9 +370,9 @@ func TestCountsRouteIsNotSwallowedByTheIDRoute(t *testing.T) {
 // uç, listeye eklemeyi ve listeden çıkarmayı anlatamıyor
 // (07 design → karar 18).
 func TestSourceEndpointsAreWired(t *testing.T) {
-	app, topics, notes := notUygulama(t)
+	app, topics, notes := noteApp(t)
 	title := openTopic(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
+	id := notes.add(user, title, "Not", domain.StatusToRead)
 
 	code, body := req(t, app, http.MethodPost,
 		"/api/v1/notes/"+id+"/sources",
@@ -405,12 +405,12 @@ func TestSourceEndpointsAreWired(t *testing.T) {
 }
 
 func TestNotePatchEndpointsReturn200(t *testing.T) {
-	app, topics, notes := notUygulama(t)
+	app, topics, notes := noteApp(t)
 	title := openTopic(t, topics, "Yazılım")
-	hedef := openTopic(t, topics, "Spor")
-	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
+	target := openTopic(t, topics, "Spor")
+	id := notes.add(user, title, "Not", domain.StatusToRead)
 
-	durumlar := []struct {
+	cases := []struct {
 		path string
 		body string
 	}{
@@ -421,9 +421,9 @@ func TestNotePatchEndpointsReturn200(t *testing.T) {
 			`"content":[{"type":"paragraph","content":[` +
 			`{"type":"text","text":"gövde"}]}]}}`},
 		{"/api/v1/notes/" + id + "/status", `{"status":"read"}`},
-		{"/api/v1/notes/" + id + "/topic", fmt.Sprintf(`{"topicId":%q}`, hedef)},
+		{"/api/v1/notes/" + id + "/topic", fmt.Sprintf(`{"topicId":%q}`, target)},
 	}
-	for _, d := range durumlar {
+	for _, d := range cases {
 		code, body := req(t, app, http.MethodPatch, d.path, d.body)
 		if code != http.StatusOK {
 			t.Errorf("%s: durum kodu %d, beklenen 200 (gövde: %v)",
@@ -435,27 +435,27 @@ func TestNotePatchEndpointsReturn200(t *testing.T) {
 func TestNoteResponseHidesInternalFields(t *testing.T) {
 	// userId yanıta GİRMEMELİ: kimin olduğu istemciye söylenmez, zaten
 	// yalnız sahibine dönüyor. updatedAt de bir saklama detayı.
-	app, topics, notes := notUygulama(t)
+	app, topics, notes := noteApp(t)
 	title := openTopic(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
+	id := notes.add(user, title, "Not", domain.StatusToRead)
 
 	_, body := req(t, app, http.MethodGet, "/api/v1/notes/"+id, "")
 
-	for _, yasak := range []string{"userId", "updatedAt"} {
-		if _, ok := body[yasak]; ok {
-			t.Errorf("%q alanı yanıta sızdı: %v", yasak, body)
+	for _, forbidden := range []string{"userId", "updatedAt"} {
+		if _, ok := body[forbidden]; ok {
+			t.Errorf("%q alanı yanıta sızdı: %v", forbidden, body)
 		}
 	}
 }
 
 func TestNoteErrorCodesAreReadableInTheBody(t *testing.T) {
-	app, topics, notes := notUygulama(t)
+	app, topics, notes := noteApp(t)
 	title := openTopic(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
+	id := notes.add(user, title, "Not", domain.StatusToRead)
 
-	durumlar := []struct {
+	cases := []struct {
 		name     string
-		metot    string
+		method   string
 		path     string
 		body     string
 		code     int
@@ -483,9 +483,9 @@ func TestNoteErrorCodesAreReadableInTheBody(t *testing.T) {
 		},
 	}
 
-	for _, d := range durumlar {
+	for _, d := range cases {
 		t.Run(d.name, func(t *testing.T) {
-			code, body := req(t, app, d.metot, d.path, d.body)
+			code, body := req(t, app, d.method, d.path, d.body)
 			if code != d.code {
 				t.Errorf("durum kodu %d, beklenen %d (gövde: %v)",
 					code, d.code, body)
@@ -503,23 +503,23 @@ func TestNoteErrorCodesAreReadableInTheBody(t *testing.T) {
 func TestNotePathParameterBeatsTheBody(t *testing.T) {
 	// Gövdeden gelen bir `id` alanı yol parametresini EZEMEZ: adres en
 	// bağlayıcı olan. Ezebilseydi kullanıcı başka bir notu güncelleyebilirdi.
-	app, topics, notes := notUygulama(t)
+	app, topics, notes := noteApp(t)
 	title := openTopic(t, topics, "Yazılım")
-	hedef := notes.ekle(kullanici, title, "Hedef", domain.StatusToRead)
-	baska := notes.ekle(kullanici, title, "Başka", domain.StatusToRead)
+	target := notes.add(user, title, "Hedef", domain.StatusToRead)
+	other := notes.add(user, title, "Başka", domain.StatusToRead)
 
 	code, _ := req(t, app, http.MethodPatch,
-		"/api/v1/notes/"+hedef+"/title",
-		fmt.Sprintf(`{"id":%q,"title":"Değişti"}`, baska))
+		"/api/v1/notes/"+target+"/title",
+		fmt.Sprintf(`{"id":%q,"title":"Değişti"}`, other))
 
 	if code != http.StatusOK {
 		t.Fatalf("durum kodu %d", code)
 	}
-	if notes.rows[hedef].Title != "Değişti" {
-		t.Errorf("yoldaki not değişmedi: %q", notes.rows[hedef].Title)
+	if notes.rows[target].Title != "Değişti" {
+		t.Errorf("yoldaki not değişmedi: %q", notes.rows[target].Title)
 	}
-	if notes.rows[baska].Title != "Başka" {
-		t.Errorf("gövdedeki kimlik yolu ezdi: %q", notes.rows[baska].Title)
+	if notes.rows[other].Title != "Başka" {
+		t.Errorf("gövdedeki kimlik yolu ezdi: %q", notes.rows[other].Title)
 	}
 }
 
@@ -552,14 +552,14 @@ func (f *fakeNoteStore) SetFormTurn(
 ) (string, error) {
 	f.count++
 	id := fmt.Sprintf("t%d", f.count)
-	bulundu := false
+	found := false
 
 	err := f.set(userID, noteID, func(n *domain.Note) {
 		for i := range n.Annotations {
 			if n.Annotations[i].ID != annotationID {
 				continue
 			}
-			bulundu = true
+			found = true
 			for j := range n.Annotations[i].Turns {
 				if n.Annotations[i].Turns[j].Kind == domain.TurnKindForm {
 					copyOf := form
@@ -581,7 +581,7 @@ func (f *fakeNoteStore) SetFormTurn(
 	if err != nil {
 		return "", err
 	}
-	if !bulundu {
+	if !found {
 		return "", application.ErrAnnotationNotFound()
 	}
 	return id, nil
@@ -591,11 +591,11 @@ func (f *fakeNoteStore) SetPartOrder(
 	_ context.Context, userID, noteID, annotationID string,
 	order []string,
 ) error {
-	bulundu := false
+	found := false
 	err := f.set(userID, noteID, func(n *domain.Note) {
 		for i := range n.Annotations {
 			if n.Annotations[i].ID == annotationID {
-				bulundu = true
+				found = true
 				n.Annotations[i].PartOrder = order
 			}
 		}
@@ -603,7 +603,7 @@ func (f *fakeNoteStore) SetPartOrder(
 	if err != nil {
 		return err
 	}
-	if !bulundu {
+	if !found {
 		return application.ErrAnnotationNotFound()
 	}
 	return nil
@@ -615,11 +615,11 @@ func (f *fakeNoteStore) AddTurn(
 ) (string, error) {
 	f.count++
 	id := fmt.Sprintf("t%d", f.count)
-	bulundu := false
+	found := false
 	err := f.set(userID, noteID, func(n *domain.Note) {
 		for i := range n.Annotations {
 			if n.Annotations[i].ID == annotationID {
-				bulundu = true
+				found = true
 				n.Annotations[i].Turns = append(n.Annotations[i].Turns,
 					domain.Turn{
 						ID:      id,
@@ -633,7 +633,7 @@ func (f *fakeNoteStore) AddTurn(
 	if err != nil {
 		return "", err
 	}
-	if !bulundu {
+	if !found {
 		return "", application.ErrAnnotationNotFound()
 	}
 	return id, nil
@@ -643,7 +643,7 @@ func (f *fakeNoteStore) UpdateTurn(
 	_ context.Context, userID, noteID, annotationID, turnID string,
 	payload domain.Document,
 ) error {
-	bulundu := false
+	found := false
 	err := f.set(userID, noteID, func(n *domain.Note) {
 		for i := range n.Annotations {
 			if n.Annotations[i].ID != annotationID {
@@ -651,7 +651,7 @@ func (f *fakeNoteStore) UpdateTurn(
 			}
 			for j := range n.Annotations[i].Turns {
 				if n.Annotations[i].Turns[j].ID == turnID {
-					bulundu = true
+					found = true
 					n.Annotations[i].Turns[j].Payload = payload
 				}
 			}
@@ -660,7 +660,7 @@ func (f *fakeNoteStore) UpdateTurn(
 	if err != nil {
 		return err
 	}
-	if !bulundu {
+	if !found {
 		return application.ErrTurnNotFound()
 	}
 	return nil
@@ -669,7 +669,7 @@ func (f *fakeNoteStore) UpdateTurn(
 func (f *fakeNoteStore) DeleteTurn(
 	_ context.Context, userID, noteID, annotationID, turnID string,
 ) error {
-	bulundu := false
+	found := false
 	err := f.set(userID, noteID, func(n *domain.Note) {
 		for i := range n.Annotations {
 			if n.Annotations[i].ID != annotationID {
@@ -678,7 +678,7 @@ func (f *fakeNoteStore) DeleteTurn(
 			var rest []domain.Turn
 			for _, t := range n.Annotations[i].Turns {
 				if t.ID == turnID {
-					bulundu = true
+					found = true
 					continue
 				}
 				rest = append(rest, t)
@@ -689,7 +689,7 @@ func (f *fakeNoteStore) DeleteTurn(
 	if err != nil {
 		return err
 	}
-	if !bulundu {
+	if !found {
 		return application.ErrTurnNotFound()
 	}
 	return nil
@@ -701,9 +701,9 @@ func (f *fakeNoteStore) DeleteTurn(
 // İş kurallarının testi domain ve depo tarafında.
 
 func TestAddAnnotationReturns201(t *testing.T) {
-	app, topics, notes := notUygulama(t)
+	app, topics, notes := noteApp(t)
 	title := openTopic(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
+	id := notes.add(user, title, "Not", domain.StatusToRead)
 
 	code, body := req(t, app, http.MethodPost,
 		"/api/v1/notes/"+id+"/annotations",
@@ -726,9 +726,9 @@ func TestAddAnnotationReturns201(t *testing.T) {
 }
 
 func TestEmptySelectedTextIsRejected(t *testing.T) {
-	app, topics, notes := notUygulama(t)
+	app, topics, notes := noteApp(t)
 	title := openTopic(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
+	id := notes.add(user, title, "Not", domain.StatusToRead)
 
 	code, body := req(t, app, http.MethodPost,
 		"/api/v1/notes/"+id+"/annotations", `{"selectedText":"   "}`)
@@ -742,9 +742,9 @@ func TestEmptySelectedTextIsRejected(t *testing.T) {
 }
 
 func TestTurnRoutesAreRegistered(t *testing.T) {
-	app, topics, notes := notUygulama(t)
+	app, topics, notes := noteApp(t)
 	title := openTopic(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
+	id := notes.add(user, title, "Not", domain.StatusToRead)
 
 	// Açıklama uçtan açılıyor: kimliği de oradan öğreniyoruz.
 	_, body := req(t, app, http.MethodPost,
@@ -782,7 +782,7 @@ func TestTurnRoutesAreRegistered(t *testing.T) {
 	}
 }
 
-// ilkHalkaKimligi, yanıttaki ilk açıklamanın ilk halkasının kimliği.
+// firstTurnID, yanıttaki ilk açıklamanın ilk halkasının kimliği.
 func firstTurnID(t *testing.T, body map[string]any) string {
 	t.Helper()
 
@@ -804,9 +804,9 @@ func firstTurnID(t *testing.T, body map[string]any) string {
 }
 
 func TestTurnOnUnknownAnnotationReturns404(t *testing.T) {
-	app, topics, notes := notUygulama(t)
+	app, topics, notes := noteApp(t)
 	title := openTopic(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
+	id := notes.add(user, title, "Not", domain.StatusToRead)
 
 	// İçerik GEÇERLİ olmak zorunda: handler önce halkanın kurallarını
 	// doğruluyor, sonra açıklamayı arıyor. Boş içerik gönderilse 400
@@ -824,9 +824,9 @@ func TestTurnOnUnknownAnnotationReturns404(t *testing.T) {
 }
 
 func TestEmptyTurnIsRejected(t *testing.T) {
-	app, topics, notes := notUygulama(t)
+	app, topics, notes := noteApp(t)
 	title := openTopic(t, topics, "Yazılım")
-	id := notes.ekle(kullanici, title, "Not", domain.StatusToRead)
+	id := notes.add(user, title, "Not", domain.StatusToRead)
 
 	_, body := req(t, app, http.MethodPost,
 		"/api/v1/notes/"+id+"/annotations", `{"selectedText":"Aggregate"}`)
@@ -883,7 +883,7 @@ func (f *fakeNoteStore) RemoveTag(
 	})
 }
 
-// sahteEtiketler, etiket uçlarının bağlı olduğunu sınamaya yeten
+// fakeTags, etiket uçlarının bağlı olduğunu sınamaya yeten
 // en küçük taklit. Toplamanın kendisi depo testlerinde, gerçek
 // MongoDB'ye karşı sınanıyor.
 type fakeTags struct{}
@@ -904,7 +904,7 @@ func (fakeTags) FindByTag(
 	}}, nil
 }
 
-// sahteArama, arama ucunun bağlı olduğunu sınamaya yeten en küçük
+// fakeSearch, arama ucunun bağlı olduğunu sınamaya yeten en küçük
 // uyarlama. Aramanın KENDİSİ depo testlerinde sınanıyor; burada sorulan
 // soru "istek doğru handler'a ulaşıyor mu".
 type fakeSearch struct{}
@@ -935,7 +935,7 @@ func (fakeSearch) Search(
 // Ayırt edici işaret yanıtın kendisi: not ucu notu döndürür, arama ucu
 // `hits` döndürür.
 func TestSearchRouteIsNotSwallowedByTheIDRoute(t *testing.T) {
-	app, _, _ := notUygulama(t)
+	app, _, _ := noteApp(t)
 
 	res, err := app.Test(httptest.NewRequest(http.MethodGet,
 		"/api/v1/notes/search?q=aggregate&mode=body", nil))
@@ -1005,7 +1005,7 @@ func (f *fakeSections) find(userID, noteID, id string) (domain.Section, bool) {
 	return s, true
 }
 
-func (f *fakeSections) notunkiler(userID, noteID string) []domain.Section {
+func (f *fakeSections) noteMatches(userID, noteID string) []domain.Section {
 	out := []domain.Section{}
 	for _, s := range f.rows {
 		if s.UserID == userID && s.NoteID == noteID {
@@ -1030,7 +1030,7 @@ func (f *fakeSections) Create(
 	s.ID = id
 	s.UserID = userID
 	s.NoteID = noteID
-	s.Order = len(f.notunkiler(userID, noteID))
+	s.Order = len(f.noteMatches(userID, noteID))
 	f.rows[id] = s
 	return id, nil
 }
@@ -1039,7 +1039,7 @@ func (f *fakeSections) ListByNote(
 	ctx context.Context, userID, noteID string,
 ) ([]domain.Section, error) {
 	out := []domain.Section{}
-	for _, s := range f.notunkiler(userID, noteID) {
+	for _, s := range f.noteMatches(userID, noteID) {
 		s.Body = domain.Document{}
 		s.Annotations = nil
 		out = append(out, s)
@@ -1050,7 +1050,7 @@ func (f *fakeSections) ListByNote(
 func (f *fakeSections) CountByNote(
 	ctx context.Context, userID, noteID string,
 ) (int, error) {
-	return len(f.notunkiler(userID, noteID)), nil
+	return len(f.noteMatches(userID, noteID)), nil
 }
 
 func (f *fakeSections) FindByID(
@@ -1095,7 +1095,7 @@ func (f *fakeSections) Reorder(
 	if !ok {
 		return application.ErrSectionNotFound()
 	}
-	if newOrder < 0 || newOrder >= len(f.notunkiler(userID, noteID)) {
+	if newOrder < 0 || newOrder >= len(f.noteMatches(userID, noteID)) {
 		return application.ErrSectionOrderInvalid()
 	}
 	s.Order = newOrder
@@ -1255,15 +1255,15 @@ func (f *fakeSections) DeleteTurn(
 	}
 
 	rest := []domain.Turn{}
-	bulundu := false
+	found := false
 	for _, tr := range s.Annotations[i].Turns {
 		if tr.ID == turnID {
-			bulundu = true
+			found = true
 			continue
 		}
 		rest = append(rest, tr)
 	}
-	if !bulundu {
+	if !found {
 		return application.ErrTurnNotFound()
 	}
 	s.Annotations[i].Turns = rest
@@ -1321,9 +1321,9 @@ var _ application.SectionAnnotations = (*fakeSections)(nil)
 // Yani rotalar hiç kaydedilmemiş olsa bile o test yeşil kalırdı. Burada
 // oturum var, dolayısıyla 404 ile gerçek cevap ayırt ediliyor.
 func TestSectionRoutesAreRegistered(t *testing.T) {
-	app, topics, notes := notUygulama(t)
+	app, topics, notes := noteApp(t)
 	title := openTopic(t, topics, "Yazılım")
-	not := notes.ekle(kullanici, title, "Deneme 1", domain.StatusToRead)
+	not := notes.add(user, title, "Deneme 1", domain.StatusToRead)
 
 	code, body := req(t, app, http.MethodPost,
 		"/api/v1/notes/"+not+"/sections", `{"title":"Giriş"}`)
@@ -1347,11 +1347,11 @@ func TestSectionRoutesAreRegistered(t *testing.T) {
 
 	path := "/api/v1/notes/" + not + "/sections/" + section
 
-	uclar := []struct {
-		yontem string
+	endpoints := []struct {
+		method string
 		path   string
 		body   string
-		beklen int
+		expect int
 	}{
 		{http.MethodGet, "/api/v1/notes/" + not + "/sections", "", 200},
 		{http.MethodGet, path, "", 200},
@@ -1364,11 +1364,11 @@ func TestSectionRoutesAreRegistered(t *testing.T) {
 			`{"selectedText":"cümle"}`, 201},
 	}
 
-	for _, u := range uclar {
-		code, body := req(t, app, u.yontem, u.path, u.body)
-		if code != u.beklen {
+	for _, u := range endpoints {
+		code, body := req(t, app, u.method, u.path, u.body)
+		if code != u.expect {
 			t.Errorf("%s %s: durum %d, beklenen %d — %v",
-				u.yontem, u.path, code, u.beklen, body)
+				u.method, u.path, code, u.expect, body)
 		}
 	}
 
@@ -1381,19 +1381,19 @@ func TestSectionRoutesAreRegistered(t *testing.T) {
 // TestSectionListIsBodyless, liste yanıtının gövde taşımadığını
 // doğrular (10 design → karar 4).
 func TestSectionListIsBodyless(t *testing.T) {
-	app, topics, notes := notUygulama(t)
+	app, topics, notes := noteApp(t)
 	title := openTopic(t, topics, "Yazılım")
-	not := notes.ekle(kullanici, title, "Deneme 1", domain.StatusToRead)
+	not := notes.add(user, title, "Deneme 1", domain.StatusToRead)
 
 	_, added := req(t, app, http.MethodPost,
 		"/api/v1/notes/"+not+"/sections", `{"title":"Giriş"}`)
 	section, _ := added["id"].(string)
 
-	govdeli := `{"body":{"type":"doc","content":[{"type":"paragraph",` +
+	withBody := `{"body":{"type":"doc","content":[{"type":"paragraph",` +
 		`"content":[{"type":"text","text":"gelmemeli"}]}]}}`
 	if code, _ := req(t, app, http.MethodPatch,
 		"/api/v1/notes/"+not+"/sections/"+section+"/body",
-		govdeli); code != 200 {
+		withBody); code != 200 {
 		t.Fatalf("gövde yazılamadı: %d", code)
 	}
 
@@ -1423,9 +1423,9 @@ func TestSectionListIsBodyless(t *testing.T) {
 // olsaydı biri diğerini yutardı — `counts` ucunda tam bu yaşandı
 // (TestCountsRouteIsNotSwallowedByTheIDRoute).
 func TestSectionRouteDoesNotSwallowTheNoteRoute(t *testing.T) {
-	app, topics, notes := notUygulama(t)
+	app, topics, notes := noteApp(t)
 	title := openTopic(t, topics, "Yazılım")
-	not := notes.ekle(kullanici, title, "Deneme 1", domain.StatusToRead)
+	not := notes.add(user, title, "Deneme 1", domain.StatusToRead)
 
 	if code, body := req(t, app, http.MethodGet,
 		"/api/v1/notes/"+not, ""); code != 200 {
@@ -1440,9 +1440,9 @@ func TestSectionRouteDoesNotSwallowTheNoteRoute(t *testing.T) {
 // TestSectionAnnotationRoutesAreRegistered, bölümün açıklama uçlarının
 // kayıtlı olduğunu doğrular.
 func TestSectionAnnotationRoutesAreRegistered(t *testing.T) {
-	app, topics, notes := notUygulama(t)
+	app, topics, notes := noteApp(t)
 	title := openTopic(t, topics, "Yazılım")
-	not := notes.ekle(kullanici, title, "Deneme 1", domain.StatusToRead)
+	not := notes.add(user, title, "Deneme 1", domain.StatusToRead)
 
 	_, added := req(t, app, http.MethodPost,
 		"/api/v1/notes/"+not+"/sections", `{"title":"Giriş"}`)
@@ -1453,17 +1453,17 @@ func TestSectionAnnotationRoutesAreRegistered(t *testing.T) {
 		`{"selectedText":"işaretli cümle"}`)
 	aid := firstAnnotationID(t, resp)
 
-	_, halkali := req(t, app, http.MethodPost,
+	_, withTurns := req(t, app, http.MethodPost,
 		path+"/annotations/"+aid+"/turns",
 		`{"payload":{"type":"doc","content":[{"type":"paragraph",`+
 			`"content":[{"type":"text","text":"yazı"}]}]}}`)
-	tid := firstTurnID(t, halkali)
+	tid := firstTurnID(t, withTurns)
 
-	uclar := []struct {
-		yontem string
+	endpoints := []struct {
+		method string
 		path   string
 		body   string
-		beklen int
+		expect int
 	}{
 		// BOŞ HALKA GÖNDERİLMİYOR: halka boş olamaz ve sunucu 400
 		// döndürüyor. İlk yazımda boş gönderiliyordu ve test 500
@@ -1479,16 +1479,16 @@ func TestSectionAnnotationRoutesAreRegistered(t *testing.T) {
 			path + "/annotations/" + aid + "/turns/" + tid, "", 200},
 	}
 
-	for _, u := range uclar {
-		code, body := req(t, app, u.yontem, u.path, u.body)
-		if code != u.beklen {
+	for _, u := range endpoints {
+		code, body := req(t, app, u.method, u.path, u.body)
+		if code != u.expect {
 			t.Errorf("%s %s: durum %d, beklenen %d — %v",
-				u.yontem, u.path, code, u.beklen, body)
+				u.method, u.path, code, u.expect, body)
 		}
 	}
 }
 
-// ilkAciklamaKimligi, yanıttaki ilk açıklamanın kimliğini döner.
+// firstAnnotationID, yanıttaki ilk açıklamanın kimliğini döner.
 func firstAnnotationID(t *testing.T, body map[string]any) string {
 	t.Helper()
 
@@ -1516,9 +1516,9 @@ func firstAnnotationID(t *testing.T, body map[string]any) string {
 // test o devretmeyi KORUYOR: devretme sökülürse buradaki durumların
 // hepsi 500'e düşer.
 func TestSectionErrorsAreMappedNotLeakedAs500(t *testing.T) {
-	app, topics, notes := notUygulama(t)
+	app, topics, notes := noteApp(t)
 	title := openTopic(t, topics, "Yazılım")
-	not := notes.ekle(kullanici, title, "Deneme 1", domain.StatusToRead)
+	not := notes.add(user, title, "Deneme 1", domain.StatusToRead)
 
 	_, added := req(t, app, http.MethodPost,
 		"/api/v1/notes/"+not+"/sections", `{"title":"Giriş"}`)
@@ -1529,52 +1529,52 @@ func TestSectionErrorsAreMappedNotLeakedAs500(t *testing.T) {
 		`{"selectedText":"işaretli cümle"}`)
 	aid := firstAnnotationID(t, resp)
 
-	durumlar := []struct {
+	cases := []struct {
 		name   string
-		yontem string
+		method string
 		path   string
 		body   string
 		code   string
 	}{
 		{
 			name:   "boş halka",
-			yontem: http.MethodPost,
+			method: http.MethodPost,
 			path:   path + "/annotations/" + aid + "/turns",
 			body:   `{"payload":{"type":"doc","content":[]}}`,
 			code:   "annotation.turn_invalid",
 		},
 		{
 			name:   "boş işaretli metin",
-			yontem: http.MethodPost,
+			method: http.MethodPost,
 			path:   path + "/annotations",
 			body:   `{"selectedText":"   "}`,
 			code:   "annotation.selected_text_invalid",
 		},
 		{
 			name:   "boş etiket adı",
-			yontem: http.MethodPost,
+			method: http.MethodPost,
 			path:   path + "/annotations/" + aid + "/tags",
 			body:   `{"tag":"  "}`,
 			code:   "annotation.tag_invalid",
 		},
 		{
 			name:   "boş bölüm adı",
-			yontem: http.MethodPatch,
+			method: http.MethodPatch,
 			path:   path + "/title",
 			body:   `{"title":"  "}`,
 			code:   "section.title_invalid",
 		},
 		{
 			name:   "aralık dışı sıra",
-			yontem: http.MethodPatch,
+			method: http.MethodPatch,
 			path:   path + "/order",
 			body:   `{"order":99}`,
 			code:   "section.order_invalid",
 		},
 	}
 
-	for _, d := range durumlar {
-		code, body := req(t, app, d.yontem, d.path, d.body)
+	for _, d := range cases {
+		code, body := req(t, app, d.method, d.path, d.body)
 
 		if code >= 500 {
 			t.Errorf("%s: durum %d — domain hatası eşlenmeden sızdı: %v",
@@ -1591,7 +1591,7 @@ func (f *fakeSections) FindReferrers(
 	ctx context.Context, userID, noteID, sectionID string,
 ) ([]application.SectionReferrer, error) {
 	out := []application.SectionReferrer{}
-	for _, s := range f.notunkiler(userID, noteID) {
+	for _, s := range f.noteMatches(userID, noteID) {
 		if s.ID == sectionID {
 			continue
 		}
@@ -1607,7 +1607,7 @@ func (f *fakeSections) FindReferrers(
 func (f *fakeSections) StripRefs(
 	ctx context.Context, userID, noteID, sectionID string,
 ) error {
-	for _, s := range f.notunkiler(userID, noteID) {
+	for _, s := range f.noteMatches(userID, noteID) {
 		clean, changed := domain.StripSectionRefs(s.Body, sectionID)
 		if !changed {
 			continue
@@ -1618,7 +1618,7 @@ func (f *fakeSections) StripRefs(
 	return nil
 }
 
-// apiSahteKimlik, veritabanının ürettiğiyle AYNI BİÇİMDE kimlik
+// apiFakeIdentity, veritabanının ürettiğiyle AYNI BİÇİMDE kimlik
 // üretir: 24 küçük harf onaltılık karakter.
 //
 // Gövdedeki bölüm referansı işareti hedefinin biçimini doğruluyor
@@ -1628,7 +1628,7 @@ func apiFakeIdentity(n int) string {
 	return fmt.Sprintf("%024x", n)
 }
 
-// sahteOzet, defter özeti okuyucusunun rota testi için en küçük
+// fakeSummary, defter özeti okuyucusunun rota testi için en küçük
 // karşılığı. Dönen sayılar, isteğin gerçekten bu handler'a geldiğini
 // başka hiçbir uçla karışmayacak biçimde işaretliyor.
 type fakeSummary struct{}
@@ -1649,7 +1649,7 @@ func (fakeSummary) Summary(
 // döndürür. Birim testleri bunu yakalamaz — handler kendi testinde doğru
 // çalışıyordur, ona hiç gelinmez.
 func TestSummaryRouteIsNotSwallowedByTheIDRoute(t *testing.T) {
-	app, _, _ := notUygulama(t)
+	app, _, _ := noteApp(t)
 
 	res, err := app.Test(httptest.NewRequest(http.MethodGet,
 		"/api/v1/notes/summary", nil))

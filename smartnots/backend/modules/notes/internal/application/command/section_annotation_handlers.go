@@ -34,13 +34,13 @@ type sectionAnnotationDeps struct {
 	reads  application.SectionRepository
 }
 
-// bolumuDon, işlemden sonra bölümün güncel hâlini döner.
+// sectionResponse, işlemden sonra bölümün güncel hâlini döner.
 //
 // BÖLÜMÜN TAMAMI dönüyor, yalnız değişen parça değil: istemcinin
 // gövdeye işareti koyabilmesi için kimliği, iplik listesini
 // çizebilmesi için de kayıtların son hâlini bilmesi gerekiyor. Not
 // tarafı da notun tamamını döndürüyor.
-func (d sectionAnnotationDeps) bolumuDon(
+func (d sectionAnnotationDeps) sectionResponse(
 	ctx context.Context, userID, noteID, sectionID string,
 ) (*application.SectionResponse, error) {
 	s, err := d.reads.FindByID(ctx, userID, noteID, sectionID)
@@ -96,7 +96,7 @@ func (h *AddSectionAnnotationHandler) Handle(
 		ctx, userID, req.NoteID, req.SectionID, text); err != nil {
 		return nil, err
 	}
-	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
+	return h.sectionResponse(ctx, userID, req.NoteID, req.SectionID)
 }
 
 // --- Halka ekleme ---
@@ -148,7 +148,7 @@ func (h *AddSectionTurnHandler) Handle(
 		req.AnnotationID, clean.Payload); err != nil {
 		return nil, err
 	}
-	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
+	return h.sectionResponse(ctx, userID, req.NoteID, req.SectionID)
 }
 
 // --- Halka değiştirme ---
@@ -198,7 +198,7 @@ func (h *UpdateSectionTurnHandler) Handle(
 		req.AnnotationID, req.TurnID, clean.Payload); err != nil {
 		return nil, err
 	}
-	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
+	return h.sectionResponse(ctx, userID, req.NoteID, req.SectionID)
 }
 
 // --- Halka silme ---
@@ -236,7 +236,7 @@ func (h *DeleteSectionTurnHandler) Handle(
 		req.AnnotationID, req.TurnID); err != nil {
 		return nil, err
 	}
-	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
+	return h.sectionResponse(ctx, userID, req.NoteID, req.SectionID)
 }
 
 // --- Etiket ---
@@ -282,7 +282,7 @@ func (h *AddSectionTagHandler) Handle(
 		req.AnnotationID, name); err != nil {
 		return nil, err
 	}
-	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
+	return h.sectionResponse(ctx, userID, req.NoteID, req.SectionID)
 }
 
 // RemoveSectionTagRequest, etiket çıkarma isteği.
@@ -329,7 +329,7 @@ func (h *RemoveSectionTagHandler) Handle(
 		req.AnnotationID, name); err != nil {
 		return nil, err
 	}
-	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
+	return h.sectionResponse(ctx, userID, req.NoteID, req.SectionID)
 }
 
 // --- Dil notu ---
@@ -337,7 +337,7 @@ func (h *RemoveSectionTagHandler) Handle(
 // Üçü de not tarafının eşi (`form_handlers.go`); tek fark isteğin bölüm
 // kimliğini de taşıması ve yanıtın BÖLÜMÜN güncel hâli olması.
 
-// bolumAciklamasiniBul, bölümün bir açıklamasını döner.
+// findSectionAnnotation, bölümün bir açıklamasını döner.
 func (d sectionAnnotationDeps) findSectionAnnotation(
 	ctx context.Context, userID, noteID, sectionID, annotationID string,
 ) (domain.Annotation, error) {
@@ -404,7 +404,7 @@ func (h *SetSectionFormHandler) Handle(
 		req.AnnotationID, form); err != nil {
 		return nil, err
 	}
-	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
+	return h.sectionResponse(ctx, userID, req.NoteID, req.SectionID)
 }
 
 // SetSectionFormLayoutRequest, bölümdeki dil notunun düzenini yazma
@@ -466,7 +466,7 @@ func (h *SetSectionFormLayoutHandler) Handle(
 		req.AnnotationID, clean); err != nil {
 		return nil, err
 	}
-	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
+	return h.sectionResponse(ctx, userID, req.NoteID, req.SectionID)
 }
 
 // SetSectionPartOrderRequest, bölümdeki ipliğin parça sırasını yazma
@@ -505,5 +505,5 @@ func (h *SetSectionPartOrderHandler) Handle(
 		req.AnnotationID, order); err != nil {
 		return nil, err
 	}
-	return h.bolumuDon(ctx, userID, req.NoteID, req.SectionID)
+	return h.sectionResponse(ctx, userID, req.NoteID, req.SectionID)
 }

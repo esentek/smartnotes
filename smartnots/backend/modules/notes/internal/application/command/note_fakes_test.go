@@ -25,7 +25,7 @@ import (
 // sıralamasının karşılığı.
 type fakeNoteStore struct {
 	rows  map[string]domain.Note
-	tik   map[string]int
+	tick  map[string]int
 	count int
 	err   map[string]error
 }
@@ -33,16 +33,16 @@ type fakeNoteStore struct {
 func newFakeNoteStore() *fakeNoteStore {
 	return &fakeNoteStore{
 		rows: map[string]domain.Note{},
-		tik:  map[string]int{},
+		tick: map[string]int{},
 		err:  map[string]error{},
 	}
 }
 
-func (f *fakeNoteStore) failWith(metot string, err error) { f.err[metot] = err }
+func (f *fakeNoteStore) failWith(method string, err error) { f.err[method] = err }
 
-func (f *fakeNoteStore) dokun(id string) {
+func (f *fakeNoteStore) touch(id string) {
 	f.count++
-	f.tik[id] = f.count
+	f.tick[id] = f.count
 }
 
 func (f *fakeNoteStore) Create(
@@ -55,7 +55,7 @@ func (f *fakeNoteStore) Create(
 	id := "not-" + itoa(f.count)
 	n.ID = id
 	f.rows[id] = n
-	f.tik[id] = f.count
+	f.tick[id] = f.count
 	return id, nil
 }
 
@@ -86,7 +86,7 @@ func (f *fakeNoteStore) ListByTopicAndStatus(
 	}
 	// En son dokunulan başta.
 	sort.Slice(out, func(i, j int) bool {
-		return f.tik[out[i].ID] > f.tik[out[j].ID]
+		return f.tick[out[i].ID] > f.tick[out[j].ID]
 	})
 	return out, nil
 }
@@ -127,7 +127,7 @@ func (f *fakeNoteStore) CountByUser(
 func (f *fakeNoteStore) UpdateTitle(
 	ctx context.Context, userID, id, title string,
 ) error {
-	return f.guncelle(userID, id, func(n *domain.Note) { n.Title = title })
+	return f.update(userID, id, func(n *domain.Note) { n.Title = title })
 }
 
 func (f *fakeNoteStore) UpdateBody(
@@ -138,26 +138,26 @@ func (f *fakeNoteStore) UpdateBody(
 	// kimlikleri çıkarıyor. Diziyi olduğu gibi bırakan bir taklit,
 	// handler'in silme listesini hiç kullanmadığı hâlde testleri yeşil
 	// tutardı.
-	return f.guncelle(userID, id, func(n *domain.Note) {
+	return f.update(userID, id, func(n *domain.Note) {
 		n.Body = body
-		n.Annotations = annotationlariCikar(n.Annotations, removed)
+		n.Annotations = stripAnnotations(n.Annotations, removed)
 	})
 }
 
-// annotationlariCikar, verilen kimlikleri diziden düşürür.
-func annotationlariCikar(
+// stripAnnotations, verilen kimlikleri diziden düşürür.
+func stripAnnotations(
 	in []domain.Annotation, removed []string,
 ) []domain.Annotation {
 	if len(removed) == 0 {
 		return in
 	}
-	sil := make(map[string]bool, len(removed))
+	remove := make(map[string]bool, len(removed))
 	for _, id := range removed {
-		sil[id] = true
+		remove[id] = true
 	}
 	var out []domain.Annotation
 	for _, a := range in {
-		if !sil[a.ID] {
+		if !remove[a.ID] {
 			out = append(out, a)
 		}
 	}
@@ -170,7 +170,7 @@ func (f *fakeNoteStore) AddSource(
 	f.count++
 	s.ID = "kaynak-" + itoa(f.count)
 
-	err := f.guncelle(userID, id, func(n *domain.Note) {
+	err := f.update(userID, id, func(n *domain.Note) {
 		n.Sources = append(n.Sources, s)
 	})
 	if err != nil {
@@ -182,13 +182,13 @@ func (f *fakeNoteStore) AddSource(
 func (f *fakeNoteStore) RemoveSource(
 	_ context.Context, userID, id, sourceID string,
 ) error {
-	bulundu := false
+	found := false
 
-	err := f.guncelle(userID, id, func(n *domain.Note) {
+	err := f.update(userID, id, func(n *domain.Note) {
 		rest := make([]domain.Source, 0, len(n.Sources))
 		for _, s := range n.Sources {
 			if s.ID == sourceID {
-				bulundu = true
+				found = true
 				continue
 			}
 			rest = append(rest, s)
@@ -198,7 +198,7 @@ func (f *fakeNoteStore) RemoveSource(
 	if err != nil {
 		return err
 	}
-	if !bulundu {
+	if !found {
 		return domain.ErrSourceNotFound
 	}
 	return nil
@@ -207,7 +207,7 @@ func (f *fakeNoteStore) RemoveSource(
 func (f *fakeNoteStore) UpdateStatus(
 	ctx context.Context, userID, id string, status domain.ReadingStatus,
 ) error {
-	return f.guncelle(userID, id, func(n *domain.Note) { n.Status = status })
+	return f.update(userID, id, func(n *domain.Note) { n.Status = status })
 }
 
 func (f *fakeNoteStore) UpdateTopic(
@@ -215,19 +215,19 @@ func (f *fakeNoteStore) UpdateTopic(
 ) error {
 	// YALNIZ başlık değişiyor. Statüye dokunmuyor — gerçek depo da
 	// dokunmuyor ve taşımanın statüyü koruduğu buradan sınanıyor.
-	return f.guncelle(userID, id, func(n *domain.Note) { n.TopicID = topicID })
+	return f.update(userID, id, func(n *domain.Note) { n.TopicID = topicID })
 }
 
-func (f *fakeNoteStore) guncelle(
-	userID, id string, uygula func(*domain.Note),
+func (f *fakeNoteStore) update(
+	userID, id string, apply func(*domain.Note),
 ) error {
 	row, ok := f.rows[id]
 	if !ok || row.UserID != userID {
 		return application.ErrNoteNotFound()
 	}
-	uygula(&row)
+	apply(&row)
 	f.rows[id] = row
-	f.dokun(id)
+	f.touch(id)
 	return nil
 }
 
@@ -259,7 +259,7 @@ func itoa(n int) string {
 
 // --- not test ortamı ---------------------------------------------------
 
-type notOrtam struct {
+type noteEnv struct {
 	topics *fakeTopics
 	notes  *fakeNoteStore
 
@@ -281,11 +281,11 @@ type notOrtam struct {
 	delTurn   *command.DeleteTurnHandler
 }
 
-func notKur() *notOrtam {
+func setupNote() *noteEnv {
 	topics := newFakeTopics()
 	notes := newFakeNoteStore()
 
-	return &notOrtam{
+	return &noteEnv{
 		topics:    topics,
 		notes:     notes,
 		create:    command.NewCreateNoteHandler(notes, topics),
@@ -310,8 +310,8 @@ func notKur() *notOrtam {
 	}
 }
 
-// baslik, test kurgusu için doğrudan depoya konu başlığı yazar.
-func (e *notOrtam) title(t *testing.T, userID, name string) string {
+// title, test kurgusu için doğrudan depoya konu başlığı yazar.
+func (e *noteEnv) title(t *testing.T, userID, name string) string {
 	t.Helper()
 
 	id, err := e.topics.Create(context.Background(), domain.Topic{
@@ -324,7 +324,7 @@ func (e *notOrtam) title(t *testing.T, userID, name string) string {
 }
 
 // not, test kurgusu için doğrudan depoya not yazar.
-func (e *notOrtam) not(
+func (e *noteEnv) not(
 	t *testing.T, userID, topicID, title string, status domain.ReadingStatus,
 ) string {
 	t.Helper()
@@ -338,11 +338,11 @@ func (e *notOrtam) not(
 	return id
 }
 
-// acikla, test kurgusu için bir nota açıklama kaydı ekler.
+// annotate, test kurgusu için bir nota açıklama kaydı ekler.
 //
 // Handler'lardan GEÇMİYOR: açıklama uçları henüz yok ve bu testlerin
 // konusu gövde kaydının açıklamalara ne yaptığı.
-func (f *fakeNoteStore) acikla(id string, a domain.Annotation) {
+func (f *fakeNoteStore) annotate(id string, a domain.Annotation) {
 	n, ok := f.rows[id]
 	if !ok {
 		return
@@ -489,7 +489,7 @@ func (f *fakeNoteStore) DeleteTurn(
 	return application.ErrTurnNotFound()
 }
 
-// aciklama, notu ve açıklamanın dizideki yerini bulur.
+// annotation, notu ve açıklamanın dizideki yerini bulur.
 func (f *fakeNoteStore) annotation(
 	userID, noteID, annotationID string,
 ) (domain.Note, int, error) {
@@ -515,15 +515,15 @@ func (f *fakeNoteStore) annotation(
 func (f *fakeNoteStore) AddTag(
 	_ context.Context, userID, noteID, annotationID, tag string,
 ) error {
-	bulundu := false
+	found := false
 	var limitErr error
 
-	err := f.guncelle(userID, noteID, func(n *domain.Note) {
+	err := f.update(userID, noteID, func(n *domain.Note) {
 		for i := range n.Annotations {
 			if n.Annotations[i].ID != annotationID {
 				continue
 			}
-			bulundu = true
+			found = true
 
 			for _, m := range n.Annotations[i].Tags {
 				if m == tag {
@@ -543,7 +543,7 @@ func (f *fakeNoteStore) AddTag(
 	if limitErr != nil {
 		return limitErr
 	}
-	if !bulundu {
+	if !found {
 		return application.ErrAnnotationNotFound()
 	}
 	return nil
@@ -552,14 +552,14 @@ func (f *fakeNoteStore) AddTag(
 func (f *fakeNoteStore) RemoveTag(
 	_ context.Context, userID, noteID, annotationID, tag string,
 ) error {
-	bulundu := false
+	found := false
 
-	err := f.guncelle(userID, noteID, func(n *domain.Note) {
+	err := f.update(userID, noteID, func(n *domain.Note) {
 		for i := range n.Annotations {
 			if n.Annotations[i].ID != annotationID {
 				continue
 			}
-			bulundu = true
+			found = true
 
 			rest := make([]string, 0, len(n.Annotations[i].Tags))
 			for _, m := range n.Annotations[i].Tags {
@@ -573,7 +573,7 @@ func (f *fakeNoteStore) RemoveTag(
 	if err != nil {
 		return err
 	}
-	if !bulundu {
+	if !found {
 		return application.ErrAnnotationNotFound()
 	}
 	return nil

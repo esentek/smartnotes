@@ -320,13 +320,13 @@ func cleanMarks(in []Mark) []Mark {
 	return out
 }
 
-// temizNitelikler, işaretin tipine göre niteliklerini doğrular.
+// cleanAttrs, işaretin tipine göre niteliklerini doğrular.
 //
 // İkinci dönüş `false` ise işaretin KENDİSİ atılıyor: niteliği geçersiz
 // bir bağlantıyı niteliksiz bırakmak, tıklandığında hiçbir yere gitmeyen
 // bir bağlantı demek olurdu.
-func cleanAttrs(tip string, a MarkAttrs) (MarkAttrs, bool) {
-	switch tip {
+func cleanAttrs(typeName string, a MarkAttrs) (MarkAttrs, bool) {
+	switch typeName {
 	case "textStyle":
 		out := MarkAttrs{}
 		if a.Color != "" && validColor(a.Color) {
@@ -392,7 +392,7 @@ func cleanAttrs(tip string, a MarkAttrs) (MarkAttrs, bool) {
 	}
 }
 
-// gecerliRenk, YALNIZ `#rrggbb` biçimini kabul eder.
+// validColor, YALNIZ `#rrggbb` biçimini kabul eder.
 //
 // Serbest CSS rengi kabul edilseydi `url(...)`, `expression(...)` ve
 // `var(--...)` aynı kapıdan girerdi.
@@ -489,7 +489,7 @@ func DocumentFromText(s string) Document {
 	return Document{Type: "doc", Content: content}
 }
 
-// MaxBaslikSeviyesi, izin verilen en küçük başlık.
+// MaxHeadingLevel, izin verilen en küçük başlık.
 //
 // Üçten ötesi yok: not zaten bir makale parçası, altı seviyelik bir
 // hiyerarşi orada anlam taşımıyor ve çizimde de ayırt edilemiyor.
@@ -505,7 +505,7 @@ const (
 	MaxImageWidth = 100
 )
 
-// izinliHizalar, metin hizalaması.
+// allowedAligns, metin hizalaması.
 //
 // RESİMDE DE KULLANILIYOR: hizalama zaten her düğüm için
 // doğrulanıyor ve resim için ayrı bir nitelik uydurmak, aynı şeyi
@@ -517,13 +517,13 @@ var allowedAligns = map[string]bool{
 	"justify": true,
 }
 
-// temizDugumNitelikleri, düğümün tipine göre niteliklerini doğrular.
+// cleanNodeAttrs, düğümün tipine göre niteliklerini doğrular.
 //
 // Geçersiz nitelik düğümü DÜŞÜRMÜYOR, yalnız kendisi atılıyor:
 // bozuk bir hizalama yüzünden paragrafın metnini kaybetmek olmaz.
 // Seviyesi geçersiz bir başlık ise birinci seviyeye düşüyor —
 // başlık olduğu bilgisi niteliğinden daha değerli.
-func cleanNodeAttrs(tip string, a *NodeAttrs) *NodeAttrs {
+func cleanNodeAttrs(typeName string, a *NodeAttrs) *NodeAttrs {
 	if a == nil {
 		a = &NodeAttrs{}
 	}
@@ -533,7 +533,7 @@ func cleanNodeAttrs(tip string, a *NodeAttrs) *NodeAttrs {
 		out.TextAlign = a.TextAlign
 	}
 
-	switch tip {
+	switch typeName {
 	case "heading":
 		if a.Level >= 1 && a.Level <= MaxHeadingLevel {
 			out.Level = a.Level

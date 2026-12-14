@@ -167,7 +167,7 @@ func TestCreateAtTheDepthLimit(t *testing.T) {
 // TestSubtreeHeight, bir alt ağacın kaç kat aşağı indiğini doğrular.
 func TestSubtreeHeight(t *testing.T) {
 	// Yazılım(1) / Mimari(2) / DDD(3) / Aggregate(4)
-	mimari := domain.Topic{ID: "mimari", Path: []string{"yazilim"}}
+	architecture := domain.Topic{ID: "mimari", Path: []string{"yazilim"}}
 
 	cases := []struct {
 		name        string
@@ -177,7 +177,7 @@ func TestSubtreeHeight(t *testing.T) {
 		{"torun yok", nil, 0},
 		{
 			"kendisi listede",
-			[]domain.Topic{mimari},
+			[]domain.Topic{architecture},
 			0,
 		},
 		{
@@ -206,7 +206,7 @@ func TestSubtreeHeight(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		if got := domain.SubtreeHeight(mimari, c.descendants); got != c.want {
+		if got := domain.SubtreeHeight(architecture, c.descendants); got != c.want {
 			t.Errorf("%s: yükseklik %d, beklenen %d", c.name, got, c.want)
 		}
 	}
@@ -265,10 +265,10 @@ func TestMoveIntoItselfIsRejected(t *testing.T) {
 // TestMoveIntoOwnChildIsRejected, doğrudan çocuğun altına taşımanın
 // reddedildiğini doğrular.
 func TestMoveIntoOwnChildIsRejected(t *testing.T) {
-	mimari := domain.Topic{ID: "mimari", Path: []string{"yazilim"}}
+	architecture := domain.Topic{ID: "mimari", Path: []string{"yazilim"}}
 	ddd := domain.Topic{ID: "ddd", Path: []string{"yazilim", "mimari"}}
 
-	if err := domain.CanMoveUnder(mimari, &ddd, 1); !errors.Is(err, domain.ErrCycle) {
+	if err := domain.CanMoveUnder(architecture, &ddd, 1); !errors.Is(err, domain.ErrCycle) {
 		t.Errorf("ErrCycle beklendi, gelen: %v", err)
 	}
 }
@@ -279,13 +279,13 @@ func TestMoveIntoOwnChildIsRejected(t *testing.T) {
 // Ayrı bir test çünkü kontrol ata zincirinin TAMAMINI taramak zorunda.
 // Yalnız hedefin ParentID'sine bakılsaydı bu durum kaçardı.
 func TestMoveIntoOwnGrandchildIsRejected(t *testing.T) {
-	mimari := domain.Topic{ID: "mimari", Path: []string{"yazilim"}}
+	architecture := domain.Topic{ID: "mimari", Path: []string{"yazilim"}}
 	agg := domain.Topic{
 		ID:   "agg",
 		Path: []string{"yazilim", "mimari", "ddd"},
 	}
 
-	if err := domain.CanMoveUnder(mimari, &agg, 2); !errors.Is(err, domain.ErrCycle) {
+	if err := domain.CanMoveUnder(architecture, &agg, 2); !errors.Is(err, domain.ErrCycle) {
 		t.Errorf("ErrCycle beklendi, gelen: %v", err)
 	}
 }
@@ -293,10 +293,10 @@ func TestMoveIntoOwnGrandchildIsRejected(t *testing.T) {
 // TestMoveUnderUnrelatedTopicIsAllowed, ilgisiz bir konu başlığının altına
 // taşımanın kabul edildiğini doğrular. Döngü kontrolü fazla geniş olmamalı.
 func TestMoveUnderUnrelatedTopicIsAllowed(t *testing.T) {
-	mimari := domain.Topic{ID: "mimari", Path: []string{"yazilim"}}
+	architecture := domain.Topic{ID: "mimari", Path: []string{"yazilim"}}
 	spor := domain.Topic{ID: "spor", Path: nil}
 
-	if err := domain.CanMoveUnder(mimari, &spor, 1); err != nil {
+	if err := domain.CanMoveUnder(architecture, &spor, 1); err != nil {
 		t.Errorf("ilgisiz konu başlığının altına taşıma reddedildi: %v", err)
 	}
 }

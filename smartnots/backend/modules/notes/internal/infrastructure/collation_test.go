@@ -19,12 +19,12 @@ func TestSameNameUnderSameParentIsRejected(t *testing.T) {
 	r, _ := store(t)
 	ctx := context.Background()
 
-	yazilim := ekle(t, r, kullanici, "", "Yazılım")
-	ekle(t, r, kullanici, yazilim, "Mimari", yazilim)
+	software := add(t, r, user, "", "Yazılım")
+	add(t, r, user, software, "Mimari", software)
 
 	_, err := r.Create(ctx, domain.Topic{
-		UserID: kullanici, ParentID: yazilim, Name: "Mimari",
-		Path: []string{yazilim},
+		UserID: user, ParentID: software, Name: "Mimari",
+		Path: []string{software},
 	})
 	wantCode(t, err, "topic.name_taken")
 }
@@ -47,10 +47,10 @@ func TestTurkishUppercaseIsTheSameName(t *testing.T) {
 	r, _ := store(t)
 	ctx := context.Background()
 
-	ekle(t, r, kullanici, "", "Mimari")
+	add(t, r, user, "", "Mimari")
 
 	_, err := r.Create(ctx, domain.Topic{
-		UserID: kullanici, ParentID: "", Name: "MİMARİ", Path: []string{},
+		UserID: user, ParentID: "", Name: "MİMARİ", Path: []string{},
 	})
 	wantCode(t, err, "topic.name_taken")
 }
@@ -65,10 +65,10 @@ func TestDotlessIAndCapitalIAreTheSameName(t *testing.T) {
 	r, _ := store(t)
 	ctx := context.Background()
 
-	ekle(t, r, kullanici, "", "Islak")
+	add(t, r, user, "", "Islak")
 
 	_, err := r.Create(ctx, domain.Topic{
-		UserID: kullanici, ParentID: "", Name: "ISLAK", Path: []string{},
+		UserID: user, ParentID: "", Name: "ISLAK", Path: []string{},
 	})
 	wantCode(t, err, "topic.name_taken")
 }
@@ -86,10 +86,10 @@ func TestCircumflexMakesADifferentName(t *testing.T) {
 	r, _ := store(t)
 	ctx := context.Background()
 
-	ekle(t, r, kullanici, "", "Mimari")
+	add(t, r, user, "", "Mimari")
 
 	if _, err := r.Create(ctx, domain.Topic{
-		UserID: kullanici, ParentID: "", Name: "Mîmarî", Path: []string{},
+		UserID: user, ParentID: "", Name: "Mîmarî", Path: []string{},
 	}); err != nil {
 		t.Errorf("şapkalı ad reddedildi: %v", err)
 	}
@@ -104,12 +104,12 @@ func TestSameNameUnderDifferentParentsIsAllowed(t *testing.T) {
 	r, _ := store(t)
 	ctx := context.Background()
 
-	yazilim := ekle(t, r, kullanici, "", "Yazılım")
-	spor := ekle(t, r, kullanici, "", "Spor")
-	ekle(t, r, kullanici, yazilim, "Mimari", yazilim)
+	software := add(t, r, user, "", "Yazılım")
+	spor := add(t, r, user, "", "Spor")
+	add(t, r, user, software, "Mimari", software)
 
 	if _, err := r.Create(ctx, domain.Topic{
-		UserID: kullanici, ParentID: spor, Name: "Mimari",
+		UserID: user, ParentID: spor, Name: "Mimari",
 		Path: []string{spor},
 	}); err != nil {
 		t.Errorf("farklı üst altında aynı ad reddedildi: %v", err)
@@ -125,10 +125,10 @@ func TestDifferentAccountsMayUseTheSameName(t *testing.T) {
 	r, _ := store(t)
 	ctx := context.Background()
 
-	ekle(t, r, kullanici, "", "Yazılım")
+	add(t, r, user, "", "Yazılım")
 
 	if _, err := r.Create(ctx, domain.Topic{
-		UserID: digeri, ParentID: "", Name: "Yazılım", Path: []string{},
+		UserID: theOther, ParentID: "", Name: "Yazılım", Path: []string{},
 	}); err != nil {
 		t.Errorf("başka hesapta aynı ad reddedildi: %v", err)
 	}
@@ -143,14 +143,14 @@ func TestRenameIntoAnExistingSiblingNameIsRejected(t *testing.T) {
 	r, _ := store(t)
 	ctx := context.Background()
 
-	yazilim := ekle(t, r, kullanici, "", "Yazılım")
-	ekle(t, r, kullanici, yazilim, "Mimari", yazilim)
-	golang := ekle(t, r, kullanici, yazilim, "Go", yazilim)
+	software := add(t, r, user, "", "Yazılım")
+	add(t, r, user, software, "Mimari", software)
+	golang := add(t, r, user, software, "Go", software)
 
-	err := r.Rename(ctx, kullanici, golang, "Mimari")
+	err := r.Rename(ctx, user, golang, "Mimari")
 	wantCode(t, err, "topic.name_taken")
 
-	got, err := r.FindByID(ctx, kullanici, golang)
+	got, err := r.FindByID(ctx, user, golang)
 	if err != nil {
 		t.Fatalf("okunamadı: %v", err)
 	}
@@ -165,10 +165,10 @@ func TestRenameWithTurkishCaseIsAlsoRejected(t *testing.T) {
 	r, _ := store(t)
 	ctx := context.Background()
 
-	ekle(t, r, kullanici, "", "Mimari")
-	spor := ekle(t, r, kullanici, "", "Spor")
+	add(t, r, user, "", "Mimari")
+	spor := add(t, r, user, "", "Spor")
 
-	err := r.Rename(ctx, kullanici, spor, "MİMARİ")
+	err := r.Rename(ctx, user, spor, "MİMARİ")
 	wantCode(t, err, "topic.name_taken")
 }
 
@@ -181,9 +181,9 @@ func TestRenameToItsOwnNameIsAllowed(t *testing.T) {
 	r, _ := store(t)
 	ctx := context.Background()
 
-	id := ekle(t, r, kullanici, "", "Yazılım")
+	id := add(t, r, user, "", "Yazılım")
 
-	if err := r.Rename(ctx, kullanici, id, "Yazılım"); err != nil {
+	if err := r.Rename(ctx, user, id, "Yazılım"); err != nil {
 		t.Errorf("kendi adına adlandırma reddedildi: %v", err)
 	}
 }

@@ -18,8 +18,8 @@ import (
 )
 
 const (
-	kullanici = "kullanici-1"
-	digeri    = "kullanici-2"
+	user     = "kullanici-1"
+	theOther = "kullanici-2"
 )
 
 // fakeTopics, konu başlığı deposunun okuma tarafının bellek içi karşılığı.
@@ -36,7 +36,7 @@ func newFakeTopics() *fakeTopics {
 	return &fakeTopics{rows: map[string]domain.Topic{}}
 }
 
-func (f *fakeTopics) ekle(
+func (f *fakeTopics) add(
 	userID, parentID, name string, path ...string,
 ) string {
 	f.count++
@@ -86,8 +86,8 @@ func (f *fakeTopics) Subtree(
 		if row.UserID != userID || row.ID == id {
 			continue
 		}
-		for _, ata := range row.Path {
-			if ata == id {
+		for _, assign := range row.Path {
+			if assign == id {
 				out = append(out, row)
 				break
 			}
@@ -136,7 +136,7 @@ func (f *fakeTopics) CountChildren(
 
 // --- ortam -------------------------------------------------------------
 
-type ortam struct {
+type env struct {
 	topics *fakeTopics
 
 	list     *query.ListTopicsHandler
@@ -144,9 +144,9 @@ type ortam struct {
 	statuses *query.ListReadingStatusesHandler
 }
 
-func kur() *ortam {
+func setup() *env {
 	topics := newFakeTopics()
-	return &ortam{
+	return &env{
 		topics:   topics,
 		list:     query.NewListTopicsHandler(topics),
 		subtree:  query.NewGetSubtreeHandler(topics),
@@ -154,7 +154,7 @@ func kur() *ortam {
 	}
 }
 
-func oturum(userID string) context.Context {
+func session(userID string) context.Context {
 	return authctx.WithUserID(context.Background(), userID)
 }
 
@@ -173,7 +173,7 @@ func wantCode(t *testing.T, err error, code string) {
 	}
 }
 
-// adlar, yanıttaki konu başlığı adlarını döner.
+// names, yanıttaki konu başlığı adlarını döner.
 func names(resp *application.TopicListResponse) []string {
 	out := make([]string, 0, len(resp.Topics))
 	for _, h := range resp.Topics {
@@ -205,9 +205,9 @@ func wantNames(t *testing.T, got []string, want ...string) {
 // Hata dönülse istemci açılışta hata ekranı gösterirdi; oysa boş defter
 // normal bir durum.
 func TestEmptyNotebookReturnsEmptyList(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	got, err := e.list.Handle(oturum(kullanici), &query.ListTopicsRequest{})
+	got, err := e.list.Handle(session(user), &query.ListTopicsRequest{})
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
@@ -222,13 +222,13 @@ func TestEmptyNotebookReturnsEmptyList(t *testing.T) {
 // TestWholeTreeComesInOneResponse, bütün konu başlıklarının tek yanıtta geldiğini
 // ve her kaydın üst başlığıni bildirdiğini doğrular.
 func TestWholeTreeComesInOneResponse(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	yazilim := e.topics.ekle(kullanici, "", "Yazılım")
-	mimari := e.topics.ekle(kullanici, yazilim, "Mimari", yazilim)
-	e.topics.ekle(kullanici, mimari, "DDD", yazilim, mimari)
+	software := e.topics.add(user, "", "Yazılım")
+	architecture := e.topics.add(user, software, "Mimari", software)
+	e.topics.add(user, architecture, "DDD", software, architecture)
 
-	got, err := e.list.Handle(oturum(kullanici), &query.ListTopicsRequest{})
+	got, err := e.list.Handle(session(user), &query.ListTopicsRequest{})
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
@@ -243,11 +243,11 @@ func TestWholeTreeComesInOneResponse(t *testing.T) {
 				t.Errorf("kökün üst başlığı %q", h.ParentID)
 			}
 		case "Mimari":
-			if h.ParentID != yazilim {
+			if h.ParentID != software {
 				t.Errorf("Mimari'nin üstü %q", h.ParentID)
 			}
 		case "DDD":
-			if h.ParentID != mimari {
+			if h.ParentID != architecture {
 				t.Errorf("DDD'nin üstü %q", h.ParentID)
 			}
 		}
@@ -260,13 +260,13 @@ func TestWholeTreeComesInOneResponse(t *testing.T) {
 // Bu testin işi hesap yalıtımını korumak: filtre atlanırsa bir kullanıcı
 // başkasının bütün konu ağacını görür.
 func TestTreeContainsOnlyOwnTopics(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	e.topics.ekle(kullanici, "", "Benim")
-	e.topics.ekle(digeri, "", "Onun")
-	e.topics.ekle(digeri, "", "Onun İkincisi")
+	e.topics.add(user, "", "Benim")
+	e.topics.add(theOther, "", "Onun")
+	e.topics.add(theOther, "", "Onun İkincisi")
 
-	got, err := e.list.Handle(oturum(kullanici), &query.ListTopicsRequest{})
+	got, err := e.list.Handle(session(user), &query.ListTopicsRequest{})
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
@@ -276,8 +276,8 @@ func TestTreeContainsOnlyOwnTopics(t *testing.T) {
 // TestListWithoutSessionIsRejected, oturumsuz isteğin reddedildiğini
 // doğrular.
 func TestListWithoutSessionIsRejected(t *testing.T) {
-	e := kur()
-	e.topics.ekle(kullanici, "", "Yazılım")
+	e := setup()
+	e.topics.add(user, "", "Yazılım")
 
 	_, err := e.list.Handle(context.Background(), &query.ListTopicsRequest{})
 	wantCode(t, err, "auth.no_session")
@@ -289,10 +289,10 @@ func TestListWithoutSessionIsRejected(t *testing.T) {
 // Yutulsaydı veritabanı arızasında kullanıcı "defteriniz boş" görürdü ve
 // konu başlıklarını kaybettiğini sanardı.
 func TestStoreFailureIsNotSwallowed(t *testing.T) {
-	e := kur()
+	e := setup()
 	e.topics.err = errors.New("veritabanı yanıt vermiyor")
 
-	if _, err := e.list.Handle(oturum(kullanici),
+	if _, err := e.list.Handle(session(user),
 		&query.ListTopicsRequest{}); err == nil {
 		t.Error("depo hatası yutuldu")
 	}
@@ -307,14 +307,14 @@ func TestStoreFailureIsNotSwallowed(t *testing.T) {
 // Ata zinciri konu başlığının kendisini taşımadığı için bu ayrı bir koşul
 // gerektiriyor (design → karar 1).
 func TestSubtreeIncludesTheTopicItself(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	yazilim := e.topics.ekle(kullanici, "", "Yazılım")
-	mimari := e.topics.ekle(kullanici, yazilim, "Mimari", yazilim)
-	e.topics.ekle(kullanici, mimari, "DDD", yazilim, mimari)
+	software := e.topics.add(user, "", "Yazılım")
+	architecture := e.topics.add(user, software, "Mimari", software)
+	e.topics.add(user, architecture, "DDD", software, architecture)
 
-	got, err := e.subtree.Handle(oturum(kullanici),
-		&query.GetSubtreeRequest{ID: yazilim})
+	got, err := e.subtree.Handle(session(user),
+		&query.GetSubtreeRequest{ID: software})
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
@@ -324,14 +324,14 @@ func TestSubtreeIncludesTheTopicItself(t *testing.T) {
 // TestSubtreeReachesEveryDepth, üç kat aşağıdaki torunun da sonuçta yer
 // aldığını doğrular.
 func TestSubtreeReachesEveryDepth(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	a := e.topics.ekle(kullanici, "", "A")
-	b := e.topics.ekle(kullanici, a, "B", a)
-	c := e.topics.ekle(kullanici, b, "C", a, b)
-	e.topics.ekle(kullanici, c, "D", a, b, c)
+	a := e.topics.add(user, "", "A")
+	b := e.topics.add(user, a, "B", a)
+	c := e.topics.add(user, b, "C", a, b)
+	e.topics.add(user, c, "D", a, b, c)
 
-	got, err := e.subtree.Handle(oturum(kullanici),
+	got, err := e.subtree.Handle(session(user),
 		&query.GetSubtreeRequest{ID: a})
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
@@ -345,15 +345,15 @@ func TestSubtreeReachesEveryDepth(t *testing.T) {
 // Kullanıcı akışı bunu açıkça söylüyor: uç konu başlığı seçildiğinde kardeş
 // konu başlıklarının etiketleri listede olmaz.
 func TestSubtreeOfMiddleTopicExcludesSiblings(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	yazilim := e.topics.ekle(kullanici, "", "Yazılım")
-	mimari := e.topics.ekle(kullanici, yazilim, "Mimari", yazilim)
-	e.topics.ekle(kullanici, mimari, "DDD", yazilim, mimari)
-	e.topics.ekle(kullanici, yazilim, "Go", yazilim)
+	software := e.topics.add(user, "", "Yazılım")
+	architecture := e.topics.add(user, software, "Mimari", software)
+	e.topics.add(user, architecture, "DDD", software, architecture)
+	e.topics.add(user, software, "Go", software)
 
-	got, err := e.subtree.Handle(oturum(kullanici),
-		&query.GetSubtreeRequest{ID: mimari})
+	got, err := e.subtree.Handle(session(user),
+		&query.GetSubtreeRequest{ID: architecture})
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
@@ -363,12 +363,12 @@ func TestSubtreeOfMiddleTopicExcludesSiblings(t *testing.T) {
 // TestSubtreeOfLeafIsItself, yaprak konu başlığının alt ağacının yalnız kendisi
 // olduğunu doğrular.
 func TestSubtreeOfLeafIsItself(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	yazilim := e.topics.ekle(kullanici, "", "Yazılım")
-	ddd := e.topics.ekle(kullanici, yazilim, "DDD", yazilim)
+	software := e.topics.add(user, "", "Yazılım")
+	ddd := e.topics.add(user, software, "DDD", software)
 
-	got, err := e.subtree.Handle(oturum(kullanici),
+	got, err := e.subtree.Handle(session(user),
 		&query.GetSubtreeRequest{ID: ddd})
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
@@ -379,22 +379,22 @@ func TestSubtreeOfLeafIsItself(t *testing.T) {
 // TestSubtreeOfAnotherAccountIsNotFound, başka hesabın konu başlığının alt
 // ağacının sorulamadığını doğrular.
 func TestSubtreeOfAnotherAccountIsNotFound(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	baskasinin := e.topics.ekle(digeri, "", "Onun")
-	e.topics.ekle(digeri, baskasinin, "Onun Alt Konu başlığını", baskasinin)
+	someoneElses := e.topics.add(theOther, "", "Onun")
+	e.topics.add(theOther, someoneElses, "Onun Alt Konu başlığını", someoneElses)
 
-	_, err := e.subtree.Handle(oturum(kullanici),
-		&query.GetSubtreeRequest{ID: baskasinin})
+	_, err := e.subtree.Handle(session(user),
+		&query.GetSubtreeRequest{ID: someoneElses})
 	wantCode(t, err, "topic.not_found")
 }
 
 // TestSubtreeOfMissingTopicIsNotFound, var olmayan konu başlığı için
 // "bulunamadı" döndüğünü doğrular.
 func TestSubtreeOfMissingTopicIsNotFound(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	_, err := e.subtree.Handle(oturum(kullanici),
+	_, err := e.subtree.Handle(session(user),
 		&query.GetSubtreeRequest{ID: "olmayan"})
 	wantCode(t, err, "topic.not_found")
 }
@@ -402,8 +402,8 @@ func TestSubtreeOfMissingTopicIsNotFound(t *testing.T) {
 // TestSubtreeWithoutSessionIsRejected, oturumsuz isteğin reddedildiğini
 // doğrular.
 func TestSubtreeWithoutSessionIsRejected(t *testing.T) {
-	e := kur()
-	id := e.topics.ekle(kullanici, "", "Yazılım")
+	e := setup()
+	id := e.topics.add(user, "", "Yazılım")
 
 	_, err := e.subtree.Handle(context.Background(),
 		&query.GetSubtreeRequest{ID: id})
@@ -415,9 +415,9 @@ func TestSubtreeWithoutSessionIsRejected(t *testing.T) {
 // TestFourStatusesComeInFixedOrder, dört statünün sabit sırayla
 // döndüğünü doğrular.
 func TestFourStatusesComeInFixedOrder(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	got, err := e.statuses.Handle(oturum(kullanici),
+	got, err := e.statuses.Handle(session(user),
 		&query.ListReadingStatusesRequest{})
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
@@ -444,21 +444,21 @@ func TestFourStatusesComeInFixedOrder(t *testing.T) {
 // Dönen bilgi herkes için aynı ve gizli bir şey taşımıyor; bu yüzden
 // handler kimliği hiç okumuyor. Oturum şartını koruma tablosu koyuyor.
 func TestStatusListDoesNotDependOnTheUser(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	birinci, err := e.statuses.Handle(oturum(kullanici),
+	first, err := e.statuses.Handle(session(user),
 		&query.ListReadingStatusesRequest{})
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
-	ikinci, err := e.statuses.Handle(oturum(digeri),
+	second, err := e.statuses.Handle(session(theOther),
 		&query.ListReadingStatusesRequest{})
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
 	}
 
-	for i := range birinci.Statuses {
-		if birinci.Statuses[i] != ikinci.Statuses[i] {
+	for i := range first.Statuses {
+		if first.Statuses[i] != second.Statuses[i] {
 			t.Errorf("statü listesi kullanıcıya göre değişti")
 		}
 	}

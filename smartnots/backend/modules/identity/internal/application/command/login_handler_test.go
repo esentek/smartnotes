@@ -89,20 +89,20 @@ func TestEachLoginGetsItsOwnSession(t *testing.T) {
 	e := newEnv(true)
 	e.signUp(t, "omer@example.com", "gizlisifre123")
 
-	birinci, err := e.login.Handle(context.Background(), &command.LoginRequest{
+	first, err := e.login.Handle(context.Background(), &command.LoginRequest{
 		Email: "omer@example.com", Password: "gizlisifre123",
 	})
 	if err != nil {
 		t.Fatalf("birinci giriş: %v", err)
 	}
-	ikinci, err := e.login.Handle(context.Background(), &command.LoginRequest{
+	second, err := e.login.Handle(context.Background(), &command.LoginRequest{
 		Email: "omer@example.com", Password: "gizlisifre123",
 	})
 	if err != nil {
 		t.Fatalf("ikinci giriş: %v", err)
 	}
 
-	if birinci.RefreshToken == ikinci.RefreshToken {
+	if first.RefreshToken == second.RefreshToken {
 		t.Error("iki giriş aynı yenileme jetonunu aldı")
 	}
 	// Kayıt + iki giriş = üç oturum.

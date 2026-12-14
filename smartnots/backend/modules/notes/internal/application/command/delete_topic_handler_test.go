@@ -12,11 +12,11 @@ import (
 
 // TestEmptyTopicIsDeleted, boş konu başlığının silindiğini doğrular.
 func TestEmptyTopicIsDeleted(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	id := e.addTopic(t, kullanici, "", "Yazılım")
+	id := e.addTopic(t, user, "", "Yazılım")
 
-	got, err := e.delete.Handle(oturum(kullanici),
+	got, err := e.delete.Handle(session(user),
 		&command.DeleteTopicRequest{ID: id})
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
@@ -26,7 +26,7 @@ func TestEmptyTopicIsDeleted(t *testing.T) {
 		t.Errorf("silme yanıt döndürdü: %+v", got)
 	}
 
-	if _, duruyor := e.topics.rows[id]; duruyor {
+	if _, stays := e.topics.rows[id]; stays {
 		t.Error("konu başlığı silinmedi")
 	}
 }
@@ -34,16 +34,16 @@ func TestEmptyTopicIsDeleted(t *testing.T) {
 // TestTopicWithChildIsNotDeleted, altında alt başlık olan konu başlığının
 // silinmediğini doğrular.
 func TestTopicWithChildIsNotDeleted(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	yazilim := e.addTopic(t, kullanici, "", "Yazılım")
-	e.addTopic(t, kullanici, yazilim, "Mimari", yazilim)
+	software := e.addTopic(t, user, "", "Yazılım")
+	e.addTopic(t, user, software, "Mimari", software)
 
-	_, err := e.delete.Handle(oturum(kullanici),
-		&command.DeleteTopicRequest{ID: yazilim})
+	_, err := e.delete.Handle(session(user),
+		&command.DeleteTopicRequest{ID: software})
 	wantCode(t, err, "topic.not_empty")
 
-	if _, duruyor := e.topics.rows[yazilim]; !duruyor {
+	if _, stays := e.topics.rows[software]; !stays {
 		t.Error("dolu konu başlığı silindi")
 	}
 }
@@ -55,16 +55,16 @@ func TestTopicWithChildIsNotDeleted(t *testing.T) {
 // o porta sayı veriyor. Not fazı geldiğinde gerçek depo aynı arayüzü
 // karşılayacak ve bu kural kendiliğinden çalışacak (design → karar 8).
 func TestTopicWithNoteIsNotDeleted(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	id := e.addTopic(t, kullanici, "", "Yazılım")
-	e.notes.counts[kullanici+"/"+id] = 1
+	id := e.addTopic(t, user, "", "Yazılım")
+	e.notes.counts[user+"/"+id] = 1
 
-	_, err := e.delete.Handle(oturum(kullanici),
+	_, err := e.delete.Handle(session(user),
 		&command.DeleteTopicRequest{ID: id})
 	wantCode(t, err, "topic.not_empty")
 
-	if _, duruyor := e.topics.rows[id]; !duruyor {
+	if _, stays := e.topics.rows[id]; !stays {
 		t.Error("notu olan konu başlığı silindi")
 	}
 }
@@ -75,12 +75,12 @@ func TestTopicWithNoteIsNotDeleted(t *testing.T) {
 // Sayım kullanıcı kimliğiyle yapılmasaydı bir kullanıcının notu başka bir
 // kullanıcının boş konu başlığını silinemez hâle getirebilirdi.
 func TestAnotherAccountsNoteDoesNotBlockDeletion(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	id := e.addTopic(t, kullanici, "", "Yazılım")
-	e.notes.counts[digeri+"/"+id] = 3
+	id := e.addTopic(t, user, "", "Yazılım")
+	e.notes.counts[theOther+"/"+id] = 3
 
-	if _, err := e.delete.Handle(oturum(kullanici),
+	if _, err := e.delete.Handle(session(user),
 		&command.DeleteTopicRequest{ID: id}); err != nil {
 		t.Errorf("başka hesabın notu silmeyi engelledi: %v", err)
 	}
@@ -93,19 +93,19 @@ func TestAnotherAccountsNoteDoesNotBlockDeletion(t *testing.T) {
 // girmiyor. Bu test o garantiyi koruyor: bir gün "kolaylık olsun" diye
 // zincirleme silme eklenirse kırmızıya düşer.
 func TestDeletingDoesNotCascade(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	yazilim := e.addTopic(t, kullanici, "", "Yazılım")
-	mimari := e.addTopic(t, kullanici, yazilim, "Mimari", yazilim)
+	software := e.addTopic(t, user, "", "Yazılım")
+	architecture := e.addTopic(t, user, software, "Mimari", software)
 
 	// Dolu konu başlığını silmeye çalış: reddedilmeli ve alt başlık yerinde kalmalı.
-	_, _ = e.delete.Handle(oturum(kullanici),
-		&command.DeleteTopicRequest{ID: yazilim})
+	_, _ = e.delete.Handle(session(user),
+		&command.DeleteTopicRequest{ID: software})
 
-	if _, duruyor := e.topics.rows[mimari]; !duruyor {
+	if _, stays := e.topics.rows[architecture]; !stays {
 		t.Error("alt başlık silindi")
 	}
-	if _, duruyor := e.topics.rows[yazilim]; !duruyor {
+	if _, stays := e.topics.rows[software]; !stays {
 		t.Error("üst başlık silindi")
 	}
 }
@@ -113,15 +113,15 @@ func TestDeletingDoesNotCascade(t *testing.T) {
 // TestDeleteOfAnotherAccountIsRejected, başka hesabın konu başlığının
 // silinemediğini doğrular.
 func TestDeleteOfAnotherAccountIsRejected(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	baskasinin := e.addTopic(t, digeri, "", "Yazılım")
+	someoneElses := e.addTopic(t, theOther, "", "Yazılım")
 
-	_, err := e.delete.Handle(oturum(kullanici),
-		&command.DeleteTopicRequest{ID: baskasinin})
+	_, err := e.delete.Handle(session(user),
+		&command.DeleteTopicRequest{ID: someoneElses})
 	wantCode(t, err, "topic.not_found")
 
-	if _, duruyor := e.topics.rows[baskasinin]; !duruyor {
+	if _, stays := e.topics.rows[someoneElses]; !stays {
 		t.Error("başka hesabın konu başlığını silindi")
 	}
 }
@@ -129,9 +129,9 @@ func TestDeleteOfAnotherAccountIsRejected(t *testing.T) {
 // TestDeleteOfMissingTopicIsRejected, var olmayan konu başlığının silinmesinin
 // reddedildiğini doğrular.
 func TestDeleteOfMissingTopicIsRejected(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	_, err := e.delete.Handle(oturum(kullanici),
+	_, err := e.delete.Handle(session(user),
 		&command.DeleteTopicRequest{ID: "olmayan"})
 	wantCode(t, err, "topic.not_found")
 }
@@ -142,17 +142,17 @@ func TestDeleteOfMissingTopicIsRejected(t *testing.T) {
 // Sayım hatası "not yok" sayılsaydı bir veritabanı arızası sırasında dolu
 // konu başlıkları silinebilirdi.
 func TestNoteCounterFailureStopsDeletion(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	id := e.addTopic(t, kullanici, "", "Yazılım")
+	id := e.addTopic(t, user, "", "Yazılım")
 	e.notes.err = errors.New("veritabanı yanıt vermiyor")
 
-	if _, err := e.delete.Handle(oturum(kullanici),
+	if _, err := e.delete.Handle(session(user),
 		&command.DeleteTopicRequest{ID: id}); err == nil {
 		t.Error("sayım hatasına rağmen silme başarılı döndü")
 	}
 
-	if _, duruyor := e.topics.rows[id]; !duruyor {
+	if _, stays := e.topics.rows[id]; !stays {
 		t.Error("sayım hatasına rağmen konu başlığı silindi")
 	}
 }
@@ -160,15 +160,15 @@ func TestNoteCounterFailureStopsDeletion(t *testing.T) {
 // TestDeleteWithoutSessionIsRejected, oturumsuz isteğin reddedildiğini
 // doğrular.
 func TestDeleteWithoutSessionIsRejected(t *testing.T) {
-	e := kur()
+	e := setup()
 
-	id := e.addTopic(t, kullanici, "", "Yazılım")
+	id := e.addTopic(t, user, "", "Yazılım")
 
 	_, err := e.delete.Handle(context.Background(),
 		&command.DeleteTopicRequest{ID: id})
 	wantCode(t, err, "auth.no_session")
 
-	if _, duruyor := e.topics.rows[id]; !duruyor {
+	if _, stays := e.topics.rows[id]; !stays {
 		t.Error("oturumsuz istek konu başlığını sildi")
 	}
 }

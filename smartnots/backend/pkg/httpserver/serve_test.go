@@ -27,17 +27,17 @@ const testTimeout = 2 * time.Second
 
 // echoRequest, bind edilen bütün alanları geri yansıtan istek tipi.
 type echoRequest struct {
-	TitleAlias string `json:"baslik"`
-	Query      string `query:"q"`
-	ID         string `uri:"id"`
-	Yetki      string `header:"Authorization"`
+	TitleAlias    string `json:"baslik"`
+	Query         string `query:"q"`
+	ID            string `uri:"id"`
+	Authorization string `header:"Authorization"`
 }
 
 type echoResponse struct {
-	TitleAlias string `json:"baslik"`
-	Query      string `json:"sorgu"`
-	ID         string `json:"id"`
-	Yetki      string `json:"yetki"`
+	TitleAlias    string `json:"baslik"`
+	Query         string `json:"sorgu"`
+	ID            string `json:"id"`
+	Authorization string `json:"yetki"`
 }
 
 // echoHandler, inbound port'u karşılayan bir use case taklidi. httpserver'ı
@@ -47,28 +47,28 @@ type echoHandler struct{}
 
 func (echoHandler) Handle(_ context.Context, r *echoRequest) (*echoResponse, error) {
 	return &echoResponse{
-		TitleAlias: r.TitleAlias,
-		Query:      r.Query,
-		ID:         r.ID,
-		Yetki:      r.Yetki,
+		TitleAlias:    r.TitleAlias,
+		Query:         r.Query,
+		ID:            r.ID,
+		Authorization: r.Authorization,
 	}, nil
 }
 
-// hataHandler, verilen hatayı döndüren handler.
+// failingHandler, verilen hatayı döndüren handler.
 type failingHandler struct{ err error }
 
 func (h failingHandler) Handle(context.Context, *echoRequest) (*echoResponse, error) {
 	return nil, h.err
 }
 
-// panikHandler, kasten panikler.
+// panickingHandler, kasten panikler.
 type panickingHandler struct{}
 
 func (panickingHandler) Handle(context.Context, *echoRequest) (*echoResponse, error) {
 	panic("kasten panik")
 }
 
-// sureHandler, context'in süresi dolana kadar bekler.
+// blockingHandler, context'in süresi dolana kadar bekler.
 type blockingHandler struct{}
 
 func (blockingHandler) Handle(ctx context.Context, _ *echoRequest) (*echoResponse, error) {
@@ -126,8 +126,8 @@ func TestServeBindsFromFourSources(t *testing.T) {
 	if y.ID != "abc123" {
 		t.Errorf("yol parametresi bind edilmedi: ID = %q", y.ID)
 	}
-	if y.Yetki != "Bearer jeton" {
-		t.Errorf("başlık bind edilmedi: Yetki = %q", y.Yetki)
+	if y.Authorization != "Bearer jeton" {
+		t.Errorf("başlık bind edilmedi: Yetki = %q", y.Authorization)
 	}
 }
 

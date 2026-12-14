@@ -36,9 +36,9 @@ func TestPathNeverLeavesTheServer(t *testing.T) {
 	}
 
 	text := string(payload)
-	for _, yasak := range []string{"path", "Path", "userId", "UserID"} {
-		if strings.Contains(text, yasak) {
-			t.Errorf("yanıtta %q alanı görünüyor: %s", yasak, text)
+	for _, forbidden := range []string{"path", "Path", "userId", "UserID"} {
+		if strings.Contains(text, forbidden) {
+			t.Errorf("yanıtta %q alanı görünüyor: %s", forbidden, text)
 		}
 	}
 }

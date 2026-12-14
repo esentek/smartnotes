@@ -15,32 +15,32 @@ import (
 	"smartnots/pkg/mongodb"
 )
 
-// aramaDepo, temiz bir arama koleksiyonu kurar ve index'leri yazar.
+// searchStore, temiz bir arama koleksiyonu kurar ve index'leri yazar.
 //
 // Koleksiyon DÜŞÜRÜLÜYOR: index'ler de gidiyor ve yeniden kuruluyor,
 // yani "index gerçekten kuruluyor mu" sorusu her testte yeniden
 // sorulmuş oluyor.
 func searchStore(t *testing.T) *infrastructure.SearchIndex {
 	t.Helper()
-	if paylasilanDB == nil {
+	if sharedDB == nil {
 		t.Skip("Docker yok — depo testleri atlandı")
 	}
 
 	ctx := context.Background()
-	if err := paylasilanDB.Collection(infrastructure.SearchCollection).
+	if err := sharedDB.Collection(infrastructure.SearchCollection).
 		Drop(ctx); err != nil {
 		t.Fatalf("arama koleksiyonu düşürülemedi: %v", err)
 	}
 
-	if _, err := mongodb.EnsureIndexes(ctx, paylasilanDB,
+	if _, err := mongodb.EnsureIndexes(ctx, sharedDB,
 		[]mongodb.IndexSet{infrastructure.SearchIndexes()}); err != nil {
 		t.Fatalf("index'ler kurulamadı: %v", err)
 	}
 
-	return infrastructure.NewSearchIndex(paylasilanDB)
+	return infrastructure.NewSearchIndex(sharedDB)
 }
 
-// satirYaz, teste doğrudan bir arama satırı yazar.
+// writeRow, teste doğrudan bir arama satırı yazar.
 //
 // Satırların normal yolu depo metotlarından geçiyor (grup 2); bu test
 // DİZİNİ sınıyor, satır yazmayı değil, bu yüzden koleksiyona doğrudan
@@ -48,7 +48,7 @@ func searchStore(t *testing.T) *infrastructure.SearchIndex {
 func writeRow(t *testing.T, userID, kind, noteID, text string) {
 	t.Helper()
 
-	_, err := paylasilanDB.Collection(infrastructure.SearchCollection).
+	_, err := sharedDB.Collection(infrastructure.SearchCollection).
 		InsertOne(context.Background(), bson.M{
 			"userId": userID,
 			"kind":   kind,
@@ -69,21 +69,21 @@ func writeRow(t *testing.T, userID, kind, noteID, text string) {
 func TestSearchIndexIsBuiltWithTurkishLanguage(t *testing.T) {
 	searchStore(t)
 
-	cur, err := paylasilanDB.Collection(infrastructure.SearchCollection).
+	cur, err := sharedDB.Collection(infrastructure.SearchCollection).
 		Indexes().List(context.Background())
 	if err != nil {
 		t.Fatalf("index'ler okunamadı: %v", err)
 	}
 	defer func() { _ = cur.Close(context.Background()) }()
 
-	var dizinler []bson.M
-	if err := cur.All(context.Background(), &dizinler); err != nil {
+	var topics []bson.M
+	if err := cur.All(context.Background(), &topics); err != nil {
 		t.Fatalf("index'ler çözülemedi: %v", err)
 	}
 
 	var textIndex bson.M
-	names := make([]string, 0, len(dizinler))
-	for _, d := range dizinler {
+	names := make([]string, 0, len(topics))
+	for _, d := range topics {
 		name, _ := d["name"].(string)
 		names = append(names, name)
 		if name == "user_kind_text" {
@@ -140,28 +140,28 @@ func TestSearchIndexIsBuiltWithTurkishLanguage(t *testing.T) {
 func TestTextSearchWorksWithAccountAndKind(t *testing.T) {
 	searchStore(t)
 
-	writeRow(t, kullanici, "body", "n1", "aggregate tek transaction içinde")
-	writeRow(t, kullanici, "title", "n1", "aggregate tasarımı")
+	writeRow(t, user, "body", "n1", "aggregate tek transaction içinde")
+	writeRow(t, user, "title", "n1", "aggregate tasarımı")
 
-	var sonuc []searchSatiri
-	cur, err := paylasilanDB.Collection(infrastructure.SearchCollection).
+	var result []searchRow
+	cur, err := sharedDB.Collection(infrastructure.SearchCollection).
 		Find(context.Background(), bson.M{
-			"userId": kullanici,
+			"userId": user,
 			"kind":   "body",
 			"$text":  bson.M{"$search": "transaction"},
 		})
 	if err != nil {
 		t.Fatalf("arama çalışmadı: %v", err)
 	}
-	if err := cur.All(context.Background(), &sonuc); err != nil {
+	if err := cur.All(context.Background(), &result); err != nil {
 		t.Fatalf("sonuç okunamadı: %v", err)
 	}
 
-	if len(sonuc) != 1 {
-		t.Fatalf("sonuç sayısı %d, beklenen 1: %+v", len(sonuc), sonuc)
+	if len(result) != 1 {
+		t.Fatalf("sonuç sayısı %d, beklenen 1: %+v", len(result), result)
 	}
-	if sonuc[0].Kind != "body" {
-		t.Errorf("tür %q, beklenen \"body\"", sonuc[0].Kind)
+	if result[0].Kind != "body" {
+		t.Errorf("tür %q, beklenen \"body\"", result[0].Kind)
 	}
 }
 
@@ -179,10 +179,10 @@ func TestTextSearchWorksWithAccountAndKind(t *testing.T) {
 func TestSearchWithoutAccountIsRefused(t *testing.T) {
 	searchStore(t)
 
-	writeRow(t, kullanici, "body", "n1", "aggregate tek transaction içinde")
-	writeRow(t, digeri, "body", "n9", "başkasının aggregate notu")
+	writeRow(t, user, "body", "n1", "aggregate tek transaction içinde")
+	writeRow(t, theOther, "body", "n9", "başkasının aggregate notu")
 
-	_, err := paylasilanDB.Collection(infrastructure.SearchCollection).
+	_, err := sharedDB.Collection(infrastructure.SearchCollection).
 		Find(context.Background(), bson.M{
 			"$text": bson.M{"$search": "aggregate"},
 		})
@@ -202,11 +202,11 @@ func TestSearchWithoutAccountIsRefused(t *testing.T) {
 func TestSearchWithoutKindIsRefused(t *testing.T) {
 	searchStore(t)
 
-	writeRow(t, kullanici, "body", "n1", "aggregate tek transaction")
+	writeRow(t, user, "body", "n1", "aggregate tek transaction")
 
-	_, err := paylasilanDB.Collection(infrastructure.SearchCollection).
+	_, err := sharedDB.Collection(infrastructure.SearchCollection).
 		Find(context.Background(), bson.M{
-			"userId": kullanici,
+			"userId": user,
 			"$text":  bson.M{"$search": "aggregate"},
 		})
 
@@ -216,9 +216,9 @@ func TestSearchWithoutKindIsRefused(t *testing.T) {
 	}
 }
 
-// searchSatiri, testin okuduğu satır biçimi. Üretim tipi dışa kapalı
+// searchRow, testin okuduğu satır biçimi. Üretim tipi dışa kapalı
 // (küçük harfli), test kendi biçimini tanımlıyor.
-type searchSatiri struct {
+type searchRow struct {
 	UserID string `bson:"userId"`
 	Kind   string `bson:"kind"`
 	NoteID string `bson:"noteId"`

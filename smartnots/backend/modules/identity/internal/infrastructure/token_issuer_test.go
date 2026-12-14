@@ -85,9 +85,9 @@ func TestTokenCarriesNoPersonalData(t *testing.T) {
 	}
 	payload := string(raw)
 
-	for _, yasak := range []string{"@", "example.com", "Ömer", "displayName", "email"} {
-		if strings.Contains(payload, yasak) {
-			t.Errorf("jeton %q içeriyor: %s", yasak, payload)
+	for _, forbidden := range []string{"@", "example.com", "Ömer", "displayName", "email"} {
+		if strings.Contains(payload, forbidden) {
+			t.Errorf("jeton %q içeriyor: %s", forbidden, payload)
 		}
 	}
 	if !strings.Contains(payload, "kullanici-1") {
@@ -123,11 +123,11 @@ func TestUnexpectedAlgorithmIsRejected(t *testing.T) {
 	i := newIssuer(t)
 
 	// 1. "none" algoritması: imzasız jeton.
-	imzasiz := jwt.NewWithClaims(jwt.SigningMethodNone, jwt.RegisteredClaims{
+	unsigned := jwt.NewWithClaims(jwt.SigningMethodNone, jwt.RegisteredClaims{
 		Subject:   "saldirgan",
 		ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 	})
-	raw, err := imzasiz.SignedString(jwt.UnsafeAllowNoneSignatureType)
+	raw, err := unsigned.SignedString(jwt.UnsafeAllowNoneSignatureType)
 	if err != nil {
 		t.Fatalf("imzasız jeton üretilemedi: %v", err)
 	}
@@ -152,13 +152,13 @@ func TestUnexpectedAlgorithmIsRejected(t *testing.T) {
 func TestTokenSignedWithAnotherKeyIsRejected(t *testing.T) {
 	i := newIssuer(t)
 
-	baskasi, err := infrastructure.NewTokenIssuer(
+	someoneElse, err := infrastructure.NewTokenIssuer(
 		"baska-bir-imza-anahtari-32-bayttan-uzun", 15*time.Minute)
 	if err != nil {
 		t.Fatalf("ikinci üretici kurulamadı: %v", err)
 	}
 
-	token, _, err := baskasi.Issue("saldirgan", testNow)
+	token, _, err := someoneElse.Issue("saldirgan", testNow)
 	if err != nil {
 		t.Fatalf("jeton üretilemedi: %v", err)
 	}
@@ -185,15 +185,15 @@ func TestTamperedTokenIsRejected(t *testing.T) {
 	// değiştirmek. İmza bunu yakalamalı.
 	fakePayload := base64.RawURLEncoding.EncodeToString([]byte(
 		`{"sub":"saldirgan","exp":99999999999}`))
-	bozuk := parts[0] + "." + fakePayload + "." + parts[2]
+	broken := parts[0] + "." + fakePayload + "." + parts[2]
 
-	if _, err := i.Verify(bozuk); !errors.Is(err, application.ErrTokenInvalid) {
+	if _, err := i.Verify(broken); !errors.Is(err, application.ErrTokenInvalid) {
 		t.Errorf("yükü değiştirilmiş jeton kabul edildi: %v", err)
 	}
 
 	// İmzanın kendisi bozulduğunda da reddedilmeli.
-	bozukImza := parts[0] + "." + parts[1] + ".AAAAAAAAAAAAAAAAAAAAAAAAAAA"
-	if _, err := i.Verify(bozukImza); !errors.Is(err, application.ErrTokenInvalid) {
+	badSignature := parts[0] + "." + parts[1] + ".AAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	if _, err := i.Verify(badSignature); !errors.Is(err, application.ErrTokenInvalid) {
 		t.Errorf("imzası bozulmuş jeton kabul edildi: %v", err)
 	}
 }
@@ -212,10 +212,10 @@ func TestTokenWithoutExpiryIsRejected(t *testing.T) {
 	// Son kullanma taşımayan jeton sonsuza kadar geçerli olurdu.
 	i := newIssuer(t)
 
-	omursuz := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{
+	noExpiry := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{
 		Subject: "kullanici-1",
 	})
-	raw, err := omursuz.SignedString([]byte(testSecret))
+	raw, err := noExpiry.SignedString([]byte(testSecret))
 	if err != nil {
 		t.Fatalf("jeton üretilemedi: %v", err)
 	}
@@ -236,12 +236,12 @@ func TestShortSecretIsRefused(t *testing.T) {
 }
 
 func TestSecretIsNotLeakedIntoError(t *testing.T) {
-	const gizli = "cok-gizli-anahtar"
-	_, err := infrastructure.NewTokenIssuer(gizli, time.Minute)
+	const secret = "cok-gizli-anahtar"
+	_, err := infrastructure.NewTokenIssuer(secret, time.Minute)
 	if err == nil {
 		t.Fatal("hata beklenirken nil döndü")
 	}
-	if strings.Contains(err.Error(), gizli) {
+	if strings.Contains(err.Error(), secret) {
 		t.Error("imza anahtarı hata mesajına yazıldı (ADR-0027 kural 22)")
 	}
 }

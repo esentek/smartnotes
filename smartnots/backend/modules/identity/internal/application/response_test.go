@@ -32,15 +32,15 @@ func TestSessionResponseNeverSerializesTokens(t *testing.T) {
 	}
 	body := string(raw)
 
-	for _, yasak := range []string{
+	for _, forbidden := range []string{
 		"ERISIM-JETONU-GOVDEDE-GORUNMEMELI",
 		"YENILEME-JETONU-GOVDEDE-GORUNMEMELI",
 		"accessToken", "AccessToken",
 		"refreshToken", "RefreshToken",
 		"expiresAt", "ExpiresAt",
 	} {
-		if strings.Contains(body, yasak) {
-			t.Errorf("yanıt gövdesi %q içeriyor: %s", yasak, body)
+		if strings.Contains(body, forbidden) {
+			t.Errorf("yanıt gövdesi %q içeriyor: %s", forbidden, body)
 		}
 	}
 
@@ -66,9 +66,9 @@ func TestUserResponseCarriesNoPasswordHash(t *testing.T) {
 		t.Fatalf("çözümlenemedi: %v", err)
 	}
 
-	for _, yasak := range []string{"password", "passwordHash", "hash"} {
-		if _, ok := fields[yasak]; ok {
-			t.Errorf("yanıtta %q alanı var", yasak)
+	for _, forbidden := range []string{"password", "passwordHash", "hash"} {
+		if _, ok := fields[forbidden]; ok {
+			t.Errorf("yanıtta %q alanı var", forbidden)
 		}
 	}
 	if len(fields) != 3 {

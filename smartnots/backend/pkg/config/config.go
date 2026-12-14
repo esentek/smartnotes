@@ -163,7 +163,7 @@ type Auth struct {
 	SMTPFrom string `mapstructure:"smtp_from"`
 }
 
-// Secrets, sızdığında zarar veren ayarlar.
+// Files, sızdığında zarar veren ayarlar.
 //
 // config.yaml'dan OKUNMUYOR çünkü o dosya sürüm kontrolüne giriyor. Yalnız
 // ortam değişkeninden (.env dosyasından) geliyor (ADR-0017).

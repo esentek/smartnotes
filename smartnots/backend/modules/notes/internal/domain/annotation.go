@@ -191,11 +191,11 @@ func ValidPart(s string) bool {
 // Tanınmayan ad atılıyor, eksik kalan parçalar varsayılan sıradaki
 // yerlerinden sona ekleniyor. Hiçbiri tanınmıyorsa varsayılana
 // düşülüyor — sıra bozuk diye ipliği çizmemek olmaz.
-func NormalizePartOrder(verilen []string) []string {
+func NormalizePartOrder(given []string) []string {
 	order := make([]string, 0, 3)
 	placed := map[string]bool{}
 
-	for _, p := range verilen {
+	for _, p := range given {
 		if ValidPart(p) && !placed[p] {
 			order = append(order, p)
 			placed[p] = true
@@ -288,13 +288,13 @@ func NewAnnotation(id, selectedText string) (Annotation, error) {
 // kullanılsaydı ortadaki halka silindikten sonra yeni halka, silinenin
 // numarasını alırdı ve numara bir halkayı tek başına işaret etmezdi.
 func NextTurnSeq(a Annotation) int {
-	enBuyuk := 0
+	highest := 0
 	for _, t := range a.Turns {
-		if t.Seq > enBuyuk {
-			enBuyuk = t.Seq
+		if t.Seq > highest {
+			highest = t.Seq
 		}
 	}
-	return enBuyuk + 1
+	return highest + 1
 }
 
 // ValidAnnotationID, kimliğin biçimini doğrular.

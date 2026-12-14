@@ -15,12 +15,12 @@ import (
 
 func newSessionRepo(t *testing.T) *infrastructure.SessionRepository {
 	t.Helper()
-	db := veritabani(t)
-	indexleriKur(t, db, infrastructure.SessionIndexes())
+	db := database(t)
+	ensureIndexes(t, db, infrastructure.SessionIndexes())
 	return infrastructure.NewSessionRepository(db)
 }
 
-func ornekOturum(id, userID string) domain.Session {
+func sampleSession(id, userID string) domain.Session {
 	return domain.Session{
 		ID:        id,
 		UserID:    userID,
@@ -34,7 +34,7 @@ func TestSessionRoundTrip(t *testing.T) {
 	r := newSessionRepo(t)
 	ctx := context.Background()
 
-	if err := r.Create(ctx, ornekOturum("ozut-1", "kullanici-1")); err != nil {
+	if err := r.Create(ctx, sampleSession("ozut-1", "kullanici-1")); err != nil {
 		t.Fatalf("oturum yazılamadı: %v", err)
 	}
 
@@ -61,7 +61,7 @@ func TestMarkUsedDoesNotDeleteTheRecord(t *testing.T) {
 	r := newSessionRepo(t)
 	ctx := context.Background()
 
-	if err := r.Create(ctx, ornekOturum("ozut-1", "kullanici-1")); err != nil {
+	if err := r.Create(ctx, sampleSession("ozut-1", "kullanici-1")); err != nil {
 		t.Fatalf("oturum yazılamadı: %v", err)
 	}
 
@@ -89,7 +89,7 @@ func TestMarkUsedIsRefusedTheSecondTime(t *testing.T) {
 	r := newSessionRepo(t)
 	ctx := context.Background()
 
-	if err := r.Create(ctx, ornekOturum("ozut-1", "kullanici-1")); err != nil {
+	if err := r.Create(ctx, sampleSession("ozut-1", "kullanici-1")); err != nil {
 		t.Fatalf("oturum yazılamadı: %v", err)
 	}
 	if err := r.MarkUsed(ctx, "ozut-1", testAni); err != nil {
@@ -110,21 +110,21 @@ func TestExpiredSessionIsStillReturnedByTheRepository(t *testing.T) {
 	r := newSessionRepo(t)
 	ctx := context.Background()
 
-	s := ornekOturum("ozut-1", "kullanici-1")
+	s := sampleSession("ozut-1", "kullanici-1")
 	s.ExpiresAt = testAni.Add(-time.Hour) // çoktan sönmüş
 	if err := r.Create(ctx, s); err != nil {
 		t.Fatalf("oturum yazılamadı: %v", err)
 	}
 
-	bulunan, err := r.FindByID(ctx, "ozut-1")
+	found, err := r.FindByID(ctx, "ozut-1")
 	if err != nil {
 		t.Fatalf("süresi geçmiş kayıt depodan dönmedi: %v", err)
 	}
 	// Ama domain onu kullanılamaz sayıyor — TTL temizleyicisi beklenmeden.
-	if bulunan.IsUsable(testAni) {
+	if found.IsUsable(testAni) {
 		t.Error("süresi geçmiş oturum kullanılabilir sayıldı")
 	}
-	if !bulunan.IsExpired(testAni) {
+	if !found.IsExpired(testAni) {
 		t.Error("sönme kararı domain tarafında verilmedi")
 	}
 }
@@ -134,9 +134,9 @@ func TestDeleteAllForUserDropsOnlyThatUser(t *testing.T) {
 	ctx := context.Background()
 
 	for _, s := range []domain.Session{
-		ornekOturum("ozut-1", "kullanici-1"),
-		ornekOturum("ozut-2", "kullanici-1"),
-		ornekOturum("ozut-3", "baskasi"),
+		sampleSession("ozut-1", "kullanici-1"),
+		sampleSession("ozut-2", "kullanici-1"),
+		sampleSession("ozut-3", "baskasi"),
 	} {
 		if err := r.Create(ctx, s); err != nil {
 			t.Fatalf("oturum yazılamadı: %v", err)
@@ -164,7 +164,7 @@ func TestDeleteRemovesASingleSession(t *testing.T) {
 	r := newSessionRepo(t)
 	ctx := context.Background()
 
-	if err := r.Create(ctx, ornekOturum("ozut-1", "kullanici-1")); err != nil {
+	if err := r.Create(ctx, sampleSession("ozut-1", "kullanici-1")); err != nil {
 		t.Fatalf("oturum yazılamadı: %v", err)
 	}
 	if err := r.Delete(ctx, "ozut-1"); err != nil {
@@ -184,8 +184,8 @@ func TestSessionTTLIndexIsCreated(t *testing.T) {
 	// temizleyicisi yaklaşık altmış saniyede bir koşuyor. Bu yüzden burada
 	// index'in KURULDUĞU doğrulanıyor; sönme davranışı ise yukarıdaki
 	// testte sorgu seviyesinde sınanıyor (design → karar 14).
-	db := veritabani(t)
-	indexleriKur(t, db, infrastructure.SessionIndexes())
+	db := database(t)
+	ensureIndexes(t, db, infrastructure.SessionIndexes())
 
 	cur, err := db.Collection(infrastructure.SessionsCollection).
 		Indexes().List(context.Background())

@@ -32,7 +32,7 @@ func NewDiskFileStore(root string) *DiskFileStore {
 
 func (s *DiskFileStore) Available() bool { return s.root != "" }
 
-// yol, dosyanın tam yolunu üretir.
+// path, dosyanın tam yolunu üretir.
 //
 // YOLA KULLANICI YAZISI GİRMİYOR. İki parça da sunucunun ürettiği
 // kimlik, uzantı da dosyanın İÇERİĞİNDEN okunan tipten geliyor. Not
@@ -55,7 +55,7 @@ func (s *DiskFileStore) path(userID, fileID, ext string) (string, error) {
 	return filepath.Join(s.root, userID, fileID+ext), nil
 }
 
-// guvenliKimlik, kullanıcı kimliğinin yola girebilecek bir dize olup
+// safeID, kullanıcı kimliğinin yola girebilecek bir dize olup
 // olmadığını söyler: yalnız onaltılık karakterler.
 //
 // Mongo'nun ObjectID'si zaten bu biçimde. Kontrol, kimliğin bir gün
@@ -83,16 +83,16 @@ func safeID(s string) bool {
 func (s *DiskFileStore) Write(
 	ctx context.Context, userID, fileID, ext string, r io.Reader,
 ) (int64, error) {
-	hedef, err := s.path(userID, fileID, ext)
+	target, err := s.path(userID, fileID, ext)
 	if err != nil {
 		return 0, err
 	}
 
-	if err := os.MkdirAll(filepath.Dir(hedef), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return 0, fmt.Errorf("dosya klasörü açılamadı: %w", err)
 	}
 
-	tempPath := hedef + ".tmp"
+	tempPath := target + ".tmp"
 	f, err := os.Create(tempPath)
 	if err != nil {
 		return 0, fmt.Errorf("dosya oluşturulamadı: %w", err)
@@ -115,7 +115,7 @@ func (s *DiskFileStore) Write(
 		return 0, err
 	}
 
-	if err := os.Rename(tempPath, hedef); err != nil {
+	if err := os.Rename(tempPath, target); err != nil {
 		_ = os.Remove(tempPath)
 		return 0, fmt.Errorf("dosya yerine konamadı: %w", err)
 	}
@@ -127,12 +127,12 @@ func (s *DiskFileStore) Write(
 func (s *DiskFileStore) Open(
 	_ context.Context, userID, fileID, ext string,
 ) (io.ReadCloser, error) {
-	hedef, err := s.path(userID, fileID, ext)
+	target, err := s.path(userID, fileID, ext)
 	if err != nil {
 		return nil, err
 	}
 
-	f, err := os.Open(hedef)
+	f, err := os.Open(target)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			// KAYIT VAR AMA DOSYA YOK: künye Mongo'da duruyor, baytlar
@@ -149,12 +149,12 @@ func (s *DiskFileStore) Open(
 func (s *DiskFileStore) Remove(
 	_ context.Context, userID, fileID, ext string,
 ) error {
-	hedef, err := s.path(userID, fileID, ext)
+	target, err := s.path(userID, fileID, ext)
 	if err != nil {
 		return err
 	}
 
-	if err := os.Remove(hedef); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := os.Remove(target); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("dosya silinemedi: %w", err)
 	}
 	return nil

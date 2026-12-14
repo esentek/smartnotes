@@ -12,7 +12,7 @@ import (
 	"smartnots/modules/notes/internal/domain"
 )
 
-// gercekCevap, dil modelinin verdiği cevabın gerçekçi biçimi: önce
+// realAnswer, dil modelinin verdiği cevabın gerçekçi biçimi: önce
 // Türkçe anlatım, sonra kod bloğunda JSON.
 const realAnswer = "Bu cümlede `aggregate` bir isim olarak kullanılmış ve " +
 	"\"cluster of\" kalıbı \"bir şeyin kümesi\" anlamına geliyor. " +

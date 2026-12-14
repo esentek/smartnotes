@@ -12,7 +12,7 @@ import (
 	"smartnots/pkg/mongodb"
 )
 
-// ozetDepo, özet okuyucusunu ve ihtiyaç duyduğu depoları kurar.
+// summaryStore, özet okuyucusunu ve ihtiyaç duyduğu depoları kurar.
 func summaryStore(t *testing.T) (
 	*infrastructure.DeskSummary,
 	*infrastructure.NoteRepository,
@@ -23,16 +23,16 @@ func summaryStore(t *testing.T) (
 
 	notes, topics := noteStore(t)
 
-	if _, err := mongodb.EnsureIndexes(context.Background(), paylasilanDB,
+	if _, err := mongodb.EnsureIndexes(context.Background(), sharedDB,
 		[]mongodb.IndexSet{infrastructure.SectionIndexes()}); err != nil {
 		t.Fatalf("bölüm index'leri kurulamadı: %v", err)
 	}
 
-	return infrastructure.NewDeskSummary(paylasilanDB), notes, topics,
-		infrastructure.NewSectionRepository(paylasilanDB)
+	return infrastructure.NewDeskSummary(sharedDB), notes, topics,
+		infrastructure.NewSectionRepository(sharedDB)
 }
 
-// bolumEkle2, BAŞKA bir hesap için bölüm yazar.
+// addSectionFor, BAŞKA bir hesap için bölüm yazar.
 //
 // Var olan bolumEkle yardımcısı kullanıcıyı sabit tutuyor; sahiplik
 // testinin öteki hesaba da bölüm yazması gerekiyor.
@@ -50,7 +50,7 @@ func addSectionFor(
 	return id
 }
 
-// ozetAl, özeti okur.
+// readSummary, özeti okur.
 func readSummary(
 	t *testing.T, s *infrastructure.DeskSummary, userID string,
 ) (notes, topics, annotations, tags int) {
@@ -68,17 +68,17 @@ func TestSummaryCountsTheWholeNotebook(t *testing.T) {
 	// ve bütün okuma statüleri birlikte sayılıyor.
 	summary, notes, topics, _ := summaryStore(t)
 
-	yazilim := ekle(t, topics, kullanici, "", "Yazılım")
-	veritabani := ekle(t, topics, kullanici, "", "Veritabanı")
+	software := add(t, topics, user, "", "Yazılım")
+	database := add(t, topics, user, "", "Veritabanı")
 	// Alt başlık da sayılıyor: ağaç iç içe, sayı yalnız kökleri değil
 	// tamamını kapsıyor.
-	ekle(t, topics, kullanici, yazilim, "DDD", yazilim)
+	add(t, topics, user, software, "DDD", software)
 
-	notEkle(t, notes, kullanici, yazilim, "Aggregate", domain.StatusToRead)
-	notEkle(t, notes, kullanici, yazilim, "Entity", domain.StatusRead)
-	notEkle(t, notes, kullanici, veritabani, "Mongo", domain.StatusToReread)
+	addNote(t, notes, user, software, "Aggregate", domain.StatusToRead)
+	addNote(t, notes, user, software, "Entity", domain.StatusRead)
+	addNote(t, notes, user, database, "Mongo", domain.StatusToReread)
 
-	n, b, _, _ := readSummary(t, summary, kullanici)
+	n, b, _, _ := readSummary(t, summary, user)
 	if n != 3 {
 		t.Errorf("not sayısı %d, beklenen 3", n)
 	}
@@ -94,12 +94,12 @@ func TestSummaryCountsAnnotationsFromNotesAndSections(t *testing.T) {
 	summary, notes, topics, sections := summaryStore(t)
 	ctx := context.Background()
 
-	title := ekle(t, topics, kullanici, "", "Yazılım")
-	not := notEkle(t, notes, kullanici, title, "Aggregate", domain.StatusToRead)
+	title := add(t, topics, user, "", "Yazılım")
+	not := addNote(t, notes, user, title, "Aggregate", domain.StatusToRead)
 
 	// Notun gövdesinde iki açıklama.
-	for _, cumle := range []string{"Aggregate bir sınırdır", "Entity kimliklidir"} {
-		if _, err := notes.AddAnnotation(ctx, kullanici, not, cumle); err != nil {
+	for _, sentence := range []string{"Aggregate bir sınırdır", "Entity kimliklidir"} {
+		if _, err := notes.AddAnnotation(ctx, user, not, sentence); err != nil {
 			t.Fatalf("test kurgusu: açıklama açılamadı: %v", err)
 		}
 	}
@@ -107,12 +107,12 @@ func TestSummaryCountsAnnotationsFromNotesAndSections(t *testing.T) {
 	// Bölüm sayfasında bir açıklama.
 	section := addSection(t, sections, not, "İkinci sayfa")
 	if _, err := sections.AddAnnotation(
-		ctx, kullanici, not, section, "Bölümdeki cümle",
+		ctx, user, not, section, "Bölümdeki cümle",
 	); err != nil {
 		t.Fatalf("test kurgusu: bölüm açıklaması açılamadı: %v", err)
 	}
 
-	_, _, a, _ := readSummary(t, summary, kullanici)
+	_, _, a, _ := readSummary(t, summary, user)
 	if a != 3 {
 		t.Errorf("açıklama sayısı %d, beklenen 3 — "+
 			"bölüm açıklamaları sayılmıyor olabilir", a)
@@ -125,26 +125,26 @@ func TestSummaryCountsDistinctTagNames(t *testing.T) {
 	summary, notes, topics, sections := summaryStore(t)
 	ctx := context.Background()
 
-	title := ekle(t, topics, kullanici, "", "Yazılım")
-	not := notEkle(t, notes, kullanici, title, "Aggregate", domain.StatusToRead)
+	title := add(t, topics, user, "", "Yazılım")
+	not := addNote(t, notes, user, title, "Aggregate", domain.StatusToRead)
 
-	birinci, err := notes.AddAnnotation(ctx, kullanici, not, "Birinci cümle")
+	first, err := notes.AddAnnotation(ctx, user, not, "Birinci cümle")
 	if err != nil {
 		t.Fatalf("test kurgusu: %v", err)
 	}
-	ikinci, err := notes.AddAnnotation(ctx, kullanici, not, "İkinci cümle")
+	second, err := notes.AddAnnotation(ctx, user, not, "İkinci cümle")
 	if err != nil {
 		t.Fatalf("test kurgusu: %v", err)
 	}
 
 	for _, e := range []string{"ddd", "aggregate"} {
-		if err := notes.AddTag(ctx, kullanici, not, birinci, e); err != nil {
+		if err := notes.AddTag(ctx, user, not, first, e); err != nil {
 			t.Fatalf("test kurgusu: %q takılamadı: %v", e, err)
 		}
 	}
 	// "ddd" İKİNCİ KEZ takılıyor: ayrı ad sayısını artırmamalı.
 	for _, e := range []string{"ddd", "mongo"} {
-		if err := notes.AddTag(ctx, kullanici, not, ikinci, e); err != nil {
+		if err := notes.AddTag(ctx, user, not, second, e); err != nil {
 			t.Fatalf("test kurgusu: %q takılamadı: %v", e, err)
 		}
 	}
@@ -153,22 +153,22 @@ func TestSummaryCountsDistinctTagNames(t *testing.T) {
 	// ve yine tek sayılmalı.
 	section := addSection(t, sections, not, "İkinci sayfa")
 	sectionAnnotation, err := sections.AddAnnotation(
-		ctx, kullanici, not, section, "Bölümdeki cümle")
+		ctx, user, not, section, "Bölümdeki cümle")
 	if err != nil {
 		t.Fatalf("test kurgusu: %v", err)
 	}
 	for _, e := range []string{"ddd", "bolum"} {
 		if err := sections.AddTag(
-			ctx, kullanici, not, section, sectionAnnotation, e,
+			ctx, user, not, section, sectionAnnotation, e,
 		); err != nil {
 			t.Fatalf("test kurgusu: %q takılamadı: %v", e, err)
 		}
 	}
 
-	_, _, _, et := readSummary(t, summary, kullanici)
+	_, _, _, tg := readSummary(t, summary, user)
 	// ddd, aggregate, mongo, bolum
-	if et != 4 {
-		t.Errorf("etiket sayısı %d, beklenen 4", et)
+	if tg != 4 {
+		t.Errorf("etiket sayısı %d, beklenen 4", tg)
 	}
 }
 
@@ -178,39 +178,39 @@ func TestSummaryCountsOnlyItsOwnAccount(t *testing.T) {
 	summary, notes, topics, sections := summaryStore(t)
 	ctx := context.Background()
 
-	benim := ekle(t, topics, kullanici, "", "Benim")
-	notum := notEkle(t, notes, kullanici, benim, "Notum", domain.StatusToRead)
-	aid, err := notes.AddAnnotation(ctx, kullanici, notum, "Benim cümlem")
+	mine := add(t, topics, user, "", "Benim")
+	myNote := addNote(t, notes, user, mine, "Notum", domain.StatusToRead)
+	aid, err := notes.AddAnnotation(ctx, user, myNote, "Benim cümlem")
 	if err != nil {
 		t.Fatalf("test kurgusu: %v", err)
 	}
-	if err := notes.AddTag(ctx, kullanici, notum, aid, "benim"); err != nil {
+	if err := notes.AddTag(ctx, user, myNote, aid, "benim"); err != nil {
 		t.Fatalf("test kurgusu: %v", err)
 	}
 
 	// Öteki hesabın defteri daha kalabalık.
-	onun := ekle(t, topics, digeri, "", "Onun")
+	theirs := add(t, topics, theOther, "", "Onun")
 	for _, name := range []string{"A", "B", "C"} {
-		theirNote := notEkle(t, notes, digeri, onun, name, domain.StatusToRead)
-		oaid, err := notes.AddAnnotation(ctx, digeri, theirNote, "Onun cümlesi")
+		theirNote := addNote(t, notes, theOther, theirs, name, domain.StatusToRead)
+		oaid, err := notes.AddAnnotation(ctx, theOther, theirNote, "Onun cümlesi")
 		if err != nil {
 			t.Fatalf("test kurgusu: %v", err)
 		}
-		if err := notes.AddTag(ctx, digeri, theirNote, oaid, "onun"); err != nil {
+		if err := notes.AddTag(ctx, theOther, theirNote, oaid, "onun"); err != nil {
 			t.Fatalf("test kurgusu: %v", err)
 		}
-		section := addSectionFor(t, sections, digeri, theirNote, "Onun sayfası")
+		section := addSectionFor(t, sections, theOther, theirNote, "Onun sayfası")
 		if _, err := sections.AddAnnotation(
-			ctx, digeri, theirNote, section, "Onun bölüm cümlesi",
+			ctx, theOther, theirNote, section, "Onun bölüm cümlesi",
 		); err != nil {
 			t.Fatalf("test kurgusu: %v", err)
 		}
 	}
 
-	n, b, a, et := readSummary(t, summary, kullanici)
-	if n != 1 || b != 1 || a != 1 || et != 1 {
+	n, b, a, tg := readSummary(t, summary, user)
+	if n != 1 || b != 1 || a != 1 || tg != 1 {
 		t.Errorf("özet başka hesabın defterini sayıyor: "+
-			"not=%d başlık=%d açıklama=%d etiket=%d", n, b, a, et)
+			"not=%d başlık=%d açıklama=%d etiket=%d", n, b, a, tg)
 	}
 }
 
@@ -219,10 +219,10 @@ func TestEmptyNotebookReportsZeros(t *testing.T) {
 	// defteri boş ve bu olağan.
 	summary, _, _, _ := summaryStore(t)
 
-	n, b, a, et := readSummary(t, summary, "hic-kaydi-olmayan")
-	if n != 0 || b != 0 || a != 0 || et != 0 {
+	n, b, a, tg := readSummary(t, summary, "hic-kaydi-olmayan")
+	if n != 0 || b != 0 || a != 0 || tg != 0 {
 		t.Errorf("boş defterde sıfır beklenirken "+
-			"not=%d başlık=%d açıklama=%d etiket=%d", n, b, a, et)
+			"not=%d başlık=%d açıklama=%d etiket=%d", n, b, a, tg)
 	}
 }
 
@@ -232,17 +232,17 @@ func TestNotesWithoutAnnotationsStillCount(t *testing.T) {
 	// nöbetçisi.
 	summary, notes, topics, _ := summaryStore(t)
 
-	title := ekle(t, topics, kullanici, "", "Yazılım")
-	notEkle(t, notes, kullanici, title, "Boş not", domain.StatusToRead)
-	notEkle(t, notes, kullanici, title, "Öteki boş not", domain.StatusToRead)
+	title := add(t, topics, user, "", "Yazılım")
+	addNote(t, notes, user, title, "Boş not", domain.StatusToRead)
+	addNote(t, notes, user, title, "Öteki boş not", domain.StatusToRead)
 
-	n, _, a, et := readSummary(t, summary, kullanici)
+	n, _, a, tg := readSummary(t, summary, user)
 	if n != 2 {
 		t.Errorf("not sayısı %d, beklenen 2", n)
 	}
-	if a != 0 || et != 0 {
+	if a != 0 || tg != 0 {
 		t.Errorf("açıklaması olmayan notta açıklama=%d etiket=%d, "+
-			"ikisi de sıfır olmalı", a, et)
+			"ikisi de sıfır olmalı", a, tg)
 	}
 }
 
@@ -253,17 +253,17 @@ func TestAnnotationsWithoutTagsCount(t *testing.T) {
 	summary, notes, topics, _ := summaryStore(t)
 	ctx := context.Background()
 
-	title := ekle(t, topics, kullanici, "", "Yazılım")
-	not := notEkle(t, notes, kullanici, title, "Aggregate", domain.StatusToRead)
-	if _, err := notes.AddAnnotation(ctx, kullanici, not, "Etiketsiz"); err != nil {
+	title := add(t, topics, user, "", "Yazılım")
+	not := addNote(t, notes, user, title, "Aggregate", domain.StatusToRead)
+	if _, err := notes.AddAnnotation(ctx, user, not, "Etiketsiz"); err != nil {
 		t.Fatalf("test kurgusu: %v", err)
 	}
 
-	_, _, a, et := readSummary(t, summary, kullanici)
+	_, _, a, tg := readSummary(t, summary, user)
 	if a != 1 {
 		t.Errorf("açıklama sayısı %d, beklenen 1", a)
 	}
-	if et != 0 {
-		t.Errorf("etiket sayısı %d, beklenen 0", et)
+	if tg != 0 {
+		t.Errorf("etiket sayısı %d, beklenen 0", tg)
 	}
 }

@@ -16,7 +16,7 @@ import (
 	"smartnots/modules/notes/internal/infrastructure"
 )
 
-// aramaKur, bir notu verilen gövdeyle kurar ve arama nesnesini döner.
+// setupSearch, bir notu verilen gövdeyle kurar ve arama nesnesini döner.
 func setupSearch(t *testing.T, bodyText string) (
 	*infrastructure.SearchIndex, string,
 ) {
@@ -25,24 +25,24 @@ func setupSearch(t *testing.T, bodyText string) (
 	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
 
-	title := ekle(t, topics, kullanici, "", "Mimari")
-	id := notEkle(t, notes, kullanici, title, "Not", domain.StatusToRead)
+	title := add(t, topics, user, "", "Mimari")
+	id := addNote(t, notes, user, title, "Not", domain.StatusToRead)
 
-	if err := notes.UpdateBody(ctx, kullanici, id,
+	if err := notes.UpdateBody(ctx, user, id,
 		domain.DocumentFromText(bodyText), nil); err != nil {
 		t.Fatalf("gövde yazılamadı: %v", err)
 	}
 
-	return infrastructure.NewSearchIndex(paylasilanDB), id
+	return infrastructure.NewSearchIndex(sharedDB), id
 }
 
-// aranan, gövdede arar ve bulunan not kimliklerini döner.
-func aranan(
+// wanted, gövdede arar ve bulunan not kimliklerini döner.
+func wanted(
 	t *testing.T, x *infrastructure.SearchIndex, query string,
 ) []application.SearchHit {
 	t.Helper()
 
-	hits, _, err := x.Search(context.Background(), kullanici,
+	hits, _, err := x.Search(context.Background(), user,
 		domain.SearchKindBody, query, 10)
 	if err != nil {
 		t.Fatalf("%q aranamadı: %v", query, err)
@@ -60,9 +60,9 @@ func aranan(
 func TestSearchReadsFromTheTextIndex(t *testing.T) {
 	_, _ = setupSearch(t, "aggregate tek transaction")
 
-	plan, err := paylasilanDB.Collection(infrastructure.SearchCollection).
+	plan, err := sharedDB.Collection(infrastructure.SearchCollection).
 		Find(context.Background(), bson.M{
-			"userId": kullanici,
+			"userId": user,
 			"kind":   string(domain.SearchKindBody),
 			"$text":  bson.M{"$search": "transaction"},
 		})
@@ -71,40 +71,40 @@ func TestSearchReadsFromTheTextIndex(t *testing.T) {
 	}
 	_ = plan.Close(context.Background())
 
-	var acikla bson.M
-	err = paylasilanDB.RunCommand(context.Background(), bson.D{
+	var annotate bson.M
+	err = sharedDB.RunCommand(context.Background(), bson.D{
 		{Key: "explain", Value: bson.D{
 			{Key: "find", Value: infrastructure.SearchCollection},
 			{Key: "filter", Value: bson.D{
-				{Key: "userId", Value: kullanici},
+				{Key: "userId", Value: user},
 				{Key: "kind", Value: string(domain.SearchKindBody)},
 				{Key: "$text", Value: bson.D{{Key: "$search", Value: "transaction"}}},
 			}},
 		}},
 		{Key: "verbosity", Value: "queryPlanner"},
-	}).Decode(&acikla)
+	}).Decode(&annotate)
 	if err != nil {
 		t.Fatalf("plan okunamadı: %v", err)
 	}
 
-	text, err := bson.MarshalExtJSON(acikla, false, false)
+	text, err := bson.MarshalExtJSON(annotate, false, false)
 	if err != nil {
 		t.Fatalf("plan çözülemedi: %v", err)
 	}
 	plan2 := string(text)
 
 	if !strings.Contains(plan2, "TEXT_MATCH") {
-		t.Errorf("plan metin dizinini kullanmıyor: %s", kisalt(plan2))
+		t.Errorf("plan metin dizinini kullanmıyor: %s", shorten(plan2))
 	}
 	if !strings.Contains(plan2, "IXSCAN") {
-		t.Errorf("plan index taraması yapmıyor: %s", kisalt(plan2))
+		t.Errorf("plan index taraması yapmıyor: %s", shorten(plan2))
 	}
 	if strings.Contains(plan2, "COLLSCAN") {
-		t.Errorf("plan KOLEKSİYONU TARIYOR: %s", kisalt(plan2))
+		t.Errorf("plan KOLEKSİYONU TARIYOR: %s", shorten(plan2))
 	}
 }
 
-func kisalt(s string) string {
+func shorten(s string) string {
 	if len(s) > 500 {
 		return s[:500]
 	}
@@ -119,7 +119,7 @@ func TestUppercaseQueryFindsTurkishWord(t *testing.T) {
 	x, id := setupSearch(t, "Işık hızı sabittir")
 
 	for _, query := range []string{"IŞIK", "ışık", "Işık"} {
-		hits := aranan(t, x, query)
+		hits := wanted(t, x, query)
 		if len(hits) != 1 || hits[0].NoteID != id {
 			t.Errorf("%q bulamadı: %+v", query, hits)
 		}
@@ -134,28 +134,28 @@ func TestUppercaseQueryFindsTurkishWord(t *testing.T) {
 func TestTurkishCaseRuleIsKept(t *testing.T) {
 	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
-	x := infrastructure.NewSearchIndex(paylasilanDB)
+	x := infrastructure.NewSearchIndex(sharedDB)
 
-	title := ekle(t, topics, kullanici, "", "Mimari")
+	title := add(t, topics, user, "", "Mimari")
 
-	isikli := notEkle(t, notes, kullanici, title, "Bir", domain.StatusToRead)
-	ilikli := notEkle(t, notes, kullanici, title, "İki", domain.StatusToRead)
+	lightNote := addNote(t, notes, user, title, "Bir", domain.StatusToRead)
+	marrowNote := addNote(t, notes, user, title, "İki", domain.StatusToRead)
 
-	if err := notes.UpdateBody(ctx, kullanici, isikli,
+	if err := notes.UpdateBody(ctx, user, lightNote,
 		domain.DocumentFromText("ışık hızı"), nil); err != nil {
 		t.Fatalf("yazılamadı: %v", err)
 	}
-	if err := notes.UpdateBody(ctx, kullanici, ilikli,
+	if err := notes.UpdateBody(ctx, user, marrowNote,
 		domain.DocumentFromText("ilik nakli"), nil); err != nil {
 		t.Fatalf("yazılamadı: %v", err)
 	}
 
-	hits := aranan(t, x, "ISIK")
+	hits := wanted(t, x, "ISIK")
 
 	if len(hits) != 1 {
 		t.Fatalf("sonuç sayısı %d, beklenen 1: %+v", len(hits), hits)
 	}
-	if hits[0].NoteID != isikli {
+	if hits[0].NoteID != lightNote {
 		t.Errorf("yanlış not bulundu — ISIK, ılık değil ilik getirdi")
 	}
 }
@@ -167,7 +167,7 @@ func TestQueryWithoutDiacriticsFinds(t *testing.T) {
 	x, id := setupSearch(t, "Çocuk kitap okuyor, şehir büyük")
 
 	for _, query := range []string{"cocuk", "çocuk", "sehir", "şehir"} {
-		hits := aranan(t, x, query)
+		hits := wanted(t, x, query)
 		if len(hits) != 1 || hits[0].NoteID != id {
 			t.Errorf("%q bulamadı: %+v", query, hits)
 		}
@@ -185,7 +185,7 @@ func TestQueryWithoutDiacriticsFinds(t *testing.T) {
 func TestDotlessITypedAsIIsNotFound(t *testing.T) {
 	x, _ := setupSearch(t, "ışık hızı sabittir")
 
-	if hits := aranan(t, x, "isik"); len(hits) != 0 {
+	if hits := wanted(t, x, "isik"); len(hits) != 0 {
 		t.Errorf("\"isik\" artık buluyor — sınır değişmiş: %+v", hits)
 	}
 }
@@ -195,7 +195,7 @@ func TestDotlessITypedAsIIsNotFound(t *testing.T) {
 func TestPartOfAWordIsNotFound(t *testing.T) {
 	x, _ := setupSearch(t, "mimari kararlar")
 
-	if hits := aranan(t, x, "mim"); len(hits) != 0 {
+	if hits := wanted(t, x, "mim"); len(hits) != 0 {
 		t.Errorf("kelime parçası buluyor — sınır değişmiş: %+v", hits)
 	}
 }
@@ -210,19 +210,19 @@ func TestPartOfAWordIsNotFound(t *testing.T) {
 func TestHitCarriesTitleTopicAndSnippet(t *testing.T) {
 	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
-	x := infrastructure.NewSearchIndex(paylasilanDB)
+	x := infrastructure.NewSearchIndex(sharedDB)
 
-	title := ekle(t, topics, kullanici, "", "Yazılım Mimarisi")
-	id := notEkle(t, notes, kullanici, title,
+	title := add(t, topics, user, "", "Yazılım Mimarisi")
+	id := addNote(t, notes, user, title,
 		"Aggregate Tasarımı", domain.StatusToRead)
 
-	if err := notes.UpdateBody(ctx, kullanici, id,
+	if err := notes.UpdateBody(ctx, user, id,
 		domain.DocumentFromText("bir aggregate tek transaction içinde durur"),
 		nil); err != nil {
 		t.Fatalf("gövde yazılamadı: %v", err)
 	}
 
-	hits := aranan(t, x, "transaction")
+	hits := wanted(t, x, "transaction")
 	if len(hits) != 1 {
 		t.Fatalf("sonuç sayısı %d, beklenen 1", len(hits))
 	}
@@ -246,12 +246,12 @@ func TestHitCarriesTitleTopicAndSnippet(t *testing.T) {
 // eşleştiğini söylediğini doğrular.
 func TestAnnotationHitCarriesItsID(t *testing.T) {
 	notes, topics := searchableNoteStore(t)
-	x := infrastructure.NewSearchIndex(paylasilanDB)
+	x := infrastructure.NewSearchIndex(sharedDB)
 
-	id, aid := aciklamaliNot(t, notes, topics, kullanici)
-	addTurn(t, notes, kullanici, id, aid, "burası önemli bir ayrıntı")
+	id, aid := annotatedNote(t, notes, topics, user)
+	addTurn(t, notes, user, id, aid, "burası önemli bir ayrıntı")
 
-	hits, total, err := x.Search(context.Background(), kullanici,
+	hits, total, err := x.Search(context.Background(), user,
 		domain.SearchKindAnnotation, "ayrıntı", 10)
 	if err != nil {
 		t.Fatalf("aranamadı: %v", err)
@@ -274,18 +274,18 @@ func TestAnnotationHitCarriesItsID(t *testing.T) {
 func TestTotalCountsBeyondTheLimit(t *testing.T) {
 	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
-	x := infrastructure.NewSearchIndex(paylasilanDB)
+	x := infrastructure.NewSearchIndex(sharedDB)
 
-	title := ekle(t, topics, kullanici, "", "Mimari")
+	title := add(t, topics, user, "", "Mimari")
 	for i := 0; i < 7; i++ {
-		id := notEkle(t, notes, kullanici, title, "Not", domain.StatusToRead)
-		if err := notes.UpdateBody(ctx, kullanici, id,
+		id := addNote(t, notes, user, title, "Not", domain.StatusToRead)
+		if err := notes.UpdateBody(ctx, user, id,
 			domain.DocumentFromText("aggregate geçen gövde"), nil); err != nil {
 			t.Fatalf("gövde yazılamadı: %v", err)
 		}
 	}
 
-	hits, total, err := x.Search(ctx, kullanici,
+	hits, total, err := x.Search(ctx, user,
 		domain.SearchKindBody, "aggregate", 3)
 	if err != nil {
 		t.Fatalf("aranamadı: %v", err)
@@ -304,7 +304,7 @@ func TestTotalCountsBeyondTheLimit(t *testing.T) {
 func TestNoMatchGivesEmptyResult(t *testing.T) {
 	x, _ := setupSearch(t, "aggregate tek transaction")
 
-	hits, total, err := x.Search(context.Background(), kullanici,
+	hits, total, err := x.Search(context.Background(), user,
 		domain.SearchKindBody, "bulunmayacakbirkelime", 10)
 	if err != nil {
 		t.Fatalf("beklenmeyen hata: %v", err)
@@ -326,33 +326,33 @@ func TestNoMatchGivesEmptyResult(t *testing.T) {
 func TestSearchNeverCrossesAccounts(t *testing.T) {
 	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
-	x := infrastructure.NewSearchIndex(paylasilanDB)
+	x := infrastructure.NewSearchIndex(sharedDB)
 
-	b1 := ekle(t, topics, kullanici, "", "Mimari")
-	benim := notEkle(t, notes, kullanici, b1, "Benim", domain.StatusToRead)
+	b1 := add(t, topics, user, "", "Mimari")
+	mine := addNote(t, notes, user, b1, "Benim", domain.StatusToRead)
 
-	b2 := ekle(t, topics, digeri, "", "Mimari")
-	onun := notEkle(t, notes, digeri, b2, "Onun", domain.StatusToRead)
+	b2 := add(t, topics, theOther, "", "Mimari")
+	theirs := addNote(t, notes, theOther, b2, "Onun", domain.StatusToRead)
 
 	// İKİSİNİN gövdesinde aynı kelime.
 	for _, id := range []struct {
-		kul string
+		uid string
 		not string
-	}{{kullanici, benim}, {digeri, onun}} {
-		if err := notes.UpdateBody(ctx, id.kul, id.not,
+	}{{user, mine}, {theOther, theirs}} {
+		if err := notes.UpdateBody(ctx, id.uid, id.not,
 			domain.DocumentFromText("ortak aggregate kelimesi"), nil); err != nil {
 			t.Fatalf("gövde yazılamadı: %v", err)
 		}
 	}
 
 	for _, kind := range domain.SearchKinds() {
-		hits, total, err := x.Search(ctx, kullanici, kind, "aggregate", 10)
+		hits, total, err := x.Search(ctx, user, kind, "aggregate", 10)
 		if err != nil {
 			t.Fatalf("%s aranamadı: %v", kind, err)
 		}
 
 		for _, h := range hits {
-			if h.NoteID == onun {
+			if h.NoteID == theirs {
 				t.Errorf("%s: başkasının notu sonuçta", kind)
 			}
 		}
@@ -371,7 +371,7 @@ func TestSearchNeverCrossesAccounts(t *testing.T) {
 func TestUnknownKindIsRefused(t *testing.T) {
 	x, _ := setupSearch(t, "aggregate")
 
-	if _, _, err := x.Search(context.Background(), kullanici,
+	if _, _, err := x.Search(context.Background(), user,
 		domain.SearchKind("etiket"), "aggregate", 10); err == nil {
 		t.Error("tanınmayan tür kabul edildi")
 	}
@@ -391,9 +391,9 @@ func TestGhostRowIsNotCountedEither(t *testing.T) {
 
 	// Notu olmayan bir satır: elle yazılıyor, çünkü depo yolundan
 	// böyle bir satır doğmuyor.
-	if _, err := paylasilanDB.Collection(infrastructure.SearchCollection).
+	if _, err := sharedDB.Collection(infrastructure.SearchCollection).
 		InsertOne(context.Background(), bson.M{
-			"userId": kullanici,
+			"userId": user,
 			"kind":   string(domain.SearchKindBody),
 			"noteId": bson.NewObjectID(),
 			"text":   "hayalet aggregate satiri",
@@ -401,7 +401,7 @@ func TestGhostRowIsNotCountedEither(t *testing.T) {
 		t.Fatalf("hayalet satır yazılamadı: %v", err)
 	}
 
-	hits, total, err := x.Search(context.Background(), kullanici,
+	hits, total, err := x.Search(context.Background(), user,
 		domain.SearchKindBody, "aggregate", 10)
 	if err != nil {
 		t.Fatalf("aranamadı: %v", err)
@@ -423,27 +423,27 @@ func TestGhostRowIsNotCountedEither(t *testing.T) {
 func TestRowOfADeletedNoteDisappears(t *testing.T) {
 	notes, topics := searchableNoteStore(t)
 	ctx := context.Background()
-	x := infrastructure.NewSearchIndex(paylasilanDB)
+	x := infrastructure.NewSearchIndex(sharedDB)
 
-	title := ekle(t, topics, kullanici, "", "Mimari")
-	id := notEkle(t, notes, kullanici, title, "Not", domain.StatusToRead)
-	if err := notes.UpdateBody(ctx, kullanici, id,
+	title := add(t, topics, user, "", "Mimari")
+	id := addNote(t, notes, user, title, "Not", domain.StatusToRead)
+	if err := notes.UpdateBody(ctx, user, id,
 		domain.DocumentFromText("silinecek notun aggregate gövdesi"),
 		nil); err != nil {
 		t.Fatalf("gövde yazılamadı: %v", err)
 	}
 
-	_, total, err := x.Search(ctx, kullanici, domain.SearchKindBody,
+	_, total, err := x.Search(ctx, user, domain.SearchKindBody,
 		"aggregate", 10)
 	if err != nil || total != 1 {
 		t.Fatalf("kurgu bozuk: toplam %d, hata %v", total, err)
 	}
 
-	if err := notes.Delete(ctx, kullanici, id); err != nil {
+	if err := notes.Delete(ctx, user, id); err != nil {
 		t.Fatalf("not silinemedi: %v", err)
 	}
 
-	hits, total, err := x.Search(ctx, kullanici, domain.SearchKindBody,
+	hits, total, err := x.Search(ctx, user, domain.SearchKindBody,
 		"aggregate", 10)
 	if err != nil {
 		t.Fatalf("aranamadı: %v", err)
