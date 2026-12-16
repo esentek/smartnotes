@@ -1,6 +1,6 @@
 # SmartNots
 
-Tarayıcıda çalışan, tek kullanıcılık **açıklamalı okuma defteri**. Okuduğun
+Tarayıcıda çalışan, tek kullanıcılı **açıklamalı okuma defteri**. Okuduğun
 metni içine alıyor, cümlelerine açıklama bağlıyor, etiketliyor ve arıyorsun.
 
 Kişisel bir araç olarak yazıldı: bir kurulum bir kişiye ait, paylaşım yok.
